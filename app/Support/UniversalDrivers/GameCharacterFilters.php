@@ -93,8 +93,8 @@ final class GameCharacterFilters
             });
         }
 
-        // EXISTS preserves one base row per character, including EAV tables.
-        // For inner EAV mappings, each configured key must have a matching row.
+        // Required mapped relations must resolve to exactly one row per key.
+        // The same eligibility rule applies to counts, account reads and rankings.
         $ordinary = [];
         foreach (self::requiredRelations($config) as $index => $field) {
             $name = $field['relation'];
@@ -115,6 +115,7 @@ final class GameCharacterFilters
                 if ($field['kind'] === 'eav') {
                     $related->where($alias.'.'.$field['key_column'], $field['key_value']);
                 }
+                $related->groupBy($alias.'.'.$relation['foreign_column'])->havingRaw('COUNT(*) = 1');
             });
         }
     }

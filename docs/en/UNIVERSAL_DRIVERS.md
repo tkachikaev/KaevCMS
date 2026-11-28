@@ -28,7 +28,7 @@ Three steps cover settings, character mappings, and relations/statistics. Online
 
 ### Related fields
 
-For a field from another table, a `left` relation retains the character when no matching row exists and returns an empty field value. An `inner` relation requires a matching row; EAV requires a row for each mapped key. The stored value itself may be NULL. Required relations restrict account characters, rankings, heroes and dashboard character totals consistently. An inner relation's table and mapped columns must be required in the schema requirements. Feature-only hero and castle relations do not exclude ordinary characters. Character rescue is disabled for required related records because coordinate writes do not lock related tables. The online counter still counts connected characters using the online field.
+For a field from another table, a `left` relation retains the character when no matching row exists and returns an empty field value. An `inner` relation requires exactly one matching row; EAV requires exactly one row for each mapped key. The stored value itself may be NULL. Required relations restrict account characters, rankings, heroes and dashboard character totals consistently. An inner relation's table and mapped columns must be required in the schema requirements. Feature-only hero and castle relations do not exclude ordinary characters. Character rescue is disabled for required related records because coordinate writes do not lock related tables. The online counter still counts connected characters using the online field.
 
 ### Ranking and filter sources
 
@@ -36,7 +36,7 @@ Hero lists support numeric levels from a direct column or a mapped key/value row
 
 Missing tables used only for heroes, castles and optional clan names do not block the core connection.
 
-Rankings display the primary table and column from character mappings. When stored in the main character table, experience is the recommended tie-breaker for level; level for PvP/PK/play time. No secondary metric does not disable a ranking. Name is the final tie-breaker. For key/value primary metrics, `ranking.column` names the mapped integer value column. Text columns do not qualify for numeric rankings. Fields sharing a relation and key are read from a single matching row. Ambiguous keys never multiply ranking rows: required mappings exclude them; optional mappings yield empty values.
+Rankings display the primary table and column from character mappings. When stored in the main character table, experience is the recommended tie-breaker for level; level for PvP/PK/play time. No secondary metric does not disable a ranking. Name is the final tie-breaker. Primary and secondary ranking metrics must use integer columns. For key/value primary metrics, `ranking.column` names the mapped value column. Text columns do not qualify for numeric rankings. Fields sharing a relation and key are read from a single matching row. Ambiguous keys never multiply ranking rows: required mappings exclude them consistently in all character lists and totals; optional EAV mappings yield empty values in rankings, while account lookup reports ambiguous data as an error.
 
 Filters follow “Table → Column → Condition → Value”. Another table requires both link columns, for example `characters.obj_Id ↔ character_access.char_id`. Correlated `EXISTS` avoids duplicate characters and excludes characters without a matching record. Conditions sharing a table and both link columns must match the same record, including EAV key/value conditions.
 

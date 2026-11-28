@@ -66,8 +66,12 @@ final class VotingSyncService
                 return $counts;
             }
 
+            $failedCursor = null;
+            $stage = 'page_validation';
             try {
-                $committed = DB::transaction(function () use ($project, $revision, $cursor, $page, $pageSize): ?array {
+                $committed = DB::transaction(function () use ($project, $revision, $cursor, $page, $pageSize, &$failedCursor, &$stage): ?array {
+                    $failedCursor = null;
+                    $stage = 'page_validation';
                     $current = $this->current($project, $revision, $cursor);
                     if ($current === null) {
                         return null;
@@ -80,15 +84,20 @@ final class VotingSyncService
                     $processed = 0;
                     $granted = 0;
                     foreach ($page->events as $event) {
+                        $stage = 'event_validation';
+                        $failedCursor = VoteEventDecoder::validCursor($event->cursor) ? $event->cursor : null;
                         if ($event->projectId !== $project || ! VoteEventDecoder::validCursor($event->cursor)
                             || VoteEventDecoder::compareCursor($event->cursor, $last) <= 0) {
                             throw new RuntimeException('Invalid voting event order.');
                         }
+                        $stage = 'event_processing';
                         $result = $this->processor->apply($event, $current->pending_policy);
                         $processed += $result['processed'];
                         $granted += $result['granted'];
                         $last = $event->cursor;
                     }
+                    $failedCursor = null;
+                    $stage = 'cursor_commit';
                     if ($last !== $page->nextCursor) {
                         throw new RuntimeException('Invalid voting next cursor.');
                     }
@@ -103,7 +112,13 @@ final class VotingSyncService
                 }, 3);
             } catch (Throwable $exception) {
                 // No raw payload, exception message, HTTP response or credential in logs.
-                Log::warning('Voting page rolled back.', ['exception_class' => $exception::class]);
+                Log::warning('Voting page rolled back.', [
+                    'exception_class' => $exception::class,
+                    'project_id' => $project,
+                    'page_cursor' => $cursor,
+                    'event_cursor' => $failedCursor,
+                    'stage' => $stage,
+                ]);
                 $counts['result'] = $this->recordFailure($project, $revision, $cursor, 'failed');
 
                 return $counts;

@@ -256,8 +256,10 @@ final class UniversalGameWorldReader
             ? [$relation['foreign_column'], $feature['count_column'] ?? 'count', $feature['played_column'] ?? 'played', $feature['claimed_column'] ?? ($feature['active_column'] ?? 'claimed')]
             : [$relation['foreign_column'], ...($feature['name_source'] === 'column' ? [$feature['name_column']] : [])];
         if ($featureName === 'heroes') {
-            if ($this->mappedMetricColumn($database, $config, $columns, 'level') === null
-                || ! ProfileSchema::hasAll($columns[$config['characters']['table']] ?? [], [$relation['local_column']])) {
+            if (
+                $this->mappedMetricColumn($database, $config, $columns, 'level') === null
+                || ! ProfileSchema::hasAll($columns[$config['characters']['table']] ?? [], [$relation['local_column']])
+            ) {
                 return false;
             }
             if (isset($feature['active_column']) || array_key_exists('active_value', $feature)) {
@@ -278,7 +280,10 @@ final class UniversalGameWorldReader
                 $detailRelation = $config['relations'][$details['relation']];
                 $clanNeeded[] = $detailRelation['local_column'];
                 if (! ProfileSchema::hasAll($columns[$detailRelation['table']] ?? [], [
-                    $detailRelation['foreign_column'], $details['key_column'], $clanCols['name'], $leader['local_column'],
+                    $detailRelation['foreign_column'],
+                    $details['key_column'],
+                    $clanCols['name'],
+                    $leader['local_column'],
                 ])) {
                     return false;
                 }
@@ -306,8 +311,11 @@ final class UniversalGameWorldReader
         if ($rank === null) {
             return null;
         }
-        $baseColumns = $columns[$config['characters']['table']] ?? [];
-        if ($rank['secondary'] !== null && ! ProfileSchema::hasAll($baseColumns, [$rank['secondary']])) {
+        $table = $config['characters']['table'];
+        $baseColumns = $columns[$table] ?? [];
+        if ($rank['secondary'] !== null
+            && (! ProfileSchema::hasAll($baseColumns, [$rank['secondary']])
+                || ! ProfileSchema::integerColumn($database, $table, $rank['secondary']))) {
             return null;
         }
         $name = self::RANKING_FIELDS[$section];
@@ -319,7 +327,10 @@ final class UniversalGameWorldReader
             return $this->mappedMetricColumn($database, $config, $columns, $name);
         }
 
-        return ProfileSchema::hasAll($baseColumns, [$rank['column']]) ? 'c.'.$rank['column'] : null;
+        return ProfileSchema::hasAll($baseColumns, [$rank['column']])
+            && ProfileSchema::integerColumn($database, $table, $rank['column'])
+            ? 'c.'.$rank['column']
+            : null;
     }
 
     /** @param array<string,mixed> $config
@@ -329,7 +340,10 @@ final class UniversalGameWorldReader
     {
         $field = $config['characters']['fields'][$name] ?? [];
         if (($field['kind'] ?? null) === 'column') {
-            return ProfileSchema::hasAll($columns[$config['characters']['table']] ?? [], [$field['column']])
+            $table = $config['characters']['table'];
+
+            return ProfileSchema::hasAll($columns[$table] ?? [], [$field['column']])
+                && ProfileSchema::integerColumn($database, $table, $field['column'])
                 ? 'c.'.$field['column']
                 : null;
         }
@@ -364,8 +378,10 @@ final class UniversalGameWorldReader
                 continue;
             }
             $relation = $config['relations'][$field['relation']];
-            if (! ProfileSchema::hasAll($baseColumns, [$relation['local_column']])
-                || ! ProfileSchema::hasAll($columns[$relation['table']] ?? [], [$relation['foreign_column'], $field['key_column'], $field['value_column']])) {
+            if (
+                ! ProfileSchema::hasAll($baseColumns, [$relation['local_column']])
+                || ! ProfileSchema::hasAll($columns[$relation['table']] ?? [], [$relation['foreign_column'], $field['key_column'], $field['value_column']])
+            ) {
                 continue;
             }
             $key = json_encode([$field['relation'], $field['key_column'], $field['key_value']], JSON_THROW_ON_ERROR);
@@ -394,7 +410,7 @@ final class UniversalGameWorldReader
         $query = $database->table($table.' as c');
         GameCharacterFilters::apply($query, $config, $columns, 'c');
         $relationNames = [];
-        foreach ($fields as $name => $field) {
+        foreach ($fields as $field) {
             if ($field['kind'] === 'related') {
                 $relationNames[$field['relation']] = true;
             }
@@ -408,8 +424,10 @@ final class UniversalGameWorldReader
             if (! array_key_exists($relation['table'], $columns)) {
                 throw new ProfileValidationException('Mapped relation must declare its table in schema requirements: '.$relation['table']);
             }
-            if (! ProfileSchema::hasAll($mainColumns, [$relation['local_column']]) ||
-                ! ProfileSchema::hasAll($columns[$relation['table']], [$relation['foreign_column']])) {
+            if (
+                ! ProfileSchema::hasAll($mainColumns, [$relation['local_column']])
+                || ! ProfileSchema::hasAll($columns[$relation['table']], [$relation['foreign_column']])
+            ) {
                 continue; // Missing optional data source; retain the character.
             }
             $query->leftJoin($relation['table'].' as r_'.$name, 'r_'.$name.'.'.$relation['foreign_column'], '=', 'c.'.$relation['local_column']);
@@ -498,8 +516,11 @@ final class UniversalGameWorldReader
     {
         $kind = $config['characters']['fields']['hero']['kind'] ?? null;
         $operator = $kind === 'operator';
-        if ($rows === [] || ($kind !== null && ! $operator)
-            || ($kind === null && ! in_array('heroes', $config['capabilities'], true))) {
+        if (
+            $rows === []
+            || ($kind !== null && ! $operator)
+            || ($kind === null && ! in_array('heroes', $config['capabilities'], true))
+        ) {
             return $rows;
         }
         $feature = $config['features']['heroes'] ?? null;
@@ -509,10 +530,15 @@ final class UniversalGameWorldReader
         $activeColumn = $feature['active_column'] ?? 'active';
         $played = $operator || ($feature !== null && array_key_exists('played_value', $feature));
         $active = $operator || ($feature !== null && array_key_exists('active_value', $feature));
-        if ($relation !== null && $relation['local_column'] === $config['characters']['fields']['id']['column']
+        if (
+            $relation !== null
+            && $relation['local_column'] === $config['characters']['fields']['id']['column']
             && ProfileSchema::hasAll($columns[$relation['table']] ?? [], [
-                $relation['foreign_column'], ...($played ? [$playedColumn] : []), ...($active ? [$activeColumn] : []),
-            ])) {
+                $relation['foreign_column'],
+                ...($played ? [$playedColumn] : []),
+                ...($active ? [$activeColumn] : []),
+            ])
+        ) {
             $values = array_column($rows, $operator ? '__hero_character_id' : 'id');
             $query = $database->table($relation['table'])->whereIn($relation['foreign_column'], $values);
             if ($played) {

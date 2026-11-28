@@ -286,6 +286,20 @@ foreach ($databaseNames as $type => $db) {
             // Expected: a numeric ranking requires an integer value column.
         }
         $pdo->exec('ALTER TABLE fixture_lucera_subclasses MODIFY level INT');
+        if ($reader->countCharacters($connection, $lucera) !== 2) {
+            throw new RuntimeException('Ambiguous required Lucera subclass was included in character totals.');
+        }
+        $pdo->exec('ALTER TABLE fixture_lucera_characters MODIFY pvpkills VARCHAR(10)');
+        if (in_array('pvp', $reader->capabilities($connection, $lucera), true)) {
+            throw new RuntimeException('Text-valued direct PvP column was advertised as a numeric ranking.');
+        }
+        try {
+            $reader->ranking($connection, $lucera, 'pvp', 10);
+            throw new RuntimeException('Text-valued direct PvP column was ranked lexically.');
+        } catch (ProfileValidationException) {
+            // Expected.
+        }
+        $pdo->exec('ALTER TABLE fixture_lucera_characters MODIFY pvpkills INT');
         $pdo->exec('DROP TABLE fixture_lucera_pledges, fixture_lucera_heroes');
         $caps = $reader->capabilities($connection, $lucera);
         if (array_intersect(['heroes', 'castles'], $caps) !== [] || ! in_array('level', $caps, true)
