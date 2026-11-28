@@ -324,6 +324,7 @@ final class UniversalGameWorldReader
             if ($rank['column'] !== $field['value_column']) {
                 return null;
             }
+
             return $this->mappedMetricColumn($database, $config, $columns, $name);
         }
 
