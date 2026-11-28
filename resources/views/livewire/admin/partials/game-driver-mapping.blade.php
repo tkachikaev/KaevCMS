@@ -105,7 +105,6 @@
                                         <label>{{ __('drivers.key_column') }}<input type="text" wire:model="draft.config.characters.fields.{{ $field }}.key_column"></label>
                                         <label>{{ __('drivers.key_value') }}<input type="text" wire:model="draft.config.characters.fields.{{ $field }}.key_value"></label>
                                     </div>
-                                    <p class="ud-info">{{ __('drivers.game_eav_world_limit') }}</p>
                                 @elseif($kind === 'choice')
                                     <div class="ud-link-row">
                                         <span class="ud-link-title">{{ __('drivers.choice_heading') }}</span>
