@@ -10,7 +10,9 @@ Use **Servers → Drivers** to create, duplicate, import and export LoginServer 
 
 Select the bundled **Lucera 2** profiles for LoginServer and GameServer. When the schemas are separate, configure a separate GameServer connection. Verify and apply each profile. The LoginServer profile uses Whirlpool/Base64 for `PasswordHash=whirlpool2`. If your server uses another supported format, choose it in the editor and reapply the profile. Match the CMS game login and password rules to the Lucera configuration.
 
-The LoginServer profile supports account creation and password changes. The GameServer profile reads characters, active subclasses, online counts and level/PvP/PK/play-time rankings. Heroes, castles and character rescue are not enabled in the bundled Lucera 2 profile. The stock character table uses MyISAM; the rescue writer requires a transactional character table and verified last-seen mapping. Compatibility was tested against the C6 and Classic SQL schemas; game-client sign-in and character creation require testing on the target server.
+The LoginServer profile supports account creation and password changes. The GameServer profile reads characters, active subclasses, online counts, level/PvP/PK/play-time rankings, heroes and castle owners. Character rescue remains unavailable: the stock character table uses MyISAM, while the rescue writer requires a transactional character table and verified last-seen mapping.
+
+The hero list defaults to `oly_heroes` with `played = 1` and `active = 1` (select `heroes` in the editor if your build uses that table); clan names and leaders use `clan_subpledges` with `type = 0`, and castle ownership uses `clan_data.hasCastle`. These mappings can be changed in the editor. They are based on the C6 and Classic SQL layouts; verify flag semantics and live behavior on the target test server. After updating, reapply the GameServer profile if a saved snapshot was previously used.
 
 ## LoginServer editor
 
@@ -29,6 +31,10 @@ Three steps cover settings, character mappings, and relations/statistics. Online
 For a field from another table, a `left` relation retains the character when no matching row exists and returns an empty field value. An `inner` relation requires a matching row; EAV requires a row for each mapped key. The stored value itself may be NULL. Required relations restrict account characters, rankings, heroes and dashboard character totals consistently. An inner relation's table and mapped columns must be required in the schema requirements. Feature-only hero and castle relations do not exclude ordinary characters. Character rescue is disabled for required related records because coordinate writes do not lock related tables. The online counter still counts connected characters using the online field.
 
 ### Ranking and filter sources
+
+Hero lists support numeric levels from a direct column or a mapped key/value row. In castle settings, clan names and leaders can come from a separate table: specify the linking columns, the record type column and its value. Exactly one detail record must match each clan; ambiguous records are excluded from the castle owner list.
+
+Missing tables used only for heroes, castles and optional clan names do not block the core connection.
 
 Rankings display the primary table and column from character mappings. When stored in the main character table, experience is the recommended tie-breaker for level; level for PvP/PK/play time. No secondary metric does not disable a ranking. Name is the final tie-breaker. For key/value primary metrics, `ranking.column` names the mapped integer value column. Text columns do not qualify for numeric rankings. Fields sharing a relation and key are read from a single matching row. Ambiguous keys never multiply ranking rows: required mappings exclude them; optional mappings yield empty values.
 

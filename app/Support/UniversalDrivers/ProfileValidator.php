@@ -495,7 +495,7 @@ final class ProfileValidator
         $this->keys($features, ['heroes', 'castles'], [], 'features');
         foreach ($features as $key => $value) {
             $feature = $this->object($value, "features.$key");
-            $allowed = $key === 'heroes' ? ['relation', 'played_column', 'active_column', 'active_value', 'played_value', 'count_column', 'claimed_column'] : ['relation', 'name_source', 'name_column', 'clan_relation', 'leader_relation', 'clan_columns', 'leader_name_column'];
+            $allowed = $key === 'heroes' ? ['relation', 'played_column', 'active_column', 'active_value', 'played_value', 'count_column', 'claimed_column'] : ['relation', 'name_source', 'name_column', 'clan_relation', 'leader_relation', 'clan_columns', 'leader_name_column', 'clan_details'];
             $required = $key === 'heroes' ? ['relation'] : ['relation', 'name_source'];
             $this->keys($feature, $allowed, $required, "features.$key");
             $this->oneOf($feature['relation'], $relations, "features.$key.relation");
@@ -515,6 +515,13 @@ final class ProfileValidator
                     if (isset($feature[$keyName])) {
                         $this->oneOf($feature[$keyName], $relations, 'features.castles.'.$keyName);
                     }
+                }
+                if (array_key_exists('clan_details', $feature)) {
+                    $details = $this->object($feature['clan_details'], 'features.castles.clan_details');
+                    $this->keys($details, ['relation', 'key_column', 'key_value'], ['relation', 'key_column', 'key_value'], 'features.castles.clan_details');
+                    $this->oneOf($details['relation'], $relations, 'features.castles.clan_details.relation');
+                    $this->identifier($details['key_column'], 'features.castles.clan_details.key_column');
+                    $this->scalar($details['key_value'], 'features.castles.clan_details.key_value');
                 }
                 if (isset($feature['clan_columns'])) {
                     $mapping = $this->object($feature['clan_columns'], 'features.castles.clan_columns');

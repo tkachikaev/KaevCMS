@@ -206,15 +206,33 @@ foreach ($databaseNames as $type => $db) {
     if ($type === 'rusacis') {
         // Lucera-style active subclass mapping: no server-specific SQL path,
         // inactive subclasses must never influence the level or displayed class.
-        $pdo->exec('CREATE TABLE fixture_lucera_characters (obj_Id INT PRIMARY KEY, account_name VARCHAR(45), char_name VARCHAR(45), accesslevel INT, deletetime BIGINT, online INT, pvpkills INT, pkkills INT, onlinetime BIGINT) ENGINE=MyISAM');
+        $pdo->exec('CREATE TABLE fixture_lucera_characters (obj_Id INT PRIMARY KEY, account_name VARCHAR(45), char_name VARCHAR(45), accesslevel INT, deletetime BIGINT, online INT, pvpkills INT, pkkills INT, onlinetime BIGINT, clanid INT) ENGINE=MyISAM');
         $pdo->exec('CREATE TABLE fixture_lucera_subclasses (char_obj_id INT, active INT, level INT, exp BIGINT, class_id INT) ENGINE=MyISAM');
-        $pdo->exec("INSERT INTO fixture_lucera_characters VALUES (1,'alice','Alice',0,0,0,5,0,100), (2,'bob','Bob',0,0,0,2,3,200), (3,'bad','Ambiguous',0,0,0,99,99,999), (4,'gm','GM',1,0,0,999,999,999), (5,'gone','Deleted',0,1,0,999,999,999), (6,'empty','NoSubclass',0,0,0,999,999,999)");
+        $pdo->exec("INSERT INTO fixture_lucera_characters VALUES (1,'alice','Alice',0,0,0,5,0,100,10), (2,'bob','Bob',0,0,0,2,3,200,20), (3,'bad','Ambiguous',0,0,0,99,99,999,30), (4,'gm','GM',1,0,0,999,999,999,0), (5,'gone','Deleted',0,1,0,999,999,999,0), (6,'empty','NoSubclass',0,0,0,999,999,999,0)");
         $pdo->exec('INSERT INTO fixture_lucera_subclasses VALUES (1,1,60,1000,10), (1,0,90,9000,11), (2,1,70,2000,20), (3,1,80,3000,30), (3,1,81,3001,31), (4,1,99,9999,40), (5,1,99,9999,50)');
+        $pdo->exec('CREATE TABLE fixture_lucera_heroes (char_id INT PRIMARY KEY, `count` INT, played INT, active INT) ENGINE=MyISAM');
+        $pdo->exec('CREATE TABLE fixture_lucera_clans (clan_id INT PRIMARY KEY, clan_level INT, reputation_score INT, hasCastle INT) ENGINE=MyISAM');
+        $pdo->exec('CREATE TABLE fixture_lucera_pledges (clan_id INT, type INT, name VARCHAR(45), leader_id INT) ENGINE=MyISAM');
+        $pdo->exec('CREATE TABLE fixture_lucera_castles (id INT PRIMARY KEY, name VARCHAR(25)) ENGINE=MyISAM');
+        $pdo->exec('INSERT INTO fixture_lucera_heroes VALUES (1,2,1,1), (2,1,1,1), (3,1,1,1), (4,1,1,1), (5,1,1,1), (6,1,1,1)');
+        $pdo->exec('INSERT INTO fixture_lucera_clans VALUES (10,5,100,1), (20,6,200,2), (30,7,300,3), (40,5,100,0)');
+        $pdo->exec("INSERT INTO fixture_lucera_pledges VALUES (10,0,'Clan A',1), (10,100,'Subunit',2), (20,0,'Clan B',2), (30,0,'Duplicate A',1), (30,0,'Duplicate B',2)");
+        $pdo->exec("INSERT INTO fixture_lucera_castles VALUES (1,'Gludio'), (2,'Dion'), (3,'Giran'), (4,'Oren')");
         $lucera = $profiles['game:lucera2'];
-        $lucera['config']['characters']['table'] = 'fixture_lucera_characters';
-        $lucera['config']['relations']['subclass']['table'] = 'fixture_lucera_subclasses';
-        $lucera['config']['requirements'][0]['table'] = 'fixture_lucera_characters';
-        $lucera['config']['requirements'][1]['table'] = 'fixture_lucera_subclasses';
+        $tables = [
+            'characters' => 'fixture_lucera_characters', 'character_subclasses' => 'fixture_lucera_subclasses',
+            'oly_heroes' => 'fixture_lucera_heroes', 'clan_data' => 'fixture_lucera_clans',
+            'clan_subpledges' => 'fixture_lucera_pledges', 'castle' => 'fixture_lucera_castles',
+        ];
+        $lucera['config']['characters']['table'] = $tables['characters'];
+        foreach ($lucera['config']['relations'] as &$relation) {
+            $relation['table'] = $tables[$relation['table']];
+        }
+        unset($relation);
+        foreach ($lucera['config']['requirements'] as &$requirement) {
+            $requirement['table'] = $tables[$requirement['table']];
+        }
+        unset($requirement);
         $expected = ['level' => ['Bob', 'Alice'], 'pvp' => ['Alice', 'Bob'], 'pk' => ['Bob'], 'play_time' => ['Bob', 'Alice']];
         foreach ($expected as $section => $names) {
             $ranked = $reader->ranking($connection, $lucera, $section, 10);
@@ -227,12 +245,39 @@ foreach ($databaseNames as $type => $db) {
             throw new RuntimeException('Lucera ranked the wrong subclass or applied the limit before sorting.');
         }
         $caps = $reader->capabilities($connection, $lucera);
-        if (array_diff(array_keys($expected), $caps) !== [] || in_array('character_rescue', $caps, true)) {
-            throw new RuntimeException('Lucera ranking or rescue capabilities are incorrect.');
+        if (array_diff([...array_keys($expected), 'heroes', 'castles'], $caps) !== [] || in_array('character_rescue', $caps, true)) {
+            throw new RuntimeException('Lucera world or rescue capabilities are incorrect.');
+        }
+        $heroes = $reader->heroes($connection, $lucera);
+        if (array_column($heroes, 'name') !== ['Bob', 'Alice'] || array_column($heroes, 'clan_name') !== ['Clan B', 'Clan A']
+            || (int) $heroes[0]['level'] !== 70 || (int) $heroes[1]['hero_count'] !== 2) {
+            throw new RuntimeException('Lucera heroes did not use active subclasses and main clan records.');
+        }
+        $pdo->exec('UPDATE fixture_lucera_heroes SET active = 0 WHERE char_id = 2');
+        if (array_column($reader->heroes($connection, $lucera), 'name') !== ['Alice']) {
+            throw new RuntimeException('Inactive Lucera hero was not excluded.');
+        }
+        $ranks = $reader->ranking($connection, $lucera, 'level', 10);
+        if (array_map('intval', array_column($ranks, 'hero')) !== [0, 1]) {
+            throw new RuntimeException('Lucera hero status did not match the configured filters.');
+        }
+        $castles = $reader->castleOwners($connection, $lucera);
+        if (array_column($castles, 'castle_name') !== ['Gludio', 'Dion']
+            || array_column($castles, 'clan_name') !== ['Clan A', 'Clan B']
+            || array_column($castles, 'leader_name') !== ['Alice', 'Bob']) {
+            throw new RuntimeException('Lucera castle owners did not use exactly one main clan record.');
+        }
+        $badCastle = $lucera;
+        $badCastle['config']['features']['castles']['clan_details']['key_column'] = 'type; DROP TABLE characters';
+        try {
+            $reader->castleOwners($connection, $badCastle);
+            throw new RuntimeException('Unsafe clan detail identifier was accepted.');
+        } catch (ProfileValidationException) {
+            // Expected.
         }
         $pdo->exec('ALTER TABLE fixture_lucera_subclasses MODIFY level VARCHAR(10)');
-        if (in_array('level', $reader->capabilities($connection, $lucera), true)) {
-            throw new RuntimeException('Text-valued subclass levels were advertised as a numeric ranking.');
+        if (array_intersect(['level', 'heroes'], $reader->capabilities($connection, $lucera)) !== []) {
+            throw new RuntimeException('Text-valued subclass levels were advertised for numeric rankings or heroes.');
         }
         try {
             $reader->ranking($connection, $lucera, 'level', 10);
@@ -240,7 +285,14 @@ foreach ($databaseNames as $type => $db) {
         } catch (ProfileValidationException) {
             // Expected: a numeric ranking requires an integer value column.
         }
-        $pdo->exec('DROP TABLE fixture_lucera_subclasses, fixture_lucera_characters');
+        $pdo->exec('ALTER TABLE fixture_lucera_subclasses MODIFY level INT');
+        $pdo->exec('DROP TABLE fixture_lucera_pledges, fixture_lucera_heroes');
+        $caps = $reader->capabilities($connection, $lucera);
+        if (array_intersect(['heroes', 'castles'], $caps) !== [] || ! in_array('level', $caps, true)
+            || array_column($reader->ranking($connection, $lucera, 'level', 10), 'name') !== ['Bob', 'Alice']) {
+            throw new RuntimeException('Missing optional Lucera world tables broke character rankings.');
+        }
+        $pdo->exec('DROP TABLE fixture_lucera_castles, fixture_lucera_clans, fixture_lucera_subclasses, fixture_lucera_characters');
     }
     echo "OK: $type rankings, heroes, castles, missing optional schema and custom JSON mapping\n";
 }

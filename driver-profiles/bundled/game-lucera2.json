@@ -44,6 +44,44 @@
           "class_id"
         ],
         "required": true
+      },
+      {
+        "table": "oly_heroes",
+        "columns": [
+          "char_id",
+          "count",
+          "played",
+          "active"
+        ],
+        "required": false
+      },
+      {
+        "table": "clan_data",
+        "columns": [
+          "clan_id",
+          "clan_level",
+          "reputation_score",
+          "hasCastle"
+        ],
+        "required": false
+      },
+      {
+        "table": "clan_subpledges",
+        "columns": [
+          "clan_id",
+          "type",
+          "name",
+          "leader_id"
+        ],
+        "required": false
+      },
+      {
+        "table": "castle",
+        "columns": [
+          "id",
+          "name"
+        ],
+        "required": false
       }
     ],
     "capabilities": [
@@ -51,7 +89,9 @@
       "level",
       "pvp",
       "pk",
-      "play_time"
+      "play_time",
+      "heroes",
+      "castles"
     ],
     "characters": {
       "table": "characters",
@@ -140,6 +180,13 @@
         "deletion_time": {
           "kind": "column",
           "column": "deletetime"
+        },
+        "clan_name": {
+          "kind": "eav",
+          "relation": "clan_names",
+          "key_column": "type",
+          "key_value": 0,
+          "value_column": "name"
         }
       }
     },
@@ -150,6 +197,48 @@
         "foreign_column": "char_obj_id",
         "join": "inner",
         "cardinality": "many"
+      },
+      "clan_names": {
+        "table": "clan_subpledges",
+        "local_column": "clanid",
+        "foreign_column": "clan_id",
+        "join": "left",
+        "cardinality": "many"
+      },
+      "heroes": {
+        "table": "oly_heroes",
+        "local_column": "obj_Id",
+        "foreign_column": "char_id",
+        "join": "inner",
+        "cardinality": "one"
+      },
+      "clan": {
+        "table": "clan_data",
+        "local_column": "clanid",
+        "foreign_column": "clan_id",
+        "join": "left",
+        "cardinality": "one"
+      },
+      "castle": {
+        "table": "castle",
+        "local_column": "hasCastle",
+        "foreign_column": "id",
+        "join": "inner",
+        "cardinality": "one"
+      },
+      "f_castle_details": {
+        "table": "clan_subpledges",
+        "local_column": "clan_id",
+        "foreign_column": "clan_id",
+        "join": "inner",
+        "cardinality": "many"
+      },
+      "leader": {
+        "table": "characters",
+        "local_column": "leader_id",
+        "foreign_column": "obj_Id",
+        "join": "left",
+        "cardinality": "one"
       }
     },
     "filters": [
@@ -186,6 +275,35 @@
         "positive_only": true
       }
     },
-    "features": {}
+    "features": {
+      "heroes": {
+        "relation": "heroes",
+        "played_column": "played",
+        "active_column": "active",
+        "played_value": 1,
+        "active_value": 1,
+        "count_column": "count",
+        "claimed_column": "active"
+      },
+      "castles": {
+        "relation": "castle",
+        "name_source": "column",
+        "name_column": "name",
+        "clan_relation": "clan",
+        "leader_relation": "leader",
+        "clan_columns": {
+          "id": "clan_id",
+          "name": "name",
+          "level": "clan_level",
+          "reputation": "reputation_score"
+        },
+        "leader_name_column": "char_name",
+        "clan_details": {
+          "relation": "f_castle_details",
+          "key_column": "type",
+          "key_value": 0
+        }
+      }
+    }
   }
 }

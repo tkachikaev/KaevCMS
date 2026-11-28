@@ -606,6 +606,26 @@ final class UniversalDriverManager extends Component
         }
     }
 
+    public function configureCastleDetails(bool $enabled): void
+    {
+        $this->managePermission();
+        abort_unless($this->editing && $this->draft['type'] === 'game' && isset($this->draft['config']['features']['castles']), 409);
+        $feature = &$this->draft['config']['features']['castles'];
+        if ($enabled && ! isset($feature['clan_details'])) {
+            $id = $feature['clan_columns']['id'] ?? 'clan_id';
+            $this->draft['config']['relations']['f_castle_details'] ??= [
+                'table' => 'clan_subpledges', 'local_column' => $id, 'foreign_column' => $id,
+                'join' => 'inner', 'cardinality' => 'many',
+            ];
+            $feature['clan_details'] = ['relation' => 'f_castle_details', 'key_column' => 'type', 'key_value' => 0];
+            $feature['clan_columns']['name'] = 'name';
+        } elseif (! $enabled && isset($feature['clan_details'])) {
+            unset($feature['clan_details']);
+            $feature['clan_columns']['name'] = 'clan_name';
+            $this->pruneAutoRelations();
+        }
+    }
+
     public function changeFieldKind(string $field, string $kind): void
     {
         $this->managePermission();

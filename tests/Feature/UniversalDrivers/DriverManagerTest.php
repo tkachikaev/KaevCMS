@@ -48,6 +48,7 @@ final class DriverManagerTest extends TestCase
             } else {
                 $this->assertSame($original['config']['characters']['fields'], $saved['config']['characters']['fields']);
                 $this->assertSame($original['config']['relations'], $saved['config']['relations']);
+                $this->assertSame($original['config']['features'], $saved['config']['features']);
             }
         }
     }

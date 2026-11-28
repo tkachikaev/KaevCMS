@@ -29,7 +29,7 @@ final class GameProfileEditor
         $rules = [];
         $this->column($rules, $table, $config['characters']['owner']['column']);
         $fields = $config['characters']['fields'];
-        $hasEav = in_array('eav', array_column($fields, 'kind'), true);
+        $originalRules = array_column($original['requirements'] ?? [], null, 'table');
         foreach ($fields as $name => $field) {
             if ($field['kind'] === 'column') {
                 $optional = ! in_array($name, ['id', 'name'], true)
@@ -49,10 +49,12 @@ final class GameProfileEditor
                 if ($relation['cardinality'] !== ($field['kind'] === 'eav' ? 'many' : 'one')) {
                     throw new ProfileValidationException('drivers.game_relation_cardinality');
                 }
-                $this->column($rules, $table, $relation['local_column']);
-                $this->column($rules, $relation['table'], $relation['foreign_column']);
+                $oldRelationTable = $original['relations'][$field['relation']]['table'] ?? $relation['table'];
+                $optional = $relation['join'] === 'left' && ($originalRules[$oldRelationTable]['required'] ?? true) === false;
+                $this->column($rules, $table, $relation['local_column'], optional: $optional);
+                $this->column($rules, $relation['table'], $relation['foreign_column'], required: ! $optional, optional: $optional);
                 foreach ($field['kind'] === 'eav' ? ['key_column', 'value_column'] : ['column'] as $key) {
-                    $this->column($rules, $relation['table'], $field[$key]);
+                    $this->column($rules, $relation['table'], $field[$key], required: ! $optional, optional: $optional);
                 }
             } elseif ($field['kind'] === 'operator') {
                 $this->column($rules, $table, 'herountil', optional: true);
@@ -101,7 +103,7 @@ final class GameProfileEditor
             }
             $this->column($rules, $relation['table'], $relation['foreign_column'], required: false, optional: true);
             if ($name === 'heroes') {
-                if (! $hasEav && ($fields['level']['kind'] ?? null) !== 'column') {
+                if (! in_array($fields['level']['kind'] ?? null, ['column', 'eav'], true)) {
                     throw new ProfileValidationException('drivers.game_heroes_level');
                 }
                 $this->column($rules, $table, $relation['local_column'], optional: true);
@@ -119,7 +121,25 @@ final class GameProfileEditor
                 if ($clan === null || $leader === null) {
                     throw new ProfileValidationException('drivers.game_relation_missing');
                 }
-                foreach ([...array_values($feature['clan_columns'] ?? ['id' => 'clan_id', 'name' => 'clan_name', 'level' => 'clan_level', 'reputation' => 'reputation_score']), $relation['local_column'], $leader['local_column']] as $column) {
+                $clanColumns = $feature['clan_columns'] ?? ['id' => 'clan_id', 'name' => 'clan_name', 'level' => 'clan_level', 'reputation' => 'reputation_score'];
+                $clanNeeded = [$clanColumns['id'], $clanColumns['level'], $clanColumns['reputation'], $relation['local_column']];
+                if (isset($feature['clan_details'])) {
+                    $details = $feature['clan_details'];
+                    if (! is_array($details) || ! is_string($details['relation'] ?? null) || ! is_string($details['key_column'] ?? null)) {
+                        throw new ProfileValidationException('drivers.game_relation_missing');
+                    }
+                    $detailRelation = $config['relations'][$details['relation']] ?? null;
+                    if ($detailRelation === null) {
+                        throw new ProfileValidationException('drivers.game_relation_missing');
+                    }
+                    $clanNeeded[] = $detailRelation['local_column'];
+                    foreach ([$detailRelation['foreign_column'], $details['key_column'], $clanColumns['name'], $leader['local_column']] as $column) {
+                        $this->column($rules, $detailRelation['table'], $column, required: false, optional: true);
+                    }
+                } else {
+                    array_push($clanNeeded, $clanColumns['name'], $leader['local_column']);
+                }
+                foreach ($clanNeeded as $column) {
                     $this->column($rules, $clan['table'], $column, required: false, optional: true);
                 }
                 $this->column($rules, $leader['table'], $leader['foreign_column'], required: false, optional: true);
@@ -128,9 +148,7 @@ final class GameProfileEditor
                     $this->column($rules, $relation['table'], $feature['name_column'], required: false, optional: true);
                 }
             }
-            if ($name !== 'heroes' || ! $hasEav) {
-                $capabilities[] = $name;
-            }
+            $capabilities[] = $name;
         }
         if (CharacterRescueMapping::fromConfig($config) !== null) {
             $capabilities[] = 'character_rescue';
@@ -166,7 +184,11 @@ final class GameProfileEditor
             }
         }
         unset($filter);
-        $clanSources = array_filter([$config['features']['castles']['relation'] ?? null, $config['features']['castles']['leader_relation'] ?? null]);
+        $clanSources = array_filter([
+            $config['features']['castles']['relation'] ?? null,
+            $config['features']['castles']['leader_relation'] ?? null,
+            $config['features']['castles']['clan_details']['relation'] ?? null,
+        ]);
         foreach ($config['relations'] as $name => &$relation) {
             $old = $original['relations'][$name] ?? [];
             if (! in_array($name, $clanSources, true) && ($old['local_column'] ?? null) === $relation['local_column']) {
