@@ -8,15 +8,7 @@ Use **Servers → Drivers** to create, duplicate, import and export LoginServer 
 
 ## aCis
 
-Select **aCis LoginServer** and **aCis GameServer** for the original Interlude schema. The reference schema and BCrypt implementation are from public aCis 409 source mirrors; later revisions and forks must pass connection verification. The login profile writes BCrypt `$2a# KaevCMS universal drivers
-
-## Overview and boundaries
-
-Use **Servers → Drivers** to create, duplicate, import and export LoginServer or GameServer JSON profiles. Profiles describe data mappings and capabilities, never DB addresses, passwords, arbitrary SQL or PHP. Only MySQL/MariaDB is supported. MS SQL/PTS is **not implemented**.
-
-**Mobius, aCis, RUSaCis, Lucera 2 and custom drivers use one JSON profile engine.** Existing connections with bundled identifiers continue using the shipped profile without reconfiguration. Editing a catalog entry does not switch an active server. Select and verify/apply a custom or edited profile explicitly. Account creation and password changes require a unique login index and a password column large enough for the hash. The applied copy has an immutable SHA256 digest and HMAC binding to connection credentials. Changing those settings or editing the profile requires a fresh verification/application. After changing LoginServer database credentials, reapply JSON for any GameServer inheriting that connection as well. CMS does not fall back to a bundled profile when verification fails; GameServers with separate database credentials are unaffected by this change.
-
- (cost 10). Hero status is read from the active records in `heroes`, not from the legacy `characters.hero` field. Character rescue is available only after the existing runtime safety checks, including a unique character identity and InnoDB. Live server compatibility requires acceptance testing on an isolated installation.
+Select **aCis LoginServer** and **aCis GameServer** for the original Interlude schema. The reference schema and BCrypt implementation are from public aCis 409 source mirrors; later revisions and forks must pass connection verification. The login profile writes BCrypt `$2a$` (cost 10). Hero status is read from the active records in `heroes`, not from the legacy `characters.hero` field. Character rescue is available only after the existing runtime safety checks, including a unique character identity and InnoDB. Live server compatibility requires acceptance testing on an isolated installation.
 
 ## Lucera 2 C6 and Classic
 
