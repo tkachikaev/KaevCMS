@@ -1731,6 +1731,8 @@
     "Queues": "Очереди",
     "Quick access": "Быстрый доступ",
     "Quote": "Цитата",
+    "aCis GameServer with Interlude character statistics.": "aCis GameServer со статистикой персонажей Interlude.",
+    "aCis LoginServer with BCrypt password hashing.": "aCis LoginServer с хешированием паролей BCrypt.",
     "RUSaCis GameServer with separate Interlude schema and character statistics.": "RUSaCis GameServer с отдельной схемой Interlude и статистикой персонажей.",
     "RUSaCis LoginServer with BCrypt password hashing.": "RUSaCis LoginServer с хешированием паролей BCrypt.",
     "RUSaCis driver placeholder. Schema support will be added later.": "Заглушка драйвера RUSaCis. Поддержка таблиц будет добавлена позже.",

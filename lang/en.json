@@ -1731,6 +1731,8 @@
     "Queues": "Queues",
     "Quick access": "Quick access",
     "Quote": "Quote",
+    "aCis GameServer with Interlude character statistics.": "aCis GameServer with Interlude character statistics.",
+    "aCis LoginServer with BCrypt password hashing.": "aCis LoginServer with BCrypt password hashing.",
     "RUSaCis GameServer with separate Interlude schema and character statistics.": "RUSaCis GameServer with dedicated Interlude schema and character statistics.",
     "RUSaCis LoginServer with BCrypt password hashing.": "RUSaCis LoginServer with BCrypt password hashing.",
     "RUSaCis driver placeholder. Schema support will be added later.": "RUSaCis driver placeholder. Schema support will be added later.",
