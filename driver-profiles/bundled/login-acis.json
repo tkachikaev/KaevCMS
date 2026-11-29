@@ -1,6 +1,6 @@
 {
   "id": "acis",
-  "name": "aCis LoginServer",
+  "name": "aCis",
   "type": "login",
   "format_version": 1,
   "config": {

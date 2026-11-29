@@ -1,6 +1,6 @@
 {
   "id": "l2j_server",
-  "name": "L2J Server LoginServer",
+  "name": "L2J Server",
   "type": "login",
   "format_version": 1,
   "config": {

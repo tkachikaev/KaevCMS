@@ -1,6 +1,6 @@
 {
   "id": "l2j_server",
-  "name": "L2J Server GameServer",
+  "name": "L2J Server",
   "type": "game",
   "format_version": 1,
   "config": {
