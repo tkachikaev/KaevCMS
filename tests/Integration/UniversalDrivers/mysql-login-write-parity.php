@@ -30,7 +30,7 @@ foreach ($databaseNames as $type => $name) {
     $pdo->exec("USE `$name`");
     $pdo->exec('ALTER TABLE `accounts` MODIFY `login` VARCHAR(255) NOT NULL, ADD UNIQUE KEY `uk_login_i5` (`login`)');
     $db = new MySqlConnection($pdo, $name, '', ['driver' => 'mysql', 'database' => $name, 'prefix' => '']);
-    foreach (($type === 'rusacis' ? ['rusacis'] : ['l2j_mobius', 'l2j_mobius_legacy']) as $id) {
+    foreach (($type === 'rusacis' ? ['rusacis'] : ['l2j_mobius', 'l2j_mobius_legacy', 'l2j_server']) as $id) {
         $profile = $profiles['login:'.$id];
         $hash = $writer->preparePassword($profile, 'Testing123');
         if (! $writer->acceptsCredential($profile, $hash)) {
@@ -41,9 +41,14 @@ foreach ($databaseNames as $type => $name) {
                 throw new RuntimeException('RUSaCis BCrypt $2a$ proof is invalid.');
             }
         } elseif ($hash !== base64_encode(sha1('Testing123', true))) {
-            throw new RuntimeException('Mobius SHA1/Base64 password parity failed.');
+            throw new RuntimeException("$id SHA1/Base64 password parity failed.");
         }
-        $login = $id === 'rusacis' ? 'testRusacis' : ($id === 'l2j_mobius' ? 'testMobius' : 'testLegacy');
+        $login = match ($id) {
+            'rusacis' => 'testRusacis',
+            'l2j_mobius' => 'testMobius',
+            'l2j_mobius_legacy' => 'testLegacy',
+            'l2j_server' => 'testL2JServer',
+        };
         $email = 'test@example.invalid';
         $prepared = new PreparedGameAccount($login, $hash, $email);
         if ($reader->inspect($db, $profile, $prepared) !== ExternalGameAccountState::Missing) {

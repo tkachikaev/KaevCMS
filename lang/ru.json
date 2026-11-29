@@ -3101,5 +3101,7 @@
     "Add from": "Прибавлять от",
     "Add up to": "Прибавлять до",
     "Example: with 100 players online the website shows :count.": "Например, при реальном онлайне 100 на сайте будет :count.",
-    "Example: with 100 players online the website shows :from–:to.": "Например, при реальном онлайне 100 на сайте будет от :from до :to."
+    "Example: with 100 players online the website shows :from–:to.": "Например, при реальном онлайне 100 на сайте будет от :from до :to.",
+    "L2J Server LoginServer with SHA-1/Base64 password hashing.": "L2J Server LoginServer с хешированием паролей SHA-1/Base64.",
+    "L2J Server GameServer with High Five character statistics.": "L2J Server GameServer со статистикой персонажей High Five."
 }

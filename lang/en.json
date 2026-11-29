@@ -3101,5 +3101,7 @@
     "Add from": "Add from",
     "Add up to": "Add up to",
     "Example: with 100 players online the website shows :count.": "Example: with 100 players online the website shows :count.",
-    "Example: with 100 players online the website shows :from–:to.": "Example: with 100 players online the website shows :from–:to."
+    "Example: with 100 players online the website shows :from–:to.": "Example: with 100 players online the website shows :from–:to.",
+    "L2J Server LoginServer with SHA-1/Base64 password hashing.": "L2J Server LoginServer with SHA-1/Base64 password hashing.",
+    "L2J Server GameServer with High Five character statistics.": "L2J Server GameServer with High Five character statistics."
 }

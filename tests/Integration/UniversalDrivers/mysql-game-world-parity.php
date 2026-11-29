@@ -75,6 +75,26 @@ foreach ($databaseNames as $type => $db) {
         $pdo->exec('DELETE FROM castle WHERE id = 99');
     }
 
+    if ($type === 'l2j_mobius') {
+        // The original L2J Server retains historical heroes (played = 0).
+        $l2j = $profiles['game:l2j_server'];
+        $pdo->exec('INSERT INTO heroes(charId,class_id,`count`,played,claimed) VALUES (201,1,1,0,1)');
+        try {
+            $ranked = $reader->ranking($connection, $l2j, 'level', 10);
+            $personal = (new UniversalGameCharacterReader)->charactersForAccount($connection, $l2j, 'alice');
+            if (array_column($ranked, 'name') !== $expectedRankings['level']
+                || (int) $ranked[0]['hero'] !== 0 || (int) $ranked[1]['hero'] !== 1
+                || (int) $personal[0]['hero'] !== 0
+                || array_column($reader->heroes($connection, $l2j), 'name') !== ['BobMage']
+                || $reader->castleOwners($connection, $l2j)[0]['clan_name'] !== 'TestClan'
+                || ! in_array('character_rescue', $reader->capabilities($connection, $l2j), true)) {
+                throw new RuntimeException('L2J Server world mapping or historical hero filtering failed.');
+            }
+        } finally {
+            $pdo->exec('DELETE FROM heroes WHERE charId = 201');
+        }
+    }
+
     // Optional hero/castle data may be absent without disabling rankings.
     $pdo->exec('DROP TABLE heroes');
     $pdo->exec('DROP TABLE castle');

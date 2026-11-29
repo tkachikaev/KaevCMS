@@ -75,9 +75,11 @@ final class ServerDriverRegistry
             [$label, $description, $schemaProfile, $optional] = match ($key) {
                 'login:l2j_mobius' => [__('L2J Mobius — Interlude and newer'), __('L2J Mobius LoginServer for Interlude and newer builds.'), 'mobius_interlude_plus', ['account_data' => 'account_data', 'accounts_ipauth' => 'ip_authorization']],
                 'login:l2j_mobius_legacy' => [__('L2J Mobius Legacy — C1/C4'), __('L2J Mobius legacy LoginServer for C1 and C4 builds.'), 'mobius_legacy', []],
+                'login:l2j_server' => [$profile['name'], __('L2J Server LoginServer with SHA-1/Base64 password hashing.'), 'universal:l2j_server', ['account_data' => 'account_data', 'accounts_ipauth' => 'ip_authorization']],
                 'login:acis' => [$profile['name'], __('aCis LoginServer with BCrypt password hashing.'), 'universal:acis', []],
                 'login:rusacis' => ['RUSaCis', __('RUSaCis LoginServer with BCrypt password hashing.'), 'rusacis_interlude', []],
                 'game:l2j_mobius' => ['L2J Mobius', __('One L2J Mobius GameServer driver with automatic legacy and modern schema detection.'), 'universal:'.$profile['id'], ['heroes' => 'heroes', 'castle' => 'castles']],
+                'game:l2j_server' => [$profile['name'], __('L2J Server GameServer with High Five character statistics.'), 'universal:l2j_server', ['heroes' => 'heroes', 'castle' => 'castles']],
                 'game:acis' => [$profile['name'], __('aCis GameServer with Interlude character statistics.'), 'universal:acis', ['heroes' => 'heroes', 'castle' => 'castles']],
                 'game:rusacis' => ['RUSaCis', __('RUSaCis GameServer with separate Interlude schema and character statistics.'), 'rusacis_interlude', ['heroes' => 'heroes', 'castle' => 'castles']],
                 'login:lucera2' => [$profile['name'], __('Lucera 2 game accounts with Whirlpool2 password hashing.'), 'universal:lucera2', []],
