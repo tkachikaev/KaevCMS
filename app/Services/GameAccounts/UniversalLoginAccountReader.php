@@ -8,6 +8,7 @@ use App\Support\UniversalDrivers\ProfileSchema;
 use App\Support\UniversalDrivers\ProfileValidationException;
 use App\Support\UniversalDrivers\ProfileValidator;
 use Illuminate\Database\Connection;
+use InvalidArgumentException;
 
 /**
  * Reads accounts using a validated profile and bound query values.
@@ -45,12 +46,78 @@ final class UniversalLoginAccountReader
         $table = $config['accounts']['table'];
         $available = $this->availableColumns($database, $table, [$fields['login']]);
         $this->requireLoginIdentity($database, $table, $fields['login']);
-        $selected = $this->selected($fields, $available, ['login', 'created_at', 'last_active', 'access_level']);
+        $selected = $this->publicColumns($fields, $available);
         $account = $database->table($table)->where($fields['login'], $login)->first($selected);
         if ($account === null) {
             return null;
         }
 
+        return $this->publicSummary($account, $fields, $available);
+    }
+
+    /**
+     * Read a bounded page in the login column's native collation. A unique
+     * login index is required so no identity is skipped at a page boundary.
+     * Prefix search treats SQL wildcard characters as literal input.
+     *
+     * @param  array<string,mixed>  $profile
+     * @return array{accounts:list<array{login:string,created_at:string|null,last_active:int,status:string}>,next_cursor:string|null}
+     */
+    public function accountPage(Connection $database, array $profile, string $prefix = '', ?string $after = null, int $limit = 50): array
+    {
+        if (strlen($prefix) > 1024 || ($after !== null && (strlen($after) > 1024 || $after === ''))) {
+            throw new InvalidArgumentException('Invalid account page search or cursor.');
+        }
+        $limit = max(1, min(100, $limit));
+        $config = $this->configuration($database, $profile, 'account_lookup');
+        $fields = $config['accounts']['fields'];
+        $table = $config['accounts']['table'];
+        $login = $fields['login'];
+        $available = $this->availableColumns($database, $table, [$login]);
+        $this->requireLoginIdentity($database, $table, $login);
+        if (! ProfileSchema::hasUniqueColumn($database, $table, $login)) {
+            throw new ProfileValidationException('Account listing requires a unique login index.');
+        }
+        $selected = $this->publicColumns($fields, $available);
+        $query = $database->table($table)->whereNotNull($login)->where($login, '<>', '');
+        if ($prefix !== '') {
+            $column = $database->getQueryGrammar()->wrap($login);
+            $pattern = strtr($prefix, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->whereRaw($column." LIKE ? ESCAPE '!'", [$pattern]);
+        }
+        if ($after !== null) {
+            $query->where($login, '>', $after);
+        }
+        $rows = [];
+        foreach ($query->orderBy($login)->limit($limit + 1)->get($selected) as $account) {
+            $rows[] = $this->publicSummary($account, $fields, $available);
+        }
+        $next = count($rows) > $limit ? $rows[$limit - 1]['login'] : null;
+
+        return ['accounts' => array_slice($rows, 0, $limit), 'next_cursor' => $next];
+    }
+
+    /** @param array<string,string|null> $fields
+     * @param  list<string>  $available
+     * @return list<string>
+     */
+    private function publicColumns(array $fields, array $available): array
+    {
+        $columns = $this->selected($fields, $available, ['login', 'created_at', 'last_active', 'access_level']);
+        $password = $fields['password'] ?? null;
+        if (is_string($password) && in_array(strtolower($password), array_map('strtolower', $columns), true)) {
+            throw new ProfileValidationException('Account metadata must not map to the password column.');
+        }
+
+        return $columns;
+    }
+
+    /** @param array<string,string|null> $fields
+     * @param  list<string>  $available
+     * @return array{login:string,created_at:string|null,last_active:int,status:string}
+     */
+    private function publicSummary(object $account, array $fields, array $available): array
+    {
         $created = $this->value($account, $fields, $available, 'created_at');
         $activity = $this->value($account, $fields, $available, 'last_active');
         $access = $this->value($account, $fields, $available, 'access_level');

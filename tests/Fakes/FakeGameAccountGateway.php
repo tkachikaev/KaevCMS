@@ -140,6 +140,24 @@ class FakeGameAccountGateway implements GameAccountGateway
         ];
     }
 
+    public function accountPage(LoginServer $loginServer, string $prefix = '', ?string $after = null, int $limit = 50): array
+    {
+        $limit = max(1, min(100, $limit));
+        $accounts = [];
+        $serverPrefix = $loginServer->id.':';
+        foreach ($this->summaries as $key => $summary) {
+            if (str_starts_with($key, $serverPrefix)
+                && str_starts_with(strtolower($summary['login']), strtolower($prefix))
+                && ($after === null || strcasecmp($summary['login'], $after) > 0)) {
+                $accounts[] = $summary;
+            }
+        }
+        usort($accounts, static fn (array $a, array $b): int => strcasecmp($a['login'], $b['login']));
+        $next = count($accounts) > $limit ? $accounts[$limit - 1]['login'] : null;
+
+        return ['accounts' => array_slice($accounts, 0, $limit), 'next_cursor' => $next];
+    }
+
     public function characters(GameServer $gameServer, string $login): array
     {
         $this->characterCalls++;

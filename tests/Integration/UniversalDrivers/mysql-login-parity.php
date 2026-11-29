@@ -28,7 +28,11 @@ foreach ($databaseNames as $type => $databaseName) {
     $connection = new MySqlConnection($pdo, $databaseName, '', [
         'driver' => 'mysql', 'database' => $databaseName, 'prefix' => '',
     ]);
-    $ids = $type === 'rusacis' ? ['rusacis'] : ['l2j_mobius', 'l2j_mobius_legacy'];
+    $ids = $type === 'rusacis' ? ['rusacis'] : ['l2j_mobius', 'l2j_mobius_legacy', 'l2j_server'];
+    $insert = $pdo->prepare('INSERT INTO accounts(login, password) VALUES (?, ?)');
+    foreach (['catalog_a', 'catalog_b', 'catalog%literal', 'catalog!literal', 'catalogX'] as $login) {
+        $insert->execute([$login, 'fixture-secret']);
+    }
     foreach ($ids as $profileId) {
         $profile = $profiles['login:'.$profileId];
         $diagnostics = $reader->diagnose($connection, $profile);
@@ -49,6 +53,26 @@ foreach ($databaseNames as $type => $databaseName) {
         $bob = $reader->summary($connection, $profile, 'bob');
         if ($bob === null || $bob['status'] !== 'blocked' || $bob['last_active'] <= 0) {
             throw new RuntimeException("Blocked account state not detected: $profileId");
+        }
+        $firstPage = $reader->accountPage($connection, $profile, 'catalog_', null, 1);
+        $secondPage = $reader->accountPage($connection, $profile, 'catalog_', $firstPage['next_cursor'], 1);
+        if (array_column($firstPage['accounts'], 'login') !== ['catalog_a'] || $firstPage['next_cursor'] !== 'catalog_a'
+            || array_column($secondPage['accounts'], 'login') !== ['catalog_b'] || $secondPage['next_cursor'] !== null
+            || array_keys($firstPage['accounts'][0]) !== ['login', 'created_at', 'last_active', 'status']) {
+            throw new RuntimeException("Account listing, cursor or public projection failed for $profileId.");
+        }
+        foreach (['catalog%' => ['catalog%literal'], 'catalog!' => ['catalog!literal'], "catalog' OR 1=1 --" => []] as $prefix => $expectedLogins) {
+            if (array_column($reader->accountPage($connection, $profile, $prefix)['accounts'], 'login') !== $expectedLogins) {
+                throw new RuntimeException("Account prefix escaping failed for $profileId.");
+            }
+        }
+        $unsafeMetadata = $profile;
+        $unsafeMetadata['config']['accounts']['fields']['created_at'] = $profile['config']['accounts']['fields']['password'];
+        try {
+            $reader->accountPage($connection, $unsafeMetadata);
+            throw new RuntimeException('Mapped password column was exposed by account listing.');
+        } catch (ProfileValidationException) {
+            // Expected: credential columns are not public metadata.
         }
         $email = $type === 'rusacis' ? 'not-read-by-game' : 'alice@example.invalid';
         $credential = $type === 'rusacis' ? '$2a$10$INVALID_FIXTURE_ONLY' : 'fixture';
@@ -80,6 +104,21 @@ foreach ($databaseNames as $type => $databaseName) {
         echo "OK: $profileId SQL account lookup, inspection and injection\n";
     }
 
+    $pdo->exec("DELETE FROM accounts WHERE login IN ('catalog_a', 'catalog_b', 'catalog%literal', 'catalog!literal', 'catalogX')");
+
+    // Listing needs a unique identity, even on a readable external table.
+    $pdo->exec('ALTER TABLE accounts DROP INDEX uk_login_i5');
+    try {
+        try {
+            $reader->accountPage($connection, $profiles['login:'.$ids[0]]);
+            throw new RuntimeException('Account listing accepted a non-unique login column.');
+        } catch (ProfileValidationException) {
+            // Expected: a stable cursor requires a unique key.
+        }
+    } finally {
+        $pdo->exec('ALTER TABLE accounts ADD UNIQUE KEY uk_login_i5 (login)');
+    }
+
     // Optional game metadata is not required for account lookups.
     $optionalColumn = $type === 'rusacis' ? 'last_active' : 'lastactive';
     $pdo->exec("ALTER TABLE `accounts` DROP COLUMN `$optionalColumn`");
@@ -94,6 +133,10 @@ foreach ($databaseNames as $type => $databaseName) {
     $statusColumn = $type === 'rusacis' ? 'access_level' : 'accessLevel';
     $pdo->exec("ALTER TABLE `accounts` DROP COLUMN `$statusColumn`");
     $account = $reader->summary($connection, $profiles['login:'.$ids[0]], 'alice');
+    $page = $reader->accountPage($connection, $profiles['login:'.$ids[0]], 'alice');
+    if (count($page['accounts']) !== 1 || $page['accounts'][0]['last_active'] !== 0 || $page['accounts'][0]['status'] !== 'unknown') {
+        throw new RuntimeException('Missing optional metadata must not break account listing.');
+    }
     if ($account === null || $account['status'] !== 'unknown') {
         throw new RuntimeException('Absent access field must not masquerade as active.');
     }

@@ -68,4 +68,9 @@ final class UniversalLoginDriver implements LoginServerDriver
     {
         return $this->reader->summary($database, $this->profile, $login);
     }
+
+    public function accountPage(Connection $database, string $prefix = '', ?string $after = null, int $limit = 50): array
+    {
+        return $this->reader->accountPage($database, $this->profile, $prefix, $after, $limit);
+    }
 }

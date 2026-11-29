@@ -110,6 +110,11 @@ final class ExternalGameAccountGateway implements GameAccountGateway
         return $this->withLoginConnection($loginServer, fn (Connection $database, LoginServerDriver $driver): ?array => $driver->summary($database, $login), lookupOnly: true);
     }
 
+    public function accountPage(LoginServer $loginServer, string $prefix = '', ?string $after = null, int $limit = 50): array
+    {
+        return $this->withLoginConnection($loginServer, fn (Connection $database, LoginServerDriver $driver): array => $driver->accountPage($database, $prefix, $after, $limit), lookupOnly: true);
+    }
+
     public function characters(GameServer $gameServer, string $login): array
     {
         if (! $this->supportsGameServer($gameServer)) {

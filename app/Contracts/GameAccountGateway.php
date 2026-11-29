@@ -32,6 +32,9 @@ interface GameAccountGateway
     /** @return array{login:string,created_at:string|null,last_active:int,status:string}|null */
     public function accountSummary(LoginServer $loginServer, string $login): ?array;
 
+    /** @return array{accounts:list<array{login:string,created_at:string|null,last_active:int,status:string}>,next_cursor:string|null} */
+    public function accountPage(LoginServer $loginServer, string $prefix = '', ?string $after = null, int $limit = 50): array;
+
     /** @return list<array{id:int,name:string,level:int,class_id:int,race:int,gender:int,title:string|null,online:bool,clan:string|null,last_access:int,play_time_seconds:int,pk_kills:int,pvp_kills:int,reputation:int,noble:bool,hero:bool,created_at:CarbonImmutable|null}> */
     public function characters(GameServer $gameServer, string $login): array;
 }
