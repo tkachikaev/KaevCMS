@@ -136,7 +136,7 @@ final class GameAccountController extends Controller
             static fn (GameServer $world): bool => $world->connectionConfigured(),
         );
         $search = trim((string) ($validated['owner_q'] ?? ''));
-        $targets = collect();
+        $targets = new \Illuminate\Database\Eloquent\Collection;
         if ($operation !== 'unlink') {
             $query = User::query()->where('is_active', true);
             if ($link?->user_id !== null) {

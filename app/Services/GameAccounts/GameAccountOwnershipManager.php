@@ -156,11 +156,14 @@ final class GameAccountOwnershipManager
                 }
                 // CMS queued means handed off, not delivered. Check the game
                 // queue on every world with previously queued deliveries.
-                $queuedWorlds = RewardDelivery::query()->where('user_game_account_id', $account->id)
-                    ->where('status', RewardDelivery::STATUS_QUEUED)->distinct()->pluck('game_server_id');
-                foreach ($queuedWorlds as $worldId) {
-                    $queuedWorld = $worlds->firstWhere('id', $worldId);
-                    if ($queuedWorld === null || $this->rewardQueue->hasUnsettledAccountRewards($queuedWorld, $login)) {
+                $queued = RewardDelivery::query()->where('user_game_account_id', $account->id)
+                    ->where('status', RewardDelivery::STATUS_QUEUED);
+                if ((clone $queued)->whereNotIn('game_server_id', $worlds->modelKeys())->lockForUpdate()->first(['id']) !== null) {
+                    $this->reject('Resolve unfinished game account operations before changing ownership.');
+                }
+                foreach ($worlds as $queuedWorld) {
+                    if ((clone $queued)->where('game_server_id', $queuedWorld->id)->lockForUpdate()->first(['id']) !== null
+                        && $this->rewardQueue->hasUnsettledAccountRewards($queuedWorld, $login)) {
                         $this->reject('Resolve unfinished game account operations before changing ownership.');
                     }
                 }

@@ -103,6 +103,23 @@ class GameRewardQueueGatewayTest extends TestCase
         ], 'reward_queue_test');
     }
 
+    public function test_account_queue_only_settles_after_all_rows_are_terminal(): void
+    {
+        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        $this->createQueueSchema();
+        $payload = $this->payload();
+        $this->gateway->enqueue($this->server, $payload);
+        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        $this->assertFalse($this->gateway->hasUnsettledAccountRewards($this->server, 'OtherPlayer'));
+        $rows = DB::connection('reward_queue_test')->table('kaev_reward_queue');
+        (clone $rows)->where('line_number', 1)->update(['status' => 'delivered']);
+        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        (clone $rows)->where('line_number', 2)->update(['status' => 'processing']);
+        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        (clone $rows)->where('line_number', 2)->update(['status' => 'failed']);
+        $this->assertFalse($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+    }
+
     public function test_reusing_request_uuid_with_different_payload_is_rejected(): void
     {
         $this->createQueueSchema();

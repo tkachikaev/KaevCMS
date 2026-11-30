@@ -6,6 +6,7 @@ use App\Contracts\GameServerDatabaseGateway;
 use App\Contracts\GameWorldDriver;
 use App\Models\GameServer;
 use App\Support\UniversalDrivers\ConnectionProfileSnapshots;
+use App\Support\UniversalDrivers\ProfileSchema;
 use App\Support\UniversalDrivers\ProfileValidationException;
 use Illuminate\Database\Connection;
 
@@ -71,7 +72,7 @@ final class UniversalGameWorldDriver implements GameWorldDriver
             return null;
         }
 
-        return $this->run($server, fn (Connection $db): ?string => \App\Support\UniversalDrivers\ProfileSchema::textIdentityCollation($db, $characters['table'], $characters['owner']['column']));
+        return $this->run($server, fn (Connection $db): ?string => ProfileSchema::textIdentityCollation($db, $characters['table'], $characters['owner']['column']));
     }
 
     /**

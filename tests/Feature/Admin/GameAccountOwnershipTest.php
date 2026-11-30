@@ -3,11 +3,13 @@
 namespace Tests\Feature\Admin;
 
 use App\Contracts\GameAccountGateway;
+use App\Contracts\GameRewardQueueGateway;
 use App\Models\Admin;
 use App\Models\AuditLog;
 use App\Models\CharacterRescueOperation;
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\RewardDelivery;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
@@ -18,6 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\InteractsWithServerFixtures;
 use Tests\Fakes\FakeGameAccountGateway;
+use Tests\Fakes\FakeGameRewardQueueGateway;
 use Tests\TestCase;
 
 final class GameAccountOwnershipTest extends TestCase
@@ -169,6 +172,109 @@ final class GameAccountOwnershipTest extends TestCase
                 $this->assertDatabaseCount('game_account_ownership_events', 0);
             }
         }
+    }
+
+    public function test_admin_can_link_through_form_but_auditor_and_unconfirmed_request_cannot(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $user = User::factory()->create();
+        $admin = Admin::factory()->administrator()->create();
+        $auditor = Admin::factory()->auditor()->create();
+        $this->gateway->summaries[$server->id.':legacy07'] = [
+            'login' => 'Legacy07', 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+        ];
+        $url = route('admin.game-accounts.ownership.update');
+        $payload = [
+            'login_server_id' => $server->id,
+            'login' => 'Legacy07',
+            'operation' => 'link',
+            'ownership_revision' => 0,
+            'new_user_id' => $user->id,
+            'registration_game_server_id' => $world->id,
+            'reason' => 'Migration',
+            'confirm_ownership' => '1',
+        ];
+        $formUrl = route('admin.game-accounts.ownership', [
+            'login_server_id' => $server->id, 'login' => 'Legacy07', 'operation' => 'link', 'target_user_id' => $user->id,
+        ]);
+        $this->actingAs($auditor, 'admin')->get($formUrl)->assertForbidden();
+        $this->post($url, $payload)->assertForbidden();
+        $this->actingAs($admin, 'admin')->get($formUrl)->assertOk()->assertSee($user->email);
+        $this->from($formUrl)->post($url, array_diff_key($payload, ['confirm_ownership' => true]))->assertSessionHasErrors('confirm_ownership');
+        $this->assertDatabaseCount('user_game_accounts', 0);
+        $this->post($url, $payload)->assertRedirect();
+        $account = UserGameAccount::query()->firstOrFail();
+        $this->assertSame($user->id, $account->user_id);
+        $this->get(route('admin.users.show', $user))->assertOk()->assertSee('Legacy07');
+        $this->post($url, [
+            'login_server_id' => $server->id,
+            'login' => 'Legacy07',
+            'operation' => 'unlink',
+            'account_id' => $account->id,
+            'ownership_revision' => 1,
+            'reason' => 'Detach',
+            'confirm_ownership' => '1',
+        ])->assertRedirect();
+        $this->assertNull($account->fresh()->user_id);
+        $this->assertSame(2, $account->ownershipEvents()->count());
+    }
+
+    public function test_incompatible_world_collation_prevents_linking(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $user = User::factory()->create();
+        $this->gateway->compatibleOwnership = false;
+
+        try {
+            app(GameAccountOwnershipManager::class)->change($admin, $server->id, 'Legacy08', null, 0, $user->id, $world->id, 'Migration');
+            $this->fail('An incompatible ownership mapping was accepted.');
+        } catch (ValidationException) {
+            $this->assertDatabaseCount('user_game_accounts', 0);
+        }
+    }
+
+    public function test_password_reservation_and_unsettled_queue_block_transfer(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $queue = new FakeGameRewardQueueGateway;
+        $queue->unsettled = true;
+        $this->app->instance(GameRewardQueueGateway::class, $queue);
+        $manager = app(GameAccountOwnershipManager::class);
+        $account = $manager->change($admin, $server->id, 'Legacy09', null, 0, $first->id, $world->id, 'Migration');
+        $account->forceFill(['password_write_token' => (string) Str::uuid()])->save();
+        try {
+            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer');
+            $this->fail('A pending password write did not prevent transfer.');
+        } catch (ValidationException) {
+            $this->assertSame($first->id, $account->fresh()->user_id);
+        }
+        $account->forceFill(['password_write_token' => null])->save();
+        RewardDelivery::query()->create([
+            'operation_uuid' => (string) Str::uuid(),
+            'request_token' => (string) Str::uuid(),
+            'user_id' => $first->id,
+            'game_server_id' => $world->id,
+            'user_game_account_id' => $account->id,
+            'character_id' => 123,
+            'character_name' => 'QueueCharacter',
+            'account_login' => $account->game_login,
+            'status' => RewardDelivery::STATUS_QUEUED,
+            'requested_at' => now(),
+            'queued_at' => now(),
+        ]);
+        try {
+            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer');
+            $this->fail('An unsettled external queue did not prevent transfer.');
+        } catch (ValidationException) {
+            $this->assertSame($first->id, $account->fresh()->user_id);
+            $this->assertSame(1, $account->ownershipEvents()->count());
+        }
+        $queue->unsettled = false;
+        $this->assertSame($second->id, $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer')->user_id);
     }
 
     public function test_read_only_administrator_cannot_invoke_ownership_manager(): void

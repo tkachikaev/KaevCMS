@@ -114,6 +114,5 @@ final class GameAccountPasswordChanger
                 'game_password' => __('The game password must not match the game login.'),
             ]);
         }
-
     }
 }
