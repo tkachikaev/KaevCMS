@@ -1316,7 +1316,7 @@
 .game-accounts-filters select { width: 100%; min-width: 0; }
 .game-accounts-list { container-type: inline-size; }
 .game-account-row {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.65fr) minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, .75fr) var(--admin-space-12);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .9fr) minmax(0, 1.65fr) minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, .75fr) var(--admin-space-12);
 }
 .game-account-cell-label {
     position: absolute;
@@ -1334,7 +1334,7 @@
 .game-account-actions { display: flex; justify-content: flex-end; }
 .game-account-row:has(.ud-menu[open]) { position: relative; z-index: 2; }
 .game-account-row .ud-menu-items { top: 0; right: calc(100% + var(--admin-space-2)); left: auto; }
-@container (max-width: 980px) {
+@container (max-width: 1080px) {
     .game-account-row-header { display: none; }
     .game-account-row {
         grid-template-columns: repeat(2, minmax(0, 1fr));

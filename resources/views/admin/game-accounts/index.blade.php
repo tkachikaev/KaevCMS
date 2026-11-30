@@ -46,6 +46,7 @@
         <div class="admin-card-list game-accounts-list">
             <div class="admin-card-list-header game-account-row game-account-row-header" aria-hidden="true">
                 <span>{{ __('Game login') }}</span>
+                <span>{{ __('LoginServer') }}</span>
                 <span>{{ __('CMS user') }}</span>
                 <span>{{ __('Link status') }}</span>
                 <span>{{ __('Created on server') }}</span>
@@ -59,6 +60,10 @@
                     <div class="game-account-cell user-list-identity">
                         <span class="game-account-cell-label">{{ __('Game login') }}</span>
                         <strong title="{{ $account['login'] }}">{{ $account['login'] }}</strong>
+                    </div>
+                    <div class="game-account-cell user-list-identity">
+                        <span class="game-account-cell-label">{{ __('LoginServer') }}</span>
+                        <strong title="{{ $server->name }}">{{ $server->name }}</strong>
                     </div>
                     <div class="game-account-cell user-list-identity game-account-owner">
                         <span class="game-account-cell-label">{{ __('CMS user') }}</span>
