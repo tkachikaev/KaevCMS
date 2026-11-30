@@ -107,6 +107,10 @@ final class LoginServerAdministration
         }
 
         $server = DB::transaction(function () use ($server, $payload): LoginServer {
+            // Inherited connection invalidation touches worlds. Lock them first,
+            // in the same order as account ownership and GameServer updates.
+            GameServer::query()->where('login_server_id', $server->id)
+                ->orderBy('id')->lockForUpdate()->get(['id']);
             $locked = LoginServer::query()->lockForUpdate()->findOrFail($server->id);
             if ($locked->driver !== $payload['driver'] && $locked->userGameAccounts()->exists()) {
                 throw ValidationException::withMessages([
