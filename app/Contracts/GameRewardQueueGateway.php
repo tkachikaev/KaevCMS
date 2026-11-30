@@ -13,6 +13,6 @@ interface GameRewardQueueGateway
 
     public function enqueue(GameServer $server, RewardQueuePayload $payload): RewardQueueWriteResult;
 
-    /** Missing/unavailable schema or unknown statuses must fail closed. */
-    public function hasUnsettledAccountRewards(GameServer $server, string $login): bool;
+    /** @param list<RewardQueuePayload> $deliveries Missing or mismatched rows fail closed. */
+    public function deliveriesSettled(GameServer $server, array $deliveries): bool;
 }

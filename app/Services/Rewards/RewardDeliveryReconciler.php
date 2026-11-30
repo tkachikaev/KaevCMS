@@ -38,7 +38,7 @@ final class RewardDeliveryReconciler
         }
 
         try {
-            $result = $this->rewardQueue->enqueue($delivery->gameServer, $this->payload($delivery));
+            $result = $this->rewardQueue->enqueue($delivery->gameServer, RewardQueuePayload::fromDelivery($delivery));
         } catch (Throwable) {
             $this->markForReview($delivery->id, RewardQueueDiagnostic::WriteUnknown->value);
 
@@ -61,22 +61,6 @@ final class RewardDeliveryReconciler
         return RewardDelivery::query()
             ->with(['gameServer', 'items'])
             ->findOrFail($deliveryId);
-    }
-
-    private function payload(RewardDelivery $delivery): RewardQueuePayload
-    {
-        return new RewardQueuePayload(
-            requestUuid: $delivery->operation_uuid,
-            gameServerId: $delivery->game_server_id,
-            cmsUserId: $delivery->user_id,
-            accountName: $delivery->account_login,
-            characterId: $delivery->character_id,
-            characterName: $delivery->character_name,
-            items: $delivery->items->map(static fn (RewardDeliveryItem $item): array => [
-                'item_id' => $item->item_id,
-                'amount' => $item->amount,
-            ])->values()->all(),
-        );
     }
 
     private function markQueued(int $deliveryId): void

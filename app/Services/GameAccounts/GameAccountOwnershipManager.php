@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
 use App\Services\GameAccountSettings;
+use App\Support\Rewards\RewardQueuePayload;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -161,10 +162,13 @@ final class GameAccountOwnershipManager
                     $this->reject('Resolve unfinished game account operations before changing ownership.');
                 }
                 foreach ($worlds as $queuedWorld) {
-                    if ((clone $queued)->where('game_server_id', $queuedWorld->id)->lockForUpdate()->first(['id']) !== null
-                        && $this->rewardQueue->hasUnsettledAccountRewards($queuedWorld, $login)) {
-                        $this->reject('Resolve unfinished game account operations before changing ownership.');
-                    }
+                    (clone $queued)->where('game_server_id', $queuedWorld->id)->with('items')->lockForUpdate()
+                        ->chunkById(100, function ($deliveries) use ($queuedWorld): void {
+                            $payloads = $deliveries->map(static fn (RewardDelivery $delivery): RewardQueuePayload => RewardQueuePayload::fromDelivery($delivery))->values()->all();
+                            if (! $this->rewardQueue->deliveriesSettled($queuedWorld, $payloads)) {
+                                $this->reject('Resolve unfinished game account operations before changing ownership.');
+                            }
+                        });
                 }
                 if (! $account->ownershipEvents()->exists()) {
                     $account->ownershipEvents()->create([

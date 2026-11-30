@@ -68,23 +68,38 @@ final class DatabaseGameRewardQueueGateway implements GameRewardQueueGateway
         }
     }
 
-    public function hasUnsettledAccountRewards(GameServer $server, string $login): bool
+    public function deliveriesSettled(GameServer $server, array $deliveries): bool
     {
+        if ($deliveries === [] || count($deliveries) > 100) {
+            return false;
+        }
         try {
-            return $this->database->run($server, static function (Connection $connection) use ($server, $login): bool {
+            return $this->database->run($server, function (Connection $connection) use ($server, $deliveries): bool {
                 $schema = $connection->getSchemaBuilder();
                 if (! $schema->hasTable(self::TABLE) || ! $schema->hasColumns(self::TABLE, self::REQUIRED_COLUMNS)) {
-                    return true;
+                    return false;
                 }
 
-                return $connection->table(self::TABLE)->where('game_server_id', $server->id)
-                    ->where('account_name', $login)
-                    ->where(function ($query): void {
-                        $query->whereNull('status')->orWhereNotIn('status', [RewardQueueRowStatus::Delivered->value, RewardQueueRowStatus::Failed->value]);
-                    })->exists();
+                foreach ($deliveries as $payload) {
+                    $expected = $this->rows($payload);
+                    if ($payload->gameServerId !== $server->id || $expected === []) {
+                        return false;
+                    }
+                    $actual = $this->existingRows($connection, $payload->requestUuid);
+                    if (! $this->verifyRows($actual, $expected)->isQueued()) {
+                        return false;
+                    }
+                    foreach ($actual as $row) {
+                        if (! in_array($row['status'] ?? null, [RewardQueueRowStatus::Delivered->value, RewardQueueRowStatus::Failed->value], true)) {
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
             });
         } catch (Throwable) {
-            return true;
+            return false;
         }
     }
 
@@ -173,6 +188,7 @@ final class DatabaseGameRewardQueueGateway implements GameRewardQueueGateway
                 'character_name',
                 'item_id',
                 'amount',
+                'status',
             ]);
 
         /** @var Collection<int,array<string,mixed>> $rows */

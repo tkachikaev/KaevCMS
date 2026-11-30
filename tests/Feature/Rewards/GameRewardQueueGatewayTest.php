@@ -103,21 +103,23 @@ class GameRewardQueueGatewayTest extends TestCase
         ], 'reward_queue_test');
     }
 
-    public function test_account_queue_only_settles_after_all_rows_are_terminal(): void
+    public function test_account_queue_only_settles_after_all_original_rows_are_terminal(): void
     {
-        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
-        $this->createQueueSchema();
         $payload = $this->payload();
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
+        $this->createQueueSchema();
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
         $this->gateway->enqueue($this->server, $payload);
-        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
-        $this->assertFalse($this->gateway->hasUnsettledAccountRewards($this->server, 'OtherPlayer'));
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
         $rows = DB::connection('reward_queue_test')->table('kaev_reward_queue');
         (clone $rows)->where('line_number', 1)->update(['status' => 'delivered']);
-        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
-        (clone $rows)->where('line_number', 2)->update(['status' => 'processing']);
-        $this->assertTrue($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
         (clone $rows)->where('line_number', 2)->update(['status' => 'failed']);
-        $this->assertFalse($this->gateway->hasUnsettledAccountRewards($this->server, 'RewardPlayer'));
+        $this->assertTrue($this->gateway->deliveriesSettled($this->server, [$payload]));
+        (clone $rows)->where('line_number', 2)->update(['amount' => 999]);
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
+        (clone $rows)->where('line_number', 2)->delete();
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
     }
 
     public function test_reusing_request_uuid_with_different_payload_is_rejected(): void

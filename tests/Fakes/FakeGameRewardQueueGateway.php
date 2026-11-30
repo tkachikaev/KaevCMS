@@ -30,9 +30,9 @@ class FakeGameRewardQueueGateway implements GameRewardQueueGateway
             : RewardQueueCapabilities::unsupported($this->unsupportedReason);
     }
 
-    public function hasUnsettledAccountRewards(GameServer $server, string $login): bool
+    public function deliveriesSettled(GameServer $server, array $deliveries): bool
     {
-        return ! $this->supported || $this->unsettled;
+        return $this->supported && ! $this->unsettled && $deliveries !== [];
     }
 
     public function enqueue(GameServer $server, RewardQueuePayload $payload): RewardQueueWriteResult
