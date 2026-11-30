@@ -64,6 +64,16 @@ final class UniversalGameWorldDriver implements GameWorldDriver
         return $this->run($server, fn (Connection $db): array => $this->characters->countsForAccounts($db, $this->profile, $logins));
     }
 
+    public function ownerCollation(GameServer $server): ?string
+    {
+        $characters = $this->profile['config']['characters'];
+        if ($characters['owner']['identity'] !== 'login') {
+            return null;
+        }
+
+        return $this->run($server, fn (Connection $db): ?string => \App\Support\UniversalDrivers\ProfileSchema::textIdentityCollation($db, $characters['table'], $characters['owner']['column']));
+    }
+
     /**
      * @template TResult
      *

@@ -3142,5 +3142,7 @@
     "Account linked": "Аккаунт привязан",
     "Account unlinked": "Аккаунт отвязан",
     "Account transferred": "Аккаунт перенесён",
-    "The game account is no longer available.": "Игровой аккаунт больше недоступен."
+    "The game account is no longer available.": "Игровой аккаунт больше недоступен.",
+    "Apply the Voting module database update before changing account ownership.": "Примените обновление базы модуля «Голосование» перед сменой владельца аккаунта.",
+    "LoginServer and GameServer ownership comparisons are incompatible.": "Правила сравнения логинов на LoginServer и GameServer несовместимы."
 }

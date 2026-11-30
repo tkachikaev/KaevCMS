@@ -115,6 +115,16 @@ final class ExternalGameAccountGateway implements GameAccountGateway
         return $this->withLoginConnection($loginServer, fn (Connection $database, LoginServerDriver $driver): array => $driver->accountPage($database, $prefix, $after, $limit), lookupOnly: true);
     }
 
+    public function ownershipCompatible(LoginServer $loginServer, GameServer $gameServer): bool
+    {
+        if ($gameServer->login_server_id !== $loginServer->id || ! $this->supportsGameServer($gameServer)) {
+            return false;
+        }
+        $login = $this->withLoginConnection($loginServer, fn (Connection $database, LoginServerDriver $driver): ?string => $driver->loginCollation($database), lookupOnly: true);
+
+        return $login !== null && $login === $this->worldDrivers->resolve($gameServer)->ownerCollation($gameServer);
+    }
+
     public function characterCounts(GameServer $gameServer, array $logins): array
     {
         if (! $this->supportsGameServer($gameServer)) {

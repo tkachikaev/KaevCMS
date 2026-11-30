@@ -69,6 +69,16 @@ final class UniversalLoginDriver implements LoginServerDriver
         return $this->reader->summary($database, $this->profile, $login);
     }
 
+    public function loginCollation(Connection $database): ?string
+    {
+        $accounts = $this->profile['config']['accounts'];
+        if (! ProfileSchema::hasUniqueColumn($database, $accounts['table'], $accounts['fields']['login'])) {
+            return null;
+        }
+
+        return ProfileSchema::textIdentityCollation($database, $accounts['table'], $accounts['fields']['login']);
+    }
+
     public function accountPage(Connection $database, string $prefix = '', ?string $after = null, int $limit = 50): array
     {
         return $this->reader->accountPage($database, $this->profile, $prefix, $after, $limit);

@@ -32,6 +32,8 @@ class FakeGameAccountGateway implements GameAccountGateway
 
     public bool $failCharacters = false;
 
+    public bool $compatibleOwnership = true;
+
     public int $characterCalls = 0;
 
     public int $characterCountCalls = 0;
@@ -161,6 +163,11 @@ class FakeGameAccountGateway implements GameAccountGateway
         $next = count($accounts) > $limit ? $accounts[$limit - 1]['login'] : null;
 
         return ['accounts' => array_slice($accounts, 0, $limit), 'next_cursor' => $next];
+    }
+
+    public function ownershipCompatible(LoginServer $loginServer, GameServer $gameServer): bool
+    {
+        return $this->compatibleOwnership && $gameServer->login_server_id === $loginServer->id;
     }
 
     public function characterCounts(GameServer $gameServer, array $logins): array

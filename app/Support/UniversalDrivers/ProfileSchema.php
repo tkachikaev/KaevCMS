@@ -114,6 +114,25 @@ final class ProfileSchema
         return false;
     }
 
+    /** A conservative comparison contract for cross-database account ownership. */
+    public static function textIdentityCollation(Connection $database, string $table, string $column): ?string
+    {
+        foreach ($database->getSchemaBuilder()->getColumns($table) as $definition) {
+            if (strcasecmp($definition['name'], $column) !== 0) {
+                continue;
+            }
+            $collation = $definition['collation'] ?? null;
+            if (! is_string($collation) || $collation === ''
+                || preg_match('/\A(?:varchar|char|tinytext|text|mediumtext|longtext)(?:\(|\s|$)/', strtolower($definition['type'])) !== 1) {
+                return null;
+            }
+
+            return strtolower($collation);
+        }
+
+        return null;
+    }
+
     public static function integerColumn(Connection $database, string $table, string $column): bool
     {
         return self::identityColumnMatches($database, $table, $column, 'id');

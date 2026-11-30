@@ -17,13 +17,14 @@ use App\Services\GameAccountSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Atomic CMS ownership changes. Do not expose an HTTP write route until the
- * player-side ownership checks and delivery/voting lifecycle are coordinated.
+ * Atomic CMS ownership changes. Existing account identity and reward history
+ * are never replaced when a link changes.
  */
 final class GameAccountOwnershipManager
 {
@@ -52,7 +53,7 @@ final class GameAccountOwnershipManager
             throw ValidationException::withMessages(['reason' => __('Enter a reason of up to 500 characters.')]);
         }
         if (! mb_check_encoding($login, 'UTF-8') || trim($login) !== $login || $login === ''
-            || mb_strlen($login) > 45 || preg_match('/[\x00-\x1f\x7f]/', $login) !== 0
+            || strlen($login) > 45 || preg_match('/\A[A-Za-z0-9]+\z/D', $login) !== 1
             || $expectedRevision < 0 || ($expectedAccountId === null && $expectedRevision !== 0)) {
             $this->reject('The game account identity is invalid.');
         }
@@ -76,12 +77,19 @@ final class GameAccountOwnershipManager
                 throw new AuthorizationException;
             }
 
+            // A disabled module can still have old persisted invitations. Do not
+            // change owners until its ownership revision migration is applied.
+            if (Schema::hasTable('module_voting_bindings') && ! Schema::hasColumn('module_voting_bindings', 'ownership_revision')) {
+                $this->reject('Apply the Voting module database update before changing account ownership.');
+            }
+
             // Match the creation flow: users, GameServer, LoginServer, account.
             // Two affected users are locked in ascending ID order.
             $ids = array_values(array_unique(array_filter([$initial?->user_id, $newUserId], static fn (?int $id): bool => $id !== null)));
             sort($ids);
             $users = User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-            $world = $registrationGameServerId === null ? null : GameServer::query()->lockForUpdate()->find($registrationGameServerId);
+            $worlds = GameServer::query()->where('login_server_id', $loginServerId)->orderBy('id')->lockForUpdate()->get();
+            $world = $registrationGameServerId === null ? null : $worlds->firstWhere('id', $registrationGameServerId);
             $server = LoginServer::query()->lockForUpdate()->findOrFail($loginServerId);
             $account = UserGameAccount::query()
                 ->where('login_server_id', $server->id)->where('normalized_login', $normalized)->lockForUpdate()->first();
@@ -110,8 +118,16 @@ final class GameAccountOwnershipManager
                 }
                 $world->setRelation('loginServer', $server);
                 try {
+                    foreach ($worlds as $candidate) {
+                        $candidate->setRelation('loginServer', $server);
+                        if (! $candidate->connectionConfigured() || ! $this->gateway->ownershipCompatible($server, $candidate)) {
+                            $this->reject('LoginServer and GameServer ownership comparisons are incompatible.');
+                        }
+                    }
                     $summary = $this->gateway->supportsGameServer($world)
                         ? $this->gateway->accountSummary($server, $login) : null;
+                } catch (ValidationException $exception) {
+                    throw $exception;
                 } catch (Throwable $exception) {
                     Log::warning('Game account ownership verification failed.', [
                         'login_server_id' => $server->id, 'exception_class' => $exception::class,

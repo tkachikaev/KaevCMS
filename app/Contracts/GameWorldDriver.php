@@ -26,4 +26,6 @@ interface GameWorldDriver
      * @return list<int> Counts in the same order as the requested logins.
      */
     public function characterCounts(GameServer $server, array $logins): array;
+
+    public function ownerCollation(GameServer $server): ?string;
 }

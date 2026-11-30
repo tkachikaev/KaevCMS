@@ -32,6 +32,9 @@ interface GameAccountGateway
     /** @return array{login:string,created_at:string|null,last_active:int,status:string}|null */
     public function accountSummary(LoginServer $loginServer, string $login): ?array;
 
+    /** Verify that the login and every attached world's ownership columns use the same collation. */
+    public function ownershipCompatible(LoginServer $loginServer, GameServer $gameServer): bool;
+
     /** @return array{accounts:list<array{login:string,created_at:string|null,last_active:int,status:string}>,next_cursor:string|null} */
     public function accountPage(LoginServer $loginServer, string $prefix = '', ?string $after = null, int $limit = 50): array;
 

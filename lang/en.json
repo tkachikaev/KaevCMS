@@ -3142,5 +3142,7 @@
     "Account linked": "Account linked",
     "Account unlinked": "Account unlinked",
     "Account transferred": "Account transferred",
-    "The game account is no longer available.": "The game account is no longer available."
+    "The game account is no longer available.": "The game account is no longer available.",
+    "Apply the Voting module database update before changing account ownership.": "Apply the Voting module database update before changing account ownership.",
+    "LoginServer and GameServer ownership comparisons are incompatible.": "LoginServer and GameServer ownership comparisons are incompatible."
 }

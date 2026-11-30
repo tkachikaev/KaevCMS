@@ -105,7 +105,9 @@ final class CharacterRescueService
                     CarbonImmutable::now()->subMinutes($settings['offline_delay_minutes']),
                 );
             } catch (Throwable $exception) {
-                $this->finishFailed($operation, 'database_unavailable');
+                // A lost response can mean a committed external write. Keep the
+                // reservation pending so neither another rescue nor transfer can proceed.
+                $operation->forceFill(['failure_code' => 'database_unavailable'])->save();
                 $this->auditFailure($user, $server, $characterId, 'database_unavailable', $exception);
 
                 return new CharacterRescueOutcome(false, 'database_unavailable');
