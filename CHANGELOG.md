@@ -1,19 +1,24 @@
 # Changelog
 
-## 0.62.0 - 2026-11-28
+## 0.63.0 - 2026-11-30
 
-Release candidate for acceptance. Voting 0.5.0 is a new optional module; enable it under **Admin → Modules** and apply its migrations before configuring KTreon. Player access is off by default.
+Release candidate for acceptance, including the unpublished 0.62.0 changes. Apply core database migrations and Voting 0.6.0 module migrations under **Admin → Modules** before using the new account ownership functionality. Player access to Voting is off by default.
 
 - Drivers: replace separate Mobius/RUSaCis PHP implementations with one validated JSON runtime. Existing bundled identifiers remain supported; custom drivers require verification and application to each connection.
 - Driver editor: one account table, basic character fields, configurable related tables and key/value sources, hero/castle mappings, import/export and automatic schema requirements. MySQL/MariaDB only; SQL Server/PTS is not supported.
+- aCis: bundled LoginServer and GameServer profiles based on the public aCis project.
 - L2J Server: bundled LoginServer and GameServer profiles based on High Five, SHA-1/Base64 credentials, character statistics, current heroes, castle owners and guarded character rescue. Live server acceptance is pending.
 - Lucera 2: bundled C6/Classic LoginServer and GameServer profiles, Whirlpool/Base64, active subclass mapping, level/PvP/PK/play-time rankings, hero and castle-owner mappings. Character rescue remains unavailable on stock MyISAM tables. Verify and apply changed profiles explicitly; real game-client acceptance remains to be verified.
 - Universal drivers: hero lists can use levels from key/value mappings; castle owners can use a separate keyed clan record for the name and leader. Optional world tables do not block character lookup and rankings. Numeric ranking columns (including tie-breakers) must be integers; ambiguous required relations are excluded consistently from character lookup, rankings and totals.
 - Voting: sanitized rollback diagnostics identify the project, page cursor, failing event cursor and processing stage without logging raw events or credentials.
 - Driver security: verify active snapshots and connection identity; validate ownership column types, unique login indexes and password storage; check actual schema before writes and reject ambiguous mappings. Character rescue supports verified direct-column mappings, including RUSaCis and compatible custom profiles, with ownership, offline and transaction guards.
 
-- Added **Voting 0.5.0**: KTreon integration, per-server reward bundles, scheduled and manual synchronization, one-time Web Inventory rewards, and private player and administration history. Enable the module in **Admin → Modules**, configure the provider and rewards, and verify delivery before opening player access. See [Voting](docs/en/VOTING.md).
+- Added **Voting 0.6.0**: KTreon integration, per-server reward bundles, scheduled and manual synchronization, one-time Web Inventory rewards, and private player and administration history. Enable the module in **Admin → Modules**, configure the provider and rewards, and verify delivery before opening player access. See [Voting](docs/en/VOTING.md).
 
+- Administration: a game account catalogue with search, binding filters, character counts and account details across configured worlds. Authorized administrators can link and unlink accounts with explicit confirmation and permanent ownership history; direct transfers are not allowed.
+- Account ownership: preserve account identity, wallet and reward history; reject stale ownership revisions and unfinished external operations. Previously verified terminal reward deliveries are checked in batches and do not need repeated verification. Uncertain password or rescue writes retain their protective reservation until resolved.
+- Voting: scope invitations to the current ownership revision and reject stale recipient references. Daily Rewards and Referrals preserve account history and protect claim limits across ownership changes.
+- User details: compact mail actions, wallet summary and linked game accounts with character counts and direct detail links.
 - Updates: remove obsolete legacy driver classes, redundant format checker, old tests and historical driver documentation through the existing deletion history.
 
 - Account: a signed email verification link for another signed-in account shows how to switch accounts and retry without verifying the wrong user.

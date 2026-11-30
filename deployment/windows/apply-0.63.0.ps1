@@ -29,8 +29,8 @@ Assert-KaevCmsRequiredReleaseFiles `
     -Remediation "Re-extract the complete $toVersion patch with file replacement enabled."
 
 Write-Host "KaevCMS $fromVersion -> $toVersion update"
-Write-Host 'Unified JSON drivers and optional Voting module (KTreon).'
-Write-Host 'Review the driver and voting guides before enabling new functionality.'
+Write-Host 'Unified JSON drivers, game account ownership and optional Voting module (KTreon).'
+Write-Host 'Review the administration and voting guides, and apply the Voting module database update.'
 Write-Host ''
 
 & (Join-Path $PSScriptRoot 'update.ps1') -SkipTests:$SkipTests
