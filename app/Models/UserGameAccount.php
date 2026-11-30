@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int|null $user_id
  * @property int $ownership_revision
+ * @property string|null $password_write_token
  * @property int $login_server_id
  * @property int|null $registration_game_server_id
  * @property string $game_login
@@ -55,6 +56,7 @@ class UserGameAccount extends Model
     protected $hidden = [
         'creation_credential',
         'creation_email',
+        'password_write_token',
     ];
 
     protected $attributes = [

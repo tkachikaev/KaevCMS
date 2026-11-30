@@ -262,6 +262,7 @@
         "database/migrations/2026_11_16_000100_add_display_name_changed_at_to_users.php",
         "database/migrations/2026_11_23_100000_create_user_notifications_table.php",
         "database/migrations/2026_11_30_000000_add_game_account_ownership_history.php",
+        "database/migrations/2026_11_30_000100_add_game_account_password_write_token.php",
         "database/seeders/BrowserTestSeeder.php",
         "deployment/hosting/archive-shared-hosting-package.php",
         "deployment/hosting/build-shared-hosting-package.php",

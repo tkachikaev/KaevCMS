@@ -12,4 +12,7 @@ interface GameRewardQueueGateway
     public function capabilities(GameServer $server): RewardQueueCapabilities;
 
     public function enqueue(GameServer $server, RewardQueuePayload $payload): RewardQueueWriteResult;
+
+    /** Missing/unavailable schema or unknown statuses must fail closed. */
+    public function hasUnsettledAccountRewards(GameServer $server, string $login): bool;
 }

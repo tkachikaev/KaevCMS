@@ -68,6 +68,26 @@ final class DatabaseGameRewardQueueGateway implements GameRewardQueueGateway
         }
     }
 
+    public function hasUnsettledAccountRewards(GameServer $server, string $login): bool
+    {
+        try {
+            return $this->database->run($server, static function (Connection $connection) use ($server, $login): bool {
+                $schema = $connection->getSchemaBuilder();
+                if (! $schema->hasTable(self::TABLE) || ! $schema->hasColumns(self::TABLE, self::REQUIRED_COLUMNS)) {
+                    return true;
+                }
+
+                return $connection->table(self::TABLE)->where('game_server_id', $server->id)
+                    ->where('account_name', $login)
+                    ->where(function ($query): void {
+                        $query->whereNull('status')->orWhereNotIn('status', [RewardQueueRowStatus::Delivered->value, RewardQueueRowStatus::Failed->value]);
+                    })->exists();
+            });
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     public function enqueue(GameServer $server, RewardQueuePayload $payload): RewardQueueWriteResult
     {
         $rows = $this->rows($payload);

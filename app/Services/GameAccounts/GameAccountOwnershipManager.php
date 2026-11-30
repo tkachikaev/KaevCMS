@@ -4,6 +4,7 @@ namespace App\Services\GameAccounts;
 
 use App\Auth\AdminPermission;
 use App\Contracts\GameAccountGateway;
+use App\Contracts\GameRewardQueueGateway;
 use App\Models\Admin;
 use App\Models\CharacterRescueOperation;
 use App\Models\GameAccountOwnershipEvent;
@@ -30,6 +31,7 @@ final class GameAccountOwnershipManager
 {
     public function __construct(
         private readonly GameAccountGateway $gateway,
+        private readonly GameRewardQueueGateway $rewardQueue,
         private readonly GameAccountQuota $quota,
         private readonly GameAccountSettings $settings,
         private readonly AuditLogger $audit,
@@ -143,11 +145,24 @@ final class GameAccountOwnershipManager
             }
 
             if ($account !== null) {
+                if ($account->password_write_token !== null) {
+                    $this->reject('Resolve unfinished game account operations before changing ownership.');
+                }
                 if (RewardDelivery::query()->where('user_game_account_id', $account->id)
                     ->whereIn('status', RewardDelivery::RECONCILABLE_STATUSES)->lockForUpdate()->first(['id']) !== null
                     || CharacterRescueOperation::query()->where('user_game_account_id', $account->id)
                         ->where('status', CharacterRescueOperation::STATUS_PENDING)->lockForUpdate()->first(['id']) !== null) {
                     $this->reject('Resolve unfinished game account operations before changing ownership.');
+                }
+                // CMS queued means handed off, not delivered. Check the game
+                // queue on every world with previously queued deliveries.
+                $queuedWorlds = RewardDelivery::query()->where('user_game_account_id', $account->id)
+                    ->where('status', RewardDelivery::STATUS_QUEUED)->distinct()->pluck('game_server_id');
+                foreach ($queuedWorlds as $worldId) {
+                    $queuedWorld = $worlds->firstWhere('id', $worldId);
+                    if ($queuedWorld === null || $this->rewardQueue->hasUnsettledAccountRewards($queuedWorld, $login)) {
+                        $this->reject('Resolve unfinished game account operations before changing ownership.');
+                    }
                 }
                 if (! $account->ownershipEvents()->exists()) {
                     $account->ownershipEvents()->create([

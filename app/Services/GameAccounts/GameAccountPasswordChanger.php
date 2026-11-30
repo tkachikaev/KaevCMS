@@ -9,6 +9,7 @@ use App\Services\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -26,19 +27,38 @@ final class GameAccountPasswordChanger
         string $newPassword,
     ): void {
         try {
-            // Serialize the external password write with ownership changes.
-            // Never retry the transaction automatically after an external side effect.
-            DB::transaction(function () use ($user, $account, $currentPassword, $newPassword): void {
-                $owner = User::query()->lockForUpdate()->find($user->id);
-                $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
-                if ($owner === null || ! $owner->is_active || $locked === null
-                    || $locked->ownership_revision !== $account->ownership_revision) {
+            // Persist intent before the external write, so a worker crash or
+            // lost response leaves a durable barrier against ownership changes.
+            $token = (string) Str::uuid();
+            DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): void {
+                [$owner, $locked] = $this->lockOwned($user, $account);
+                $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
+                $locked->forceFill(['password_write_token' => $token])->save();
+            });
+
+            // A newer attempt may supersede an older reservation before it
+            // starts. Never execute a superseded request or retry a DB write
+            // automatically. A successful compare-and-set clears the barrier.
+            $changed = DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): bool {
+                [$owner, $locked] = $this->lockOwned($user, $account);
+                if ($locked->password_write_token !== $token) {
                     throw ValidationException::withMessages([
                         'game_password' => __('The game account is no longer available.'),
                     ]);
                 }
-                $this->changeOwned($owner, $locked, $currentPassword, $newPassword);
+                $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
+                $changed = $this->gateway->changePassword($locked->loginServer, $locked->game_login, $newPassword);
+                if ($changed) {
+                    $locked->forceFill(['password_write_token' => null])->save();
+                }
+
+                return $changed;
             });
+            if (! $changed) {
+                throw ValidationException::withMessages([
+                    'game_password' => __('The game account was not found on the LoginServer.'),
+                ]);
+            }
         } catch (ValidationException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -68,7 +88,20 @@ final class GameAccountPasswordChanger
         );
     }
 
-    private function changeOwned(User $user, UserGameAccount $account, string $currentPassword, string $newPassword): void
+    /** @return array{User,UserGameAccount} */
+    private function lockOwned(User $user, UserGameAccount $account): array
+    {
+        $owner = User::query()->lockForUpdate()->find($user->id);
+        $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
+        if ($owner === null || ! $owner->is_active || $locked === null
+            || $locked->ownership_revision !== $account->ownership_revision) {
+            throw ValidationException::withMessages(['game_password' => __('The game account is no longer available.')]);
+        }
+
+        return [$owner, $locked];
+    }
+
+    private function validatePasswords(User $user, UserGameAccount $account, string $currentPassword, string $newPassword): void
     {
         if (! Hash::check($currentPassword, $user->password)) {
             throw ValidationException::withMessages([
@@ -82,10 +115,5 @@ final class GameAccountPasswordChanger
             ]);
         }
 
-        if (! $this->gateway->changePassword($account->loginServer, $account->game_login, $newPassword)) {
-            throw ValidationException::withMessages([
-                'game_password' => __('The game account was not found on the LoginServer.'),
-            ]);
-        }
     }
 }
