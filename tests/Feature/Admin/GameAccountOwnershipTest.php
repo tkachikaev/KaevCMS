@@ -209,7 +209,13 @@ final class GameAccountOwnershipTest extends TestCase
         $this->post($url, $payload)->assertRedirect();
         $account = UserGameAccount::query()->firstOrFail();
         $this->assertSame($user->id, $account->user_id);
-        $this->get(route('admin.users.show', $user))->assertOk()->assertSee('Legacy07');
+        $this->get(route('admin.users.show', $user))
+            ->assertOk()
+            ->assertSee('Legacy07')
+            ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => 'Legacy07']))
+            ->assertDontSee(route('admin.game-accounts.index', ['target_user_id' => $user->id]))
+            ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => 'Legacy07', 'operation' => 'transfer']))
+            ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => 'Legacy07', 'operation' => 'unlink']));
         $this->post($url, [
             'login_server_id' => $server->id,
             'login' => 'Legacy07',

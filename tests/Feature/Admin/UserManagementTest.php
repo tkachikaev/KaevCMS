@@ -85,7 +85,8 @@ class UserManagementTest extends TestCase
             ->assertSee('Email подтверждён')
             ->assertSee('Подтверждён email')
             ->assertSee('Игровые аккаунты')
-            ->assertSee('У пользователя пока нет привязанных игровых аккаунтов.');
+            ->assertSee('У пользователя пока нет привязанных игровых аккаунтов.')
+            ->assertDontSee('Привязать аккаунт');
     }
 
     public function test_user_detail_shows_pending_creation_without_ownership_actions(): void
@@ -117,6 +118,7 @@ class UserManagementTest extends TestCase
             ->assertSee('Игровые аккаунты')
             ->assertSee('PendingAdmin01')
             ->assertSee('Ожидает создания')
+            ->assertDontSee('Привязать аккаунт')
             ->assertDontSee('Перенести аккаунт')
             ->assertDontSee('Отвязать аккаунт')
             ->assertDontSee($uuid)
