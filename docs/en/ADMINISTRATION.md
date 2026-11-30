@@ -19,6 +19,10 @@ Administrator sign-in is rate-limited and supports two-factor authentication wit
 
 **Settings → System information** shows the version, scheduler, queues, encryption health, database safety, proxy configuration, and redacted LoginServer/GameServer diagnostics: availability, last successful connection, a safe error class, `SELECT 1` latency, schema profile, driver capabilities, and the state of required and optional tables.
 
+## Game accounts
+
+Open **Users → Game accounts** and choose a LoginServer. The catalogue lists accounts directly from the game database, including those without a CMS link. Search by the beginning of the game login and use the next-page or first-page buttons. CMS ownership, game status, creation date and last activity are shown when available. Character counts use eligible characters on the associated GameServers; unavailable data is shown as a dash, not zero. Open Details to inspect the account and bounded character lists for each world. The catalogue is read-only and available to Owner, Administrator and Auditor. It never reads the mapped password column for display or modifies the game database. A unique login index is required; character counts require a unique character identity. Account searches and counts use the respective database collation.
+
 ## Auditor role
 
 The Auditor role is intended for trusted internal reviews, support diagnostics, security audits, and read-only demonstrations on a separate isolated stand. It can inspect users, administrators, servers, mail, security, journals, queues, diagnostics, and system-update history. All create, update, delete, maintenance, queue, module, mail, server, and Livewire mutations are rejected server-side.

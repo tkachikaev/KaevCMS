@@ -1,0 +1,71 @@
+<?php
+
+namespace Tests\Feature\Admin;
+
+use App\Auth\AdminRole;
+use App\Contracts\GameAccountGateway;
+use App\Models\Admin;
+use App\Models\LoginServer;
+use App\Models\User;
+use App\Models\UserGameAccount;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithServerFixtures;
+use Tests\Fakes\FakeGameAccountGateway;
+use Tests\TestCase;
+
+final class GameAccountCatalogueTest extends TestCase
+{
+    use InteractsWithServerFixtures, RefreshDatabase;
+
+    public function test_catalogue_and_details_show_external_accounts_without_cross_server_ownership(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $other = LoginServer::factory()->create(['name' => 'Other LoginServer']);
+        $owner = User::factory()->create(['name' => 'CatalogueOwner']);
+        $otherOwner = User::factory()->create(['name' => 'OtherOwner']);
+        UserGameAccount::factory()->for($owner)->registeredOn($world)->create(['game_login' => 'Linked123']);
+        UserGameAccount::factory()->for($otherOwner)->orphaned($other)->create(['game_login' => 'Unlinked123']);
+        $gateway = new FakeGameAccountGateway;
+        foreach (['Linked123', 'Unlinked123'] as $login) {
+            $gateway->summaries[$loginServer->id.':'.strtolower($login)] = [
+                'login' => $login, 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+            ];
+        }
+        $gateway->characterCountsByServer[$world->id] = ['Linked123' => 2, 'Unlinked123' => 1];
+        $gateway->charactersByServer[$world->id] = [
+            ['name' => 'ExternalCharacter', 'level' => 80, 'online' => false],
+        ];
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $admin = Admin::factory()->create(['role' => AdminRole::Administrator]);
+        $this->actingAs($admin, 'admin')->get('/admin/game-accounts?login_server_id='.$loginServer->id)
+            ->assertOk()->assertViewHas('accounts', function (array $accounts) use ($owner): bool {
+                return count($accounts) === 2
+                    && $accounts[0]['owner']?->id === $owner->id
+                    && $accounts[0]['character_count'] === 2
+                    && $accounts[1]['binding'] === 'unlinked'
+                    && $accounts[1]['owner'] === null
+                    && $accounts[1]['character_count'] === 1;
+            });
+        $this->assertSame(1, $gateway->characterCountCalls);
+        $this->assertSame(0, $gateway->characterCalls);
+        $this->actingAs($admin, 'admin')->get('/admin/game-accounts/details?login_server_id='.$loginServer->id.'&login=Unlinked123')
+            ->assertOk()->assertSee('ExternalCharacter');
+        $this->assertDatabaseCount('user_game_accounts', 2);
+    }
+
+    public function test_catalogue_is_restricted_and_unavailable_world_does_not_report_zero(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $gateway = new FakeGameAccountGateway;
+        $gateway->summaries[$loginServer->id.':external123'] = [
+            'login' => 'external123', 'created_at' => null, 'last_active' => 0, 'status' => 'unknown',
+        ];
+        $gateway->failCharacters = true;
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $path = '/admin/game-accounts?login_server_id='.$loginServer->id;
+        $this->get($path)->assertRedirect(route('admin.login'));
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Editor]), 'admin')->get($path)->assertForbidden();
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')->get($path)
+            ->assertOk()->assertViewHas('accounts', fn (array $accounts): bool => count($accounts) === 1 && $accounts[0]['character_count'] === null);
+    }
+}

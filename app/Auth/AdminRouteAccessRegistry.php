@@ -95,6 +95,11 @@ final class AdminRouteAccessRegistry
                 AdminPermission::WalletManage,
             ),
             $this->prefix(
+                'admin.game-accounts.',
+                AdminPermission::UsersView,
+                AdminPermission::UsersManage,
+            ),
+            $this->prefix(
                 'admin.users.',
                 AdminPermission::UsersView,
                 AdminPermission::UsersManage,

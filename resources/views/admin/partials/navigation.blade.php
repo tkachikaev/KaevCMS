@@ -92,7 +92,7 @@
     @endif
 
     @if($admin->hasPermission(\App\Auth\AdminPermission::UsersView) || $admin->hasPermission(\App\Auth\AdminPermission::AdministratorsView) || $admin->hasPermission(\App\Auth\AdminPermission::WalletView))
-        <details class="admin-menu-group" data-admin-menu-group="users" @if (request()->routeIs('admin.users.*', 'admin.administrators.*', 'admin.wallets.*')) open @endif>
+        <details class="admin-menu-group" data-admin-menu-group="users" @if (request()->routeIs('admin.users.*', 'admin.game-accounts.*', 'admin.administrators.*', 'admin.wallets.*')) open @endif>
             <summary class="admin-menu-group-summary">
                 <span>{!! $menuIcons['users'] !!}{{ __('Users') }}</span>
                 <span class="admin-menu-group-chevron" aria-hidden="true">⌄</span>
@@ -100,6 +100,7 @@
             <div class="admin-menu-group-items">
                 @if($admin->hasPermission(\App\Auth\AdminPermission::UsersView))
                     <a wire:navigate.hover wire:current="active" class="admin-menu-item" data-admin-menu-link href="{{ route('admin.users.index') }}"><span>{!! $menuIcons['user'] !!}{{ __('Users') }}</span></a>
+                    <a wire:navigate wire:current="active" class="admin-menu-item" data-admin-menu-link href="{{ route('admin.game-accounts.index') }}"><span>{!! $menuIcons['game-servers'] !!}{{ __('Game accounts') }}</span></a>
                 @endif
                 @if($admin->hasPermission(\App\Auth\AdminPermission::WalletView))
                     <a wire:navigate.hover wire:current="active" class="admin-menu-item" data-admin-menu-link href="{{ route('admin.wallets.index') }}"><span>{!! $menuIcons['wallets'] !!}{{ __('Wallets') }}</span></a>

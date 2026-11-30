@@ -1,0 +1,234 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Contracts\GameAccountGateway;
+use App\Http\Controllers\Controller;
+use App\Models\GameServer;
+use App\Models\LoginServer;
+use App\Models\UserGameAccount;
+use App\Services\Servers\ExternalServerCooldown;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Support\Collection;
+use Illuminate\View\View;
+use Throwable;
+
+final class GameAccountController extends Controller
+{
+    public function __construct(
+        private readonly GameAccountGateway $gateway,
+        private readonly ExternalServerCooldown $cooldown,
+    ) {}
+
+    public function index(Request $request): View
+    {
+        $validated = $request->validate([
+            'login_server_id' => ['nullable', 'integer', 'min:1'],
+            'q' => ['nullable', 'string', 'max:255'],
+            'after' => ['nullable', 'string', 'max:255'],
+        ]);
+        $servers = LoginServer::query()->orderBy('name')->orderBy('id')->get(['id', 'name']);
+        $selectedId = $validated['login_server_id'] ?? $servers->first()?->id;
+        $server = $selectedId === null ? null : LoginServer::query()->findOrFail($selectedId);
+        $search = (string) ($validated['q'] ?? '');
+        $after = $validated['after'] ?? null;
+        $accounts = [];
+        $next = null;
+        $unavailable = false;
+        $countsComplete = true;
+        if ($server !== null) {
+            $page = $this->readLogin($server, fn (): array => $this->gateway->accountPage($server, $search, $after));
+            $unavailable = $page === null;
+            if ($page !== null) {
+                $next = $page['next_cursor'];
+                $logins = array_column($page['accounts'], 'login');
+                $links = $this->links($server, $logins);
+                $counts = $this->counts($server, $logins);
+                $countsComplete = $counts !== null;
+                foreach ($page['accounts'] as $index => $account) {
+                    $accounts[] = $this->row($account, $links) + ['character_count' => $counts[$index] ?? null];
+                }
+            }
+        }
+
+        return view('admin.game-accounts.index', compact('servers', 'server', 'search', 'after', 'accounts', 'next', 'unavailable', 'countsComplete'));
+    }
+
+    public function show(Request $request): View
+    {
+        $validated = $request->validate([
+            'login_server_id' => ['required', 'integer', 'min:1'],
+            'login' => ['required', 'string', 'max:255'],
+        ]);
+        $server = LoginServer::query()->findOrFail($validated['login_server_id']);
+        $login = (string) $validated['login'];
+        // Wrap the nullable result so a missing account differs from a failed connection.
+        $result = $this->readLogin($server, fn (): array => ['account' => $this->gateway->accountSummary($server, $login)]);
+        $unavailable = $result === null;
+        $account = null;
+        $worlds = [];
+        if ($result !== null) {
+            $summary = $result['account'];
+            abort_unless($summary !== null && $summary['login'] === $login, 404);
+            $account = $this->row($summary, $this->links($server, [$login]));
+            foreach ($server->gameServers()->with('translations')->get() as $world) {
+                $data = $this->readWorld($world, fn (): array => [
+                    'characters' => $this->gateway->characters($world, $login),
+                    'count' => $this->gateway->characterCounts($world, [$login])[0],
+                ]);
+                $worlds[] = ['server' => $world, 'data' => $data];
+            }
+        }
+
+        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable'));
+    }
+
+    /**
+     * @param  list<string>  $logins
+     * @return Collection<string,UserGameAccount>
+     */
+    private function links(LoginServer $server, array $logins): Collection
+    {
+        return UserGameAccount::query()
+            ->where('login_server_id', $server->id)
+            ->whereIn('normalized_login', array_map(static fn (string $login): string => Str::lower(trim($login)), $logins))
+            ->with('user:id,name,email')
+            ->get(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status'])
+            ->keyBy(static fn (UserGameAccount $account): string => 'login:'.$account->normalized_login);
+    }
+
+    /**
+     * @param  array{login:string,created_at:string|null,last_active:int,status:string}  $summary
+     * @param  Collection<string,UserGameAccount>  $links
+     * @return array{login:string,created_at:string|null,last_active:string|null,status:string,binding:string,owner:\App\Models\User|null}
+     */
+    private function row(array $summary, Collection $links): array
+    {
+        $login = $summary['login'];
+        $link = $links->get('login:'.Str::lower(trim($login)));
+        $binding = 'unlinked';
+        $owner = null;
+        if ($link !== null) {
+            // Do not attribute a case-variant external identity to an existing
+            // CMS user without independently proving the collation contract.
+            if ($link->game_login !== $login) {
+                $binding = 'conflict';
+            } else {
+                $binding = match ($link->creation_status) {
+                    UserGameAccount::STATUS_ACTIVE => 'linked',
+                    UserGameAccount::STATUS_PENDING => 'pending',
+                    UserGameAccount::STATUS_FAILED => 'failed',
+                    default => 'conflict',
+                };
+                $owner = $link->user;
+            }
+        }
+
+        return [
+            'login' => $login,
+            'created_at' => $this->dateLabel($summary['created_at']),
+            'last_active' => $this->dateLabel($summary['last_active']),
+            'status' => $summary['status'],
+            'binding' => $binding,
+            'owner' => $owner,
+        ];
+    }
+
+    /** @param list<string> $logins
+     * @return list<int>|null
+     */
+    private function counts(LoginServer $server, array $logins): ?array
+    {
+        if ($logins === []) {
+            return [];
+        }
+        $worlds = $server->gameServers()->get();
+        if ($worlds->isEmpty()) {
+            return null;
+        }
+        $totals = array_fill(0, count($logins), 0);
+        foreach ($worlds as $world) {
+            $counts = $this->readWorld($world, fn (): array => $this->gateway->characterCounts($world, $logins));
+            if ($counts === null || count($counts) !== count($totals)) {
+                return null;
+            }
+            foreach ($counts as $index => $count) {
+                $totals[$index] += $count;
+            }
+        }
+
+        return $totals;
+    }
+
+    /**
+     * @template T of array
+     * @param  callable(): T  $read
+     * @return T|null
+     */
+    private function readLogin(LoginServer $server, callable $read): ?array
+    {
+        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)) {
+            return null;
+        }
+        try {
+            return $read();
+        } catch (Throwable $exception) {
+            $this->cooldown->trip(ExternalServerCooldown::LOGIN_SERVER, $server->id);
+            Log::warning('Admin game account read failed.', ['login_server_id' => $server->id, 'exception_class' => $exception::class]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @template T of array
+     * @param  callable(): T  $read
+     * @return T|null
+     */
+    private function readWorld(GameServer $server, callable $read): ?array
+    {
+        if (! $server->connectionConfigured() || $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)) {
+            return null;
+        }
+        try {
+            if (! $this->gateway->supportsGameServer($server)) {
+                return null;
+            }
+
+            return $read();
+        } catch (Throwable $exception) {
+            $this->cooldown->trip(ExternalServerCooldown::GAME_SERVER, $server->id);
+            Log::warning('Admin game character read failed.', ['game_server_id' => $server->id, 'exception_class' => $exception::class]);
+
+            return null;
+        }
+    }
+
+    private function dateLabel(string|int|null $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        try {
+            if (ctype_digit((string) $value)) {
+                $timestamp = (int) $value;
+                if ($timestamp <= 0 || $timestamp > 9999999999999) {
+                    return null;
+                }
+                $seconds = $timestamp > 99999999999 ? intdiv($timestamp, 1000) : $timestamp;
+                $date = CarbonImmutable::createFromTimestampUTC($seconds)->setTimezone((string) config('app.timezone'));
+            } elseif (preg_match('/\A\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\z/', (string) $value) === 1 && ! str_starts_with((string) $value, '0000-')) {
+                $date = CarbonImmutable::parse((string) $value);
+            } else {
+                return null;
+            }
+
+            return $date->format('d.m.Y H:i');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+}

@@ -35,6 +35,7 @@ use App\Http\Controllers\Admin\SystemSettingsController as AdminSystemSettingsCo
 use App\Http\Controllers\Admin\SystemUpdateController as AdminSystemUpdateController;
 use App\Http\Controllers\Admin\ThemeController as AdminThemeController;
 use App\Http\Controllers\Admin\UniversalDriverController as AdminUniversalDriverController;
+use App\Http\Controllers\Admin\GameAccountController as AdminGameAccountController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\WalletAppearanceController as AdminWalletAppearanceController;
 use App\Http\Controllers\Admin\WalletController as AdminWalletController;
@@ -161,6 +162,10 @@ Route::prefix('{adminPath}')->name('admin.')->middleware(['admin.path', 'admin.h
         Route::post('/wallets/{user}/adjust', [AdminWalletController::class, 'adjust'])
             ->middleware('throttle:admin-wallet-adjust')->name('wallets.adjust');
 
+        Route::get('/game-accounts', [AdminGameAccountController::class, 'index'])
+            ->middleware('throttle:60,1')->name('game-accounts.index');
+        Route::get('/game-accounts/details', [AdminGameAccountController::class, 'show'])
+            ->middleware('throttle:60,1')->name('game-accounts.show');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
         Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');
         Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('users.status');
