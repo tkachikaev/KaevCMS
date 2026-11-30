@@ -3159,5 +3159,9 @@
     "I confirm this change of game account ownership.": "Подтверждаю смену владельца игрового аккаунта.",
     "A previous game password change has not been resolved. Contact the administrator.": "Предыдущая смена игрового пароля не завершена. Обратитесь к администратору.",
     "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение LoginServer вместо изменения базы аккаунтов с ручным управлением привязками.",
-    "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение GameServer вместо изменения базы аккаунтов с ручным управлением привязками."
+    "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение GameServer вместо изменения базы аккаунтов с ручным управлением привязками.",
+    "Select user": "Выбрать",
+    "Change user": "Выбрать другого",
+    "Showing up to 25 users. Refine your search to find other users.": "Показано до 25 пользователей. Уточните поиск, чтобы найти других.",
+    "Confirm ownership change": "Подтверждение смены владельца"
 }

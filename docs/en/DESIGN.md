@@ -90,6 +90,8 @@ The CMS user and game account catalogues share the `admin-filter-bar` filter pan
 
 Game account details use the same `game-character-avatar` component, appearance resolver and class labels as the player cabinet. Levels come from the existing GameServer reader; when an image is unavailable, the character remains visible with an initial instead.
 
+Game account details follow the two-column CMS user layout: account data and characters on the left, ownership and actions on the right, and a separate history section. Ownership changes use a bounded active-user catalogue; selecting a user opens a confirmation with the server, reason and required acknowledgement. A preselected user opens confirmation directly. GET requests never change ownership.
+
 ## Colours and states
 
 - Use only semantic variables: `--admin-success*`, `--admin-warning*`, `--admin-danger*`, `--admin-info*`, `--admin-primary*`. Each has a dark-theme counterpart.

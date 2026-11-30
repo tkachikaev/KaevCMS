@@ -1377,6 +1377,73 @@
     .game-accounts-filters .button { width: 100%; }
 }
 
+/* Game account details and owner selection reuse the CMS user card layout. */
+.game-account-detail-grid > * { min-width: 0; }
+.game-account-profile-identity { min-width: 0; overflow-wrap: anywhere; }
+.game-account-history { margin-top: var(--admin-space-4); }
+.game-account-owner-summary,
+.game-account-owner-actions {
+    display: grid;
+    gap: var(--admin-space-3);
+}
+.game-account-owner-summary > .status-badge { justify-self: start; white-space: normal; }
+.game-account-owner-actions {
+    margin-top: var(--admin-space-4);
+    padding-top: var(--admin-space-4);
+    border-top: 1px solid var(--admin-border);
+}
+.game-account-owner-identity { display: grid; gap: var(--admin-space-1); min-width: 0; overflow-wrap: anywhere; }
+.game-account-owner-identity span,
+.game-account-owner-identity small,
+.game-account-owner-hint { color: var(--admin-text-muted); font-size: var(--admin-text-caption); }
+.game-account-owner-filters { grid-template-columns: minmax(0, 1fr) auto auto; margin-bottom: 0; }
+.game-account-owner-filters > div,
+.game-account-owner-filters input { min-width: 0; width: 100%; }
+.game-account-owner-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 8rem;
+    align-items: center;
+    gap: var(--admin-space-4);
+    padding: var(--admin-space-4) var(--admin-space-5);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-card);
+    background: var(--admin-surface);
+}
+.game-account-owner-row-header {
+    padding: var(--admin-space-2) calc(var(--admin-space-5) + 1px);
+    border: 0;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-caption);
+    font-weight: var(--admin-weight-semibold);
+    text-align: left;
+}
+.game-account-owner-row > * { min-width: 0; }
+.game-account-owner-row .user-list-email span { white-space: normal; overflow-wrap: anywhere; }
+.game-account-selected-owner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-4);
+    padding: var(--admin-space-4);
+    margin-bottom: var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-inner);
+    background: var(--admin-surface-muted);
+}
+.game-account-ownership-summary > div { grid-template-columns: minmax(0, 1fr); gap: var(--admin-space-1); }
+.game-account-ownership-summary dd { text-align: left; }
+@media (max-width: 980px) {
+    .game-account-detail-grid .user-detail-side { grid-row: 1; }
+}
+@media (max-width: 620px) {
+    .game-account-owner-filters,
+    .game-account-owner-row { grid-template-columns: minmax(0, 1fr); }
+    .game-account-owner-row-header { display: none; }
+    .game-account-selected-owner { flex-direction: column; align-items: stretch; }
+    .game-account-owner-filters > .button,
+    .game-account-owner-row > .button { width: 100%; }
+}
+
 /* Game character identity: shared avatar component, admin-specific layout. */
 .admin-character-identity {
     display: flex;

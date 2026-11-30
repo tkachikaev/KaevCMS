@@ -154,13 +154,16 @@ final class GameAccountController extends Controller
         );
         $search = trim((string) ($validated['owner_q'] ?? ''));
         $targets = new Collection;
+        $selectedTarget = null;
+        $targetUnavailable = false;
         if ($operation !== 'unlink') {
             $query = User::query()->where('is_active', true);
             if ($link?->user_id !== null) {
                 $query->where('id', '<>', $link->user_id);
             }
             if (isset($validated['target_user_id'])) {
-                $targets = $query->whereKey($validated['target_user_id'])->get(['id', 'name', 'email']);
+                $selectedTarget = $query->whereKey($validated['target_user_id'])->first(['id', 'name', 'email']);
+                $targetUnavailable = $selectedTarget === null;
             } elseif ($search !== '') {
                 $pattern = strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
                 $targets = $query->where(function ($query) use ($search, $pattern): void {
@@ -169,10 +172,12 @@ final class GameAccountController extends Controller
                         $query->orWhere('id', (int) $search);
                     }
                 })->orderBy('id')->limit(25)->get(['id', 'name', 'email']);
+            } else {
+                $targets = $query->orderByDesc('id')->limit(25)->get(['id', 'name', 'email']);
             }
         }
 
-        return view('admin.game-accounts.ownership', compact('server', 'login', 'operation', 'link', 'verified', 'worlds', 'search', 'targets'));
+        return view('admin.game-accounts.ownership', compact('server', 'login', 'operation', 'link', 'verified', 'worlds', 'search', 'targets', 'selectedTarget', 'targetUnavailable'));
     }
 
     public function updateOwnership(Request $request, GameAccountOwnershipManager $manager): RedirectResponse

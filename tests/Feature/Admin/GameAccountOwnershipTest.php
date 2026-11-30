@@ -223,6 +223,36 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertSame(2, $account->ownershipEvents()->count());
     }
 
+    public function test_ownership_picker_requires_explicit_active_user_selection(): void
+    {
+        [$server] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $eligible = User::factory()->create(['name' => 'PickerActive', 'email' => 'picker-active@example.test']);
+        $disabled = User::factory()->create(['name' => 'PickerDisabled', 'email' => 'picker-disabled@example.test', 'is_active' => false]);
+        $this->gateway->summaries[$server->id.':legacy08'] = [
+            'login' => 'Legacy08', 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+        ];
+        $params = ['login_server_id' => $server->id, 'login' => 'Legacy08', 'operation' => 'link'];
+
+        $this->actingAs($admin, 'admin')
+            ->get(route('admin.game-accounts.ownership', $params + ['owner_q' => 'Picker']))
+            ->assertOk()
+            ->assertSee($eligible->email)
+            ->assertDontSee($disabled->email)
+            ->assertDontSee('name="new_user_id"', false);
+        $this->get(route('admin.game-accounts.ownership', $params + ['target_user_id' => $eligible->id, 'owner_q' => 'Picker']))
+            ->assertOk()
+            ->assertSee($eligible->email)
+            ->assertSee('name="new_user_id" value="'.$eligible->id.'"', false)
+            ->assertSee('name="confirm_ownership"', false);
+        $this->get(route('admin.game-accounts.ownership', $params + ['target_user_id' => $disabled->id]))
+            ->assertOk()
+            ->assertDontSee($disabled->email)
+            ->assertDontSee('name="new_user_id"', false);
+
+        $this->assertDatabaseCount('user_game_accounts', 0);
+    }
+
     public function test_incompatible_world_collation_prevents_linking(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();

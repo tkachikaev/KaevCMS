@@ -3159,5 +3159,9 @@
     "I confirm this change of game account ownership.": "I confirm this change of game account ownership.",
     "A previous game password change has not been resolved. Contact the administrator.": "A previous game password change has not been resolved. Contact the administrator.",
     "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.": "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.",
-    "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.": "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts."
+    "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.": "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.",
+    "Select user": "Select user",
+    "Change user": "Change user",
+    "Showing up to 25 users. Refine your search to find other users.": "Showing up to 25 users. Refine your search to find other users.",
+    "Confirm ownership change": "Confirm ownership change"
 }
