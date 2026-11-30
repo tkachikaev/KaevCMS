@@ -6,11 +6,13 @@ use Database\Factories\UserGameAccountFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $user_id
+ * @property int|null $user_id
+ * @property int $ownership_revision
  * @property int $login_server_id
  * @property int|null $registration_game_server_id
  * @property string $game_login
@@ -26,7 +28,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $creation_processing_at
  * @property Carbon|null $creation_last_checked_at
  * @property Carbon|null $creation_completed_at
- * @property-read User $user
+ * @property-read User|null $user
  * @property-read LoginServer $loginServer
  * @property-read GameServer|null $registrationGameServer
  */
@@ -57,6 +59,7 @@ class UserGameAccount extends Model
 
     protected $attributes = [
         'creation_status' => self::STATUS_ACTIVE,
+        'ownership_revision' => 0,
         'creation_attempts' => 0,
     ];
 
@@ -64,6 +67,7 @@ class UserGameAccount extends Model
     {
         return [
             'user_id' => 'integer',
+            'ownership_revision' => 'integer',
             'login_server_id' => 'integer',
             'registration_game_server_id' => 'integer',
             'created_via_cms' => 'boolean',
@@ -93,6 +97,12 @@ class UserGameAccount extends Model
     public function registrationGameServer(): BelongsTo
     {
         return $this->belongsTo(GameServer::class, 'registration_game_server_id');
+    }
+
+    /** @return HasMany<GameAccountOwnershipEvent, $this> */
+    public function ownershipEvents(): HasMany
+    {
+        return $this->hasMany(GameAccountOwnershipEvent::class);
     }
 
     public function isActive(): bool

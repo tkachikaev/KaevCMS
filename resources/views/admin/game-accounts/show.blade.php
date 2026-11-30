@@ -7,6 +7,8 @@
 </div>
 @if($unavailable)
     <div class="notice notice-warning">{{ __('The LoginServer account data is unavailable. Try again later.') }}</div>
+@elseif($missing)
+    <div class="notice notice-warning">{{ __('The game account is no longer present on this LoginServer.') }}</div>
 @else
     <section class="form-card">
         <h2>{{ __('General information') }}</h2>
@@ -62,4 +64,29 @@
         <div class="admin-empty-state">{{ __('No GameServers are configured for this LoginServer.') }}</div>
     @endforelse
 @endif
+<section class="form-card">
+    <h2>{{ __('Ownership history') }}</h2>
+    @if($history === null || $history->isEmpty())
+        <p>{{ __('No ownership history recorded.') }}</p>
+    @else
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>{{ __('Date and time') }}</th><th>{{ __('Action') }}</th><th>{{ __('Previous owner') }}</th><th>{{ __('New owner') }}</th><th>{{ __('Actor') }}</th><th>{{ __('Reason') }}</th></tr></thead>
+                <tbody>
+                    @foreach($history as $event)
+                        <tr>
+                            <td data-label="{{ __('Date and time') }}">{{ $event->created_at->format('d.m.Y H:i:s') }}</td>
+                            <td data-label="{{ __('Action') }}">{{ __(match($event->action) {'baseline' => 'Ownership recorded', 'created' => 'Account created', 'linked' => 'Account linked', 'unlinked' => 'Account unlinked', 'transferred' => 'Account transferred', default => 'Unknown'}) }}</td>
+                            <td data-label="{{ __('Previous owner') }}">{{ $event->previous_user_id === null ? '—' : ($event->previous_user_name ?? '').' #'.$event->previous_user_id }}</td>
+                            <td data-label="{{ __('New owner') }}">{{ $event->new_user_id === null ? '—' : ($event->new_user_name ?? '').' #'.$event->new_user_id }}</td>
+                            <td data-label="{{ __('Actor') }}">{{ __(match($event->actor_type) {'admin' => 'Administrator', 'user' => 'User', default => 'System'}) }} @if($event->actor_id !== null) {{ $event->actor_name }} #{{ $event->actor_id }} @endif</td>
+                            <td data-label="{{ __('Reason') }}">{{ $event->reason ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <x-admin.pagination :paginator="$history" numbered />
+    @endif
+</section>
 @endsection

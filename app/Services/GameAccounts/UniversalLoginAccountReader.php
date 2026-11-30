@@ -46,6 +46,9 @@ final class UniversalLoginAccountReader
         $table = $config['accounts']['table'];
         $available = $this->availableColumns($database, $table, [$fields['login']]);
         $this->requireLoginIdentity($database, $table, $fields['login']);
+        if (! ProfileSchema::hasUniqueColumn($database, $table, $fields['login'])) {
+            throw new ProfileValidationException('Account summary requires a unique login index.');
+        }
         $selected = $this->publicColumns($fields, $available);
         $account = $database->table($table)->where($fields['login'], $login)->first($selected);
         if ($account === null) {

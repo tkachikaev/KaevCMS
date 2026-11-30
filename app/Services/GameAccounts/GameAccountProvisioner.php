@@ -4,6 +4,7 @@ namespace App\Services\GameAccounts;
 
 use App\Contracts\GameAccountGateway;
 use App\Exceptions\GameAccountCreationException;
+use App\Models\GameAccountOwnershipEvent;
 use App\Models\GameServer;
 use App\Models\LoginServer;
 use App\Models\User;
@@ -374,7 +375,7 @@ final class GameAccountProvisioner
     private function markActive(UserGameAccount $account, ?User $actor, bool $recovered): UserGameAccount
     {
         $transitioned = false;
-        $account = DB::transaction(function () use ($account, &$transitioned): UserGameAccount {
+        $account = DB::transaction(function () use ($account, $actor, &$transitioned): UserGameAccount {
             $locked = UserGameAccount::query()->lockForUpdate()->findOrFail($account->id);
             if (! $locked->isActive()) {
                 $transitioned = true;
@@ -387,6 +388,16 @@ final class GameAccountProvisioner
                     'creation_last_checked_at' => now(),
                     'creation_completed_at' => now(),
                 ])->save();
+                $locked->ownershipEvents()->create([
+                    'revision' => $locked->ownership_revision,
+                    'action' => GameAccountOwnershipEvent::ACTION_CREATED,
+                    'new_user_id' => $locked->user_id,
+                    'new_user_name' => $locked->user?->name,
+                    'actor_type' => $actor === null ? 'system' : 'user',
+                    'actor_id' => $actor?->id,
+                    'actor_name' => $actor?->name,
+                    'created_at' => now(),
+                ]);
             }
 
             return $locked->fresh();

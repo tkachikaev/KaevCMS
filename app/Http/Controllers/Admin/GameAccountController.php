@@ -73,11 +73,20 @@ final class GameAccountController extends Controller
         $unavailable = $result === null;
         $account = null;
         $worlds = [];
+        $links = $this->links($server, [$login]);
+        $link = $links['login:'.$login] ?? null;
+        $history = $link !== null && $link->game_login === $login
+            ? $link->ownershipEvents()->orderByDesc('revision')->paginate(25, ['*'], 'history_page')->withQueryString()
+            : null;
+        $missing = false;
         if ($result !== null) {
             $summary = $result['account'];
-            abort_unless($summary !== null && $summary['login'] === $login, 404);
-            $account = $this->row($summary, $this->links($server, [$login]));
-            foreach ($server->gameServers()->with('translations')->get() as $world) {
+            abort_unless($summary !== null ? $summary['login'] === $login : $history !== null, 404);
+            $missing = $summary === null;
+            if ($summary !== null) {
+                $account = $this->row($summary, $links);
+            }
+            foreach ($missing ? [] : $server->gameServers()->with('translations')->get() as $world) {
                 $data = $this->readWorld($world, fn (): array => [
                     'characters' => $this->gateway->characters($world, $login),
                     'count' => $this->gateway->characterCounts($world, [$login])[0],
@@ -86,7 +95,7 @@ final class GameAccountController extends Controller
             }
         }
 
-        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable'));
+        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history'));
     }
 
     /**
@@ -139,7 +148,7 @@ final class GameAccountController extends Controller
                 $binding = 'conflict';
             } else {
                 $binding = match ($link->creation_status) {
-                    UserGameAccount::STATUS_ACTIVE => 'linked',
+                    UserGameAccount::STATUS_ACTIVE => $link->user_id === null ? 'unlinked' : 'linked',
                     UserGameAccount::STATUS_PENDING => 'pending',
                     UserGameAccount::STATUS_FAILED => 'failed',
                     default => 'conflict',

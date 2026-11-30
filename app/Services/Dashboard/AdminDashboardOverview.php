@@ -81,13 +81,13 @@ final class AdminDashboardOverview
     /** @return array{total:int,new_today:int,per_player:float|null} */
     private function gameAccounts(): array
     {
-        $active = UserGameAccount::query()->where('creation_status', UserGameAccount::STATUS_ACTIVE);
+        $active = UserGameAccount::query()->where('creation_status', UserGameAccount::STATUS_ACTIVE)->whereNotNull('user_id');
         $total = (clone $active)->count();
         $owners = (clone $active)->distinct()->count('user_id');
 
         return [
             'total' => $total,
-            'new_today' => (clone $active)->where('created_at', '>=', now()->subDay())->count(),
+            'new_today' => (clone $active)->where('created_via_cms', true)->where('created_at', '>=', now()->subDay())->count(),
             'per_player' => $owners > 0 ? $total / $owners : null,
         ];
     }
@@ -109,6 +109,7 @@ final class AdminDashboardOverview
         $gameTimes = UserGameAccount::query()
             ->toBase()
             ->where('creation_status', UserGameAccount::STATUS_ACTIVE)
+            ->where('created_via_cms', true)
             ->where('created_at', '>=', $start)
             ->pluck('created_at')
             ->all();
