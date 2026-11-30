@@ -61,13 +61,20 @@ final class CharacterRescueService
             $reservation = DB::transaction(function () use ($user, $server, $account, $characterId, $settings): CharacterRescueOperation|CharacterRescueOutcome {
                 $owner = User::query()->lockForUpdate()->find($user->id);
                 $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
-                if ($owner === null || $owner->is_active === false || $locked === null
+                if (
+                    $owner === null
+                    || $owner->is_active === false
+                    || $locked === null
                     || $locked->ownership_revision !== $account->ownership_revision
-                    || $locked->login_server_id !== $server->login_server_id) {
+                    || $locked->login_server_id !== $server->login_server_id
+                ) {
                     return new CharacterRescueOutcome(false, 'denied');
                 }
-                if (CharacterRescueOperation::query()->where('user_game_account_id', $locked->id)
-                    ->where('status', CharacterRescueOperation::STATUS_PENDING)->exists()) {
+                $pending = CharacterRescueOperation::query()
+                    ->where('user_game_account_id', $locked->id)
+                    ->where('status', CharacterRescueOperation::STATUS_PENDING)
+                    ->exists();
+                if ($pending) {
                     return new CharacterRescueOutcome(false, 'busy');
                 }
                 $cooldown = $this->cooldownOutcome($server, $characterId, $settings['cooldown_hours']);
@@ -96,6 +103,7 @@ final class CharacterRescueService
             }
             // Fence recovery and late workers using the persisted operation.
             // No retry around the external transaction.
+
             return DB::transaction(function () use ($reservation, $user, $server, $account, $characterId, $settings): CharacterRescueOutcome {
                 $operation = CharacterRescueOperation::query()->lockForUpdate()->findOrFail($reservation->id);
                 if ($operation->status !== CharacterRescueOperation::STATUS_PENDING) {
@@ -107,6 +115,7 @@ final class CharacterRescueService
 
                     return new CharacterRescueOutcome(false, 'unsupported');
                 }
+
                 try {
                     $write = $this->gateway->rescue(
                         $server,

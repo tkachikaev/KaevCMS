@@ -122,12 +122,13 @@ final class GameAccountController extends Controller
         $login = (string) $validated['login'];
         $operation = (string) $validated['operation'];
         $link = $this->links($server, [$login])['login:'.$login] ?? null;
-        abort_if($link !== null && ($link->game_login !== $login || ! $link->isActive()), 409);
-        abort_unless(match ($operation) {
+        abort_if($link !== null && ($link->game_login !== $login || $link->isActive() === false), 409);
+        $validOperation = match ($operation) {
             'link' => $link?->user_id === null,
             'unlink', 'transfer' => $link?->user_id !== null,
             default => false,
-        }, 409);
+        };
+        abort_unless($validOperation, 409);
 
         $verified = true;
         if ($operation !== 'unlink') {
@@ -178,11 +179,12 @@ final class GameAccountController extends Controller
         $serverId = (int) $validated['login_server_id'];
         $login = (string) $validated['login'];
         $link = $this->links(LoginServer::query()->findOrFail($serverId), [$login])['login:'.$login] ?? null;
-        abort_unless($link?->id === $accountId && match ($validated['operation']) {
+        $validOperation = match ($validated['operation']) {
             'link' => $link?->user_id === null,
             'unlink', 'transfer' => $link?->user_id !== null,
             default => false,
-        }, 409);
+        };
+        abort_unless($link?->id === $accountId && $validOperation, 409);
 
         $account = $manager->change(
             $admin,
@@ -276,7 +278,8 @@ final class GameAccountController extends Controller
         ];
     }
 
-    /** @param list<string> $logins
+    /**
+     * @param  list<string>  $logins
      * @return list<int>|null
      */
     private function counts(LoginServer $server, array $logins): ?array
@@ -309,8 +312,10 @@ final class GameAccountController extends Controller
      */
     private function readLogin(LoginServer $server, callable $read): ?array
     {
-        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)
-            || $this->cooldown->isCoolingDown(self::LOGIN_CATALOGUE, $server->id)) {
+        if (
+            $this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)
+            || $this->cooldown->isCoolingDown(self::LOGIN_CATALOGUE, $server->id)
+        ) {
             return null;
         }
         try {
@@ -330,13 +335,15 @@ final class GameAccountController extends Controller
      */
     private function readWorld(GameServer $server, callable $read): ?array
     {
-        if (! $server->connectionConfigured()
+        if (
+            $server->connectionConfigured() === false
             || $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)
-            || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)) {
+            || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)
+        ) {
             return null;
         }
         try {
-            if (! $this->gateway->supportsGameServer($server)) {
+            if ($this->gateway->supportsGameServer($server) === false) {
                 return null;
             }
 
@@ -362,7 +369,7 @@ final class GameAccountController extends Controller
                 }
                 $seconds = $timestamp > 99999999999 ? intdiv($timestamp, 1000) : $timestamp;
                 $date = CarbonImmutable::createFromTimestampUTC($seconds)->setTimezone((string) config('app.timezone'));
-            } elseif (preg_match('/\A\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\z/', (string) $value) === 1 && ! str_starts_with((string) $value, '0000-')) {
+            } elseif (preg_match('/\A\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?\z/', (string) $value) === 1 && str_starts_with((string) $value, '0000-') === false) {
                 $date = CarbonImmutable::parse((string) $value);
             } else {
                 return null;

@@ -318,14 +318,18 @@ class WebInventoryTest extends TestCase
     {
         [$user, $server, $account] = $this->userWithCharacter();
         $newOwner = User::factory()->create();
-        $gateway = new class ($account->id, $newOwner->id) extends FakeGameAccountGateway
+        $gateway = new class($account->id, $newOwner->id) extends FakeGameAccountGateway
         {
-            public function __construct(private readonly int $accountId, private readonly int $newOwnerId) {}
+            public function __construct(
+                private readonly int $accountId,
+                private readonly int $newOwnerId,
+            ) {}
 
             public function characters(GameServer $gameServer, string $login): array
             {
                 UserGameAccount::query()->whereKey($this->accountId)->update([
-                    'user_id' => $this->newOwnerId, 'ownership_revision' => 1,
+                    'user_id' => $this->newOwnerId,
+                    'ownership_revision' => 1,
                 ]);
 
                 return parent::characters($gameServer, $login);
