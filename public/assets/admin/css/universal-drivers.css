@@ -61,11 +61,11 @@
 .ud-menu > summary::-webkit-details-marker { display: none; }
 .ud-menu-items { position: absolute; z-index: 20; top: 0; right: calc(100% + var(--admin-space-2)); width: max-content; max-width: 75vw; padding: var(--admin-space-1); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-control); background: var(--admin-surface); box-shadow: var(--admin-shadow-raised); }
 .ud-menu:not([open]) > .ud-menu-items { display: none; }
-.ud-menu-items button { display: block; position: static; width: 100%; border: 0; border-radius: var(--admin-radius-inner); background: transparent; color: var(--admin-text); padding: var(--admin-space-2) var(--admin-space-3); text-align: left; font: inherit; cursor: pointer; }
-.ud-menu-items button:hover { background: var(--admin-row-hover); }
+.ud-menu-items :is(button, a) { display: block; position: static; width: 100%; border: 0; border-radius: var(--admin-radius-inner); background: transparent; color: var(--admin-text); padding: var(--admin-space-2) var(--admin-space-3); text-align: left; font: inherit; cursor: pointer; text-decoration: none; }
+.ud-menu-items :is(button, a):hover { background: var(--admin-row-hover); }
 .ud-menu-items hr { margin: var(--admin-space-1) 0; border: 0; border-top: 1px solid var(--admin-border); }
 .ud-menu-items .ud-danger { color: var(--admin-danger); }
-.ud-menu-items button { min-width: 190px; white-space: nowrap; font-size: var(--admin-text-small); }
+.ud-menu-items :is(button, a) { min-width: 190px; white-space: nowrap; font-size: var(--admin-text-small); }
 .ud-modal-backdrop { position: fixed; z-index: 120; inset: 0; display: grid; place-items: center; padding: var(--admin-space-4); background: rgba(15, 23, 42, .5); }
 .ud-modal { display: grid; gap: var(--admin-space-3); width: min(480px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; padding: var(--admin-space-5, 22px); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-card); background: var(--admin-surface); box-shadow: var(--admin-shadow-raised); }
 .ud-modal h2 { margin: 0; font-size: var(--admin-text-title-sm); overflow-wrap: anywhere; }

@@ -83,7 +83,7 @@ final class ConnectionProfileSnapshots
         if ($server instanceof GameServer) {
             LoginServer::query()->whereKey($loginId)->lockForUpdate()->first();
         }
-        if (! UserGameAccount::query()->where('login_server_id', $loginId)->where('ownership_revision', '>', 0)->exists()) {
+        if (UserGameAccount::query()->where('login_server_id', $loginId)->where('ownership_revision', '>', 0)->lockForUpdate()->first(['id']) === null) {
             return;
         }
         // Read the previous mapping independently of the connection fingerprint:

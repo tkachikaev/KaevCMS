@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\GameServerDeletionConfirmationRequired;
 use App\Exceptions\GameServerHasRewardData;
+use App\Models\CharacterRescueOperation;
 use App\Models\GameServer;
 use App\Models\GameServerTranslation;
 use App\Models\UserGameAccount;
@@ -178,14 +179,13 @@ final class GameServerSettings
         try {
             return DB::transaction(function () use ($server, $confirmedImpactFingerprint): array {
                 $expectedLoginServerId = $server->login_server_id;
-                if ($expectedLoginServerId !== null) {
-                    $server->loginServer()->lockForUpdate()->first();
-                }
-
                 $lockedServer = GameServer::query()
                     ->with('loginServer')
                     ->lockForUpdate()
                     ->findOrFail($server->id);
+                if ($lockedServer->login_server_id !== null) {
+                    $lockedServer->loginServer()->lockForUpdate()->first();
+                }
                 $impact = $this->deletionImpact->analyze($lockedServer);
 
                 if ($lockedServer->login_server_id !== $expectedLoginServerId) {
@@ -197,7 +197,9 @@ final class GameServerSettings
                     throw new GameServerDeletionConfirmationRequired($impact);
                 }
 
-                if ($lockedServer->rewardInventoryGrants()->exists()
+                if (CharacterRescueOperation::query()->where('game_server_id', $lockedServer->id)
+                    ->where('status', CharacterRescueOperation::STATUS_PENDING)->lockForUpdate()->first(['id']) !== null
+                    || $lockedServer->rewardInventoryGrants()->exists()
                     || $lockedServer->rewardInventoryItems()->exists()
                     || $lockedServer->rewardDeliveries()->exists()
                     || $this->moduleDependencies->blocksDeletion($lockedServer)) {

@@ -1,6 +1,12 @@
 @extends('admin.layouts.panel')
 @section('title', __('Game accounts'))
 @section('description', __('Browse game accounts directly from the selected LoginServer.'))
+@push('head')
+    <link rel="stylesheet" href="{{ asset('assets/admin/css/universal-drivers.css') }}?v={{ cms_version() }}" data-navigate-track>
+@endpush
+@push('scripts')
+    <script src="{{ asset('assets/admin/js/universal-drivers.js') }}?v={{ cms_version() }}" defer data-navigate-once></script>
+@endpush
 @section('content')
 @if($servers->isEmpty())
     <div class="admin-empty-state empty-state"><h2>{{ __('No LoginServers configured.') }}</h2></div>
@@ -59,17 +65,21 @@
                             <td data-label="{{ __('Characters') }}">{{ $account['character_count'] ?? '—' }}</td>
                             <td data-label="{{ __('Status') }}"><span @class(['status-badge', 'status-badge-success' => $account['status'] === 'active', 'status-badge-danger' => $account['status'] === 'blocked', 'status-badge-muted' => $account['status'] === 'unknown'])>{{ __(match($account['status']) {'active' => 'Active', 'blocked' => 'Blocked', default => 'Unknown'}) }}</span></td>
                             <td data-label="{{ __('Actions') }}">
-                                <div class="admin-row-actions">
-                                    <x-admin.button wire:navigate :href="route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => $account['login']])" compact>{{ __('Details') }}</x-admin.button>
-                                    @if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
-                                        @if($account['binding'] === 'unlinked')
-                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'link', 'target_user_id' => $targetUser?->id])" compact>{{ __('Link account') }}</x-admin.button>
-                                        @elseif($account['binding'] === 'linked')
-                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'transfer', 'target_user_id' => $targetUser?->id])" compact>{{ __('Transfer account') }}</x-admin.button>
-                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'unlink'])" compact>{{ __('Unlink account') }}</x-admin.button>
+                                <details class="ud-menu" data-ud-menu>
+                                    <summary aria-label="{{ __('Actions') }}">⋯</summary>
+                                    <div class="ud-menu-items">
+                                        <a wire:navigate href="{{ route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => $account['login']]) }}">{{ __('Details') }}</a>
+                                        @if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+                                            @if($account['binding'] === 'unlinked')
+                                                <a wire:navigate href="{{ route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'link', 'target_user_id' => $targetUser?->id]) }}">{{ __('Link account') }}</a>
+                                            @elseif($account['binding'] === 'linked')
+                                                <a wire:navigate href="{{ route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'transfer', 'target_user_id' => $targetUser?->id]) }}">{{ __('Transfer account') }}</a>
+                                                <hr>
+                                                <a wire:navigate class="ud-danger" href="{{ route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'unlink']) }}">{{ __('Unlink account') }}</a>
+                                            @endif
                                         @endif
-                                    @endif
-                                </div>
+                                    </div>
+                                </details>
                             </td>
                         </tr>
                     @endforeach

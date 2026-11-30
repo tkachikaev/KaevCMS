@@ -125,7 +125,9 @@ final class AccountCharacterDirectory
             return null;
         }
 
-        Cache::put($cacheKey, $rows, now()->addMinutes(self::CACHE_MINUTES));
+        if ($account->ownership_revision === 0) {
+            Cache::put($cacheKey, $rows, now()->addMinutes(self::CACHE_MINUTES));
+        }
 
         return $rows;
     }

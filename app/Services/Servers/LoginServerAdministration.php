@@ -115,7 +115,7 @@ final class LoginServerAdministration
             }
             // A manually managed identity is bound to this database, not just
             // to a CMS connection ID. Credential rotation remains supported.
-            if ($locked->userGameAccounts()->where('ownership_revision', '>', 0)->exists()) {
+            if ($locked->userGameAccounts()->where('ownership_revision', '>', 0)->lockForUpdate()->first(['id']) !== null) {
                 foreach (['database_host', 'database_port', 'database_name', 'database_charset'] as $field) {
                     if ((string) $locked->getAttribute($field) !== (string) $payload[$field]) {
                         throw ValidationException::withMessages([

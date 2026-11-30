@@ -12,8 +12,10 @@ use App\Models\LoginServer;
 use App\Models\RewardDelivery;
 use App\Models\User;
 use App\Models\UserGameAccount;
+use App\Services\GameAccounts\AccountCharacterDirectory;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
 use App\Services\GameAccounts\GameAccountPasswordChanger;
+use App\Services\Servers\GameServerAdministration;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -295,6 +297,34 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'game_account.write_resolved']);
         $this->artisan('kaevcms:game-account-write-resolve', $args + ['--verified' => true])->assertFailed();
         $this->assertSame([], $this->gateway->passwordChanges);
+    }
+
+    public function test_managed_world_cannot_be_retargeted_and_incompatible_schema_hides_characters(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $user = User::factory()->create();
+        $account = app(GameAccountOwnershipManager::class)->change($admin, $server->id, 'Legacy10', null, 0, $user->id, $world->id, 'Migration');
+        $directory = app(AccountCharacterDirectory::class);
+        $this->gateway->charactersByServer[$world->id] = [['id' => 123, 'name' => 'ManagedCharacter']];
+        $this->assertNotNull($directory->characterRows($world, $account));
+        $calls = $this->gateway->characterCalls;
+        $this->gateway->compatibleOwnership = false;
+        $this->assertNull($directory->characterRows($world, $account));
+        $this->assertSame($calls, $this->gateway->characterCalls);
+
+        $other = LoginServer::factory()->create();
+        try {
+            app(GameServerAdministration::class)->updateConnection($world, [
+                'driver' => 'l2j_mobius',
+                'login_server_id' => $other->id,
+                'use_login_server_connection' => true,
+            ]);
+            $this->fail('A managed GameServer was redirected to another LoginServer.');
+        } catch (ValidationException) {
+            $this->assertSame($server->id, $world->fresh()->login_server_id);
+            $this->assertSame($user->id, $account->fresh()->user_id);
+        }
     }
 
     public function test_read_only_administrator_cannot_invoke_ownership_manager(): void

@@ -132,6 +132,7 @@ final class GameServerAdministration
 
         $server = DB::transaction(function () use ($server, $profileValues, $connectionMode, $connectionValues): GameServer {
             if ($server instanceof GameServer) {
+                $server = GameServer::query()->lockForUpdate()->findOrFail($server->id);
                 $this->settings->update($server, $profileValues);
                 $server->refresh();
             } else {
@@ -353,7 +354,7 @@ final class GameServerAdministration
         }
 
         if ($server->login_server_id !== null && UserGameAccount::query()
-            ->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->exists()) {
+            ->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->lockForUpdate()->first(['id']) !== null) {
             foreach (['login_server_id', 'driver', 'use_login_server_connection', 'database_host', 'database_port', 'database_name', 'database_charset'] as $field) {
                 if ((string) $server->getAttribute($field) !== (string) $payload[$field]) {
                     throw ValidationException::withMessages([$field => __('Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.')]);
@@ -375,7 +376,7 @@ final class GameServerAdministration
     {
         if ($server->login_server_id !== null) {
             LoginServer::query()->whereKey($server->login_server_id)->lockForUpdate()->first();
-            if (UserGameAccount::query()->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->exists()) {
+            if (UserGameAccount::query()->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->lockForUpdate()->first(['id']) !== null) {
                 throw ValidationException::withMessages(['driver' => __('Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.')]);
             }
         }

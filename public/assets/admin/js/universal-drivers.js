@@ -21,7 +21,7 @@
         const target = event.target instanceof Element ? event.target : null;
         if (target === null || openMenus().length === 0) return;
 
-        if (target.closest('.ud-menu-items button')) {
+        if (target.closest('.ud-menu-items button, .ud-menu-items a')) {
             // The action runs through Livewire; the menu has done its job.
             window.setTimeout(() => closeMenus(), 0);
 

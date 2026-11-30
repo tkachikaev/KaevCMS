@@ -7,6 +7,8 @@ use App\Contracts\GameServerDatabaseGateway;
 use App\Exceptions\ExternalDatabaseDriverUnavailable;
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\User;
+use App\Models\UserGameAccount;
 use App\Services\GameAccounts\LoginServerDriverResolver;
 use App\Services\GameWorld\GameWorldDriverResolver;
 use App\Services\Servers\GameServerAdministration;
@@ -73,6 +75,28 @@ final class ConnectionActivationTest extends TestCase
         ]);
         $this->assertSame($originalLogin, $snapshots->get($login));
         $this->assertSame($originalGame, $snapshots->get($game));
+    }
+
+    public function test_managed_account_mapping_cannot_be_replaced_by_an_edited_profile(): void
+    {
+        $catalog = app(DriverProfileCatalog::class);
+        $login = LoginServer::factory()->create(['driver' => 'rusacis']);
+        $game = GameServer::factory()->create(['driver' => 'rusacis', 'login_server_id' => $login->id]);
+        $snapshots = app(ConnectionProfileSnapshots::class);
+        $snapshots->verifyAndRecord($login, 'rusacis', static fn (): bool => true);
+        $previous = $snapshots->get($login);
+        UserGameAccount::factory()->for(User::factory())->registeredOn($game)->create(['ownership_revision' => 1]);
+        $candidate = $catalog->find('login', 'rusacis')['profile'];
+        $candidate['config']['accounts']['table'] = 'other_accounts';
+        $candidate['config']['requirements'][0]['table'] = 'other_accounts';
+        $catalog->save($candidate);
+
+        try {
+            $snapshots->verifyAndRecord($login, 'rusacis', static fn (): bool => true);
+            $this->fail('An alternate account identity was activated.');
+        } catch (ProfileValidationException) {
+            $this->assertSame($previous, $snapshots->get($login));
+        }
     }
 
     public function test_registry_exposes_custom_profiles_without_replacing_legacy_mobius_and_rusacis_descriptors(): void
