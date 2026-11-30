@@ -166,6 +166,10 @@ Route::prefix('{adminPath}')->name('admin.')->middleware(['admin.path', 'admin.h
             ->middleware('throttle:60,1')->name('game-accounts.index');
         Route::get('/game-accounts/details', [AdminGameAccountController::class, 'show'])
             ->middleware('throttle:60,1')->name('game-accounts.show');
+        Route::get('/game-accounts/ownership', [AdminGameAccountController::class, 'ownership'])
+            ->middleware('throttle:60,1')->name('game-accounts.ownership');
+        Route::post('/game-accounts/ownership', [AdminGameAccountController::class, 'updateOwnership'])
+            ->middleware('throttle:10,1')->name('game-accounts.ownership.update');
         Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
         Route::get('/users/{user}', [AdminUserController::class, 'show'])->name('users.show');
         Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus'])->name('users.status');

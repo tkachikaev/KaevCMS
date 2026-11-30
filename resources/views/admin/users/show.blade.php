@@ -54,13 +54,27 @@
             </div>
         </section>
         <section class="form-card user-action-card user-game-accounts-card">
-            <div class="user-game-accounts-heading"><h2>{{ __('Game data') }}</h2><span class="status-badge status-badge-muted">{{ $user->availableGameAccounts->count() }}</span></div>
-            @if($user->availableGameAccounts->isEmpty())
+            <div class="user-game-accounts-heading"><h2>{{ __('Game accounts') }}</h2><span class="status-badge status-badge-muted">{{ $user->gameAccounts->count() }}</span></div>
+            @if($user->is_active && auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+                <x-admin.button wire:navigate :href="route('admin.game-accounts.index', ['target_user_id' => $user->id])">{{ __('Link account') }}</x-admin.button>
+            @endif
+            @if($user->gameAccounts->isEmpty())
                 <p>{{ __('The user has no linked game accounts yet.') }}</p>
             @else
                 <div class="user-game-accounts-list">
-                    @foreach($user->availableGameAccounts as $gameAccount)
-                        <div><strong>{{ $gameAccount->game_login }}</strong><span>{{ $gameAccount->registrationGameServer?->nameFor() ?? $gameAccount->loginServer->name }}</span></div>
+                    @foreach($user->gameAccounts as $gameAccount)
+                        <div>
+                            <strong><a wire:navigate href="{{ route('admin.game-accounts.show', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login]) }}">{{ $gameAccount->game_login }}</a></strong>
+                            <span>{{ $gameAccount->registrationGameServer?->nameFor() ?? $gameAccount->loginServer->name }}</span>
+                            @if(!$gameAccount->isActive())
+                                <span class="status-badge status-badge-warning">{{ __($gameAccount->isFailed() ? 'Failed creation' : 'Pending creation') }}</span>
+                            @elseif(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+                                <div class="admin-row-actions">
+                                    <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login, 'operation' => 'transfer'])" compact>{{ __('Transfer account') }}</x-admin.button>
+                                    <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login, 'operation' => 'unlink'])" compact>{{ __('Unlink account') }}</x-admin.button>
+                                </div>
+                            @endif
+                        </div>
                     @endforeach
                 </div>
             @endif

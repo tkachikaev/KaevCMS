@@ -862,6 +862,7 @@
         "resources/views/admin/content/_rich-editor.blade.php",
         "resources/views/admin/dashboard.blade.php",
         "resources/views/admin/game-accounts/index.blade.php",
+        "resources/views/admin/game-accounts/ownership.blade.php",
         "resources/views/admin/game-accounts/show.blade.php",
         "resources/views/admin/layouts/app.blade.php",
         "resources/views/admin/layouts/panel.blade.php",

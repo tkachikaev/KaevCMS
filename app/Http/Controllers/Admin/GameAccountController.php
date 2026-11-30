@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Auth\AdminPermission;
 use App\Contracts\GameAccountGateway;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\User;
 use App\Models\UserGameAccount;
+use App\Services\GameAccounts\GameAccountOwnershipManager;
 use App\Services\Servers\ExternalServerCooldown;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -32,7 +37,10 @@ final class GameAccountController extends Controller
             'login_server_id' => ['nullable', 'integer', 'min:1'],
             'q' => ['nullable', 'string', 'max:255'],
             'after' => ['nullable', 'string', 'max:255'],
+            'target_user_id' => ['nullable', 'integer', 'min:1'],
         ]);
+        $targetUser = isset($validated['target_user_id']) && auth('admin')->user()?->hasPermission(AdminPermission::UsersManage)
+            ? User::query()->where('is_active', true)->findOrFail($validated['target_user_id'], ['id', 'name', 'email']) : null;
         $servers = LoginServer::query()->orderBy('name')->orderBy('id')->get(['id', 'name']);
         $selectedId = $validated['login_server_id'] ?? $servers->first()?->id;
         $server = $selectedId === null ? null : LoginServer::query()->findOrFail($selectedId);
@@ -57,7 +65,7 @@ final class GameAccountController extends Controller
             }
         }
 
-        return view('admin.game-accounts.index', compact('servers', 'server', 'search', 'after', 'accounts', 'next', 'unavailable', 'countsComplete'));
+        return view('admin.game-accounts.index', compact('servers', 'server', 'search', 'after', 'accounts', 'next', 'unavailable', 'countsComplete', 'targetUser'));
     }
 
     public function show(Request $request): View
@@ -99,6 +107,103 @@ final class GameAccountController extends Controller
         return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history'));
     }
 
+    public function ownership(Request $request): View
+    {
+        $this->managerAdmin();
+        $validated = $request->validate([
+            'login_server_id' => ['required', 'integer', 'min:1'],
+            'login' => ['required', 'string', 'max:45'],
+            'operation' => ['required', 'in:link,unlink,transfer'],
+            'owner_q' => ['nullable', 'string', 'max:255'],
+            'target_user_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $server = LoginServer::query()->findOrFail($validated['login_server_id']);
+        $login = (string) $validated['login'];
+        $operation = (string) $validated['operation'];
+        $link = $this->links($server, [$login])['login:'.$login] ?? null;
+        abort_if($link !== null && ($link->game_login !== $login || ! $link->isActive()), 409);
+        abort_unless(match ($operation) {
+            'link' => $link?->user_id === null,
+            'unlink', 'transfer' => $link?->user_id !== null,
+        }, 409);
+
+        $verified = true;
+        if ($operation !== 'unlink') {
+            $result = $this->readLogin($server, fn (): array => ['account' => $this->gateway->accountSummary($server, $login)]);
+            $verified = $result !== null && ($result['account']['login'] ?? null) === $login;
+        }
+        $worlds = $server->gameServers()->with('translations')->orderBy('id')->get()->filter(
+            static fn (GameServer $world): bool => $world->connectionConfigured(),
+        );
+        $search = trim((string) ($validated['owner_q'] ?? ''));
+        $targets = collect();
+        if ($operation !== 'unlink') {
+            $query = User::query()->where('is_active', true);
+            if ($link?->user_id !== null) {
+                $query->where('id', '<>', $link->user_id);
+            }
+            if (isset($validated['target_user_id'])) {
+                $targets = $query->whereKey($validated['target_user_id'])->get(['id', 'name', 'email']);
+            } elseif ($search !== '') {
+                $pattern = strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+                $targets = $query->where(function ($query) use ($search, $pattern): void {
+                    $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])->orWhereRaw("email LIKE ? ESCAPE '!'", [$pattern]);
+                    if (ctype_digit($search) && strlen($search) <= 18) {
+                        $query->orWhere('id', (int) $search);
+                    }
+                })->orderBy('id')->limit(25)->get(['id', 'name', 'email']);
+            }
+        }
+
+        return view('admin.game-accounts.ownership', compact('server', 'login', 'operation', 'link', 'verified', 'worlds', 'search', 'targets'));
+    }
+
+    public function updateOwnership(Request $request, GameAccountOwnershipManager $manager): RedirectResponse
+    {
+        $admin = $this->managerAdmin();
+        $validated = $request->validate([
+            'login_server_id' => ['required', 'integer', 'min:1'],
+            'login' => ['required', 'string', 'max:45'],
+            'operation' => ['required', 'in:link,unlink,transfer'],
+            'account_id' => ['nullable', 'integer', 'min:1'],
+            'ownership_revision' => ['required', 'integer', 'min:0'],
+            'new_user_id' => ['nullable', 'required_unless:operation,unlink', 'prohibited_if:operation,unlink', 'integer', 'min:1'],
+            'registration_game_server_id' => ['nullable', 'required_unless:operation,unlink', 'prohibited_if:operation,unlink', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'max:500'],
+            'confirm_ownership' => ['accepted'],
+        ]);
+        $accountId = isset($validated['account_id']) ? (int) $validated['account_id'] : null;
+        $serverId = (int) $validated['login_server_id'];
+        $login = (string) $validated['login'];
+        $link = $this->links(LoginServer::query()->findOrFail($serverId), [$login])['login:'.$login] ?? null;
+        abort_unless($link?->id === $accountId && match ($validated['operation']) {
+            'link' => $link?->user_id === null,
+            'unlink', 'transfer' => $link?->user_id !== null,
+        }, 409);
+
+        $account = $manager->change(
+            $admin,
+            $serverId,
+            $login,
+            $accountId,
+            (int) $validated['ownership_revision'],
+            isset($validated['new_user_id']) ? (int) $validated['new_user_id'] : null,
+            isset($validated['registration_game_server_id']) ? (int) $validated['registration_game_server_id'] : null,
+            (string) $validated['reason'],
+        );
+
+        return redirect()->route('admin.game-accounts.show', ['login_server_id' => $account->login_server_id, 'login' => $account->game_login])
+            ->with('status', __('Game account ownership updated.'));
+    }
+
+    private function managerAdmin(): Admin
+    {
+        $admin = auth('admin')->user();
+        abort_unless($admin instanceof Admin && $admin->is_active && $admin->hasPermission(AdminPermission::UsersManage), 403);
+
+        return $admin;
+    }
+
     /**
      * @param  list<string>  $logins
      * @return array<string,UserGameAccount>
@@ -110,7 +215,7 @@ final class GameAccountController extends Controller
         }
         $normalized = array_map(static fn (string $login): string => Str::lower(trim($login)), $logins);
         $query = UserGameAccount::query()
-            ->select(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status'])
+            ->select(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status', 'ownership_revision', 'registration_game_server_id'])
             ->where('login_server_id', $server->id)
             ->whereIn('normalized_login', $normalized)
             ->with('user:id,name,email');

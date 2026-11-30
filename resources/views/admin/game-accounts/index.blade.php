@@ -5,7 +5,11 @@
 @if($servers->isEmpty())
     <div class="admin-empty-state empty-state"><h2>{{ __('No LoginServers configured.') }}</h2></div>
 @else
+    @if($targetUser)
+        <div class="notice notice-info">{{ __('Link a game account to :user', ['user' => $targetUser->name.' · '.$targetUser->email]) }}</div>
+    @endif
     <x-admin.filter-bar :action="route('admin.game-accounts.index')">
+        @if($targetUser)<input type="hidden" name="target_user_id" value="{{ $targetUser->id }}">@endif
         <x-admin.field for="game-account-server" :label="__('LoginServer')">
             <select id="game-account-server" name="login_server_id">
                 @foreach($servers as $option)
@@ -19,7 +23,7 @@
         <div class="admin-row-actions">
             <x-admin.button type="submit" variant="primary">{{ __('Apply') }}</x-admin.button>
             @if($search !== '' || $after !== null)
-                <x-admin.button wire:navigate :href="route('admin.game-accounts.index', ['login_server_id' => $server?->id])">{{ __('Reset') }}</x-admin.button>
+                <x-admin.button wire:navigate :href="route('admin.game-accounts.index', ['login_server_id' => $server?->id, 'target_user_id' => $targetUser?->id])">{{ __('Reset') }}</x-admin.button>
             @endif
         </div>
     </x-admin.filter-bar>
@@ -54,7 +58,19 @@
                             <td data-label="{{ __('Last activity') }}">{{ $account['last_active'] ?? '—' }}</td>
                             <td data-label="{{ __('Characters') }}">{{ $account['character_count'] ?? '—' }}</td>
                             <td data-label="{{ __('Status') }}"><span @class(['status-badge', 'status-badge-success' => $account['status'] === 'active', 'status-badge-danger' => $account['status'] === 'blocked', 'status-badge-muted' => $account['status'] === 'unknown'])>{{ __(match($account['status']) {'active' => 'Active', 'blocked' => 'Blocked', default => 'Unknown'}) }}</span></td>
-                            <td data-label="{{ __('Actions') }}"><a wire:navigate class="button button-secondary" href="{{ route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => $account['login']]) }}">{{ __('Details') }}</a></td>
+                            <td data-label="{{ __('Actions') }}">
+                                <div class="admin-row-actions">
+                                    <x-admin.button wire:navigate :href="route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => $account['login']])" compact>{{ __('Details') }}</x-admin.button>
+                                    @if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+                                        @if($account['binding'] === 'unlinked')
+                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'link', 'target_user_id' => $targetUser?->id])" compact>{{ __('Link account') }}</x-admin.button>
+                                        @elseif($account['binding'] === 'linked')
+                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'transfer', 'target_user_id' => $targetUser?->id])" compact>{{ __('Transfer account') }}</x-admin.button>
+                                            <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $account['login'], 'operation' => 'unlink'])" compact>{{ __('Unlink account') }}</x-admin.button>
+                                        @endif
+                                    @endif
+                                </div>
+                            </td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -64,10 +80,10 @@
     @if($after !== null || $next !== null)
         <nav class="simple-pagination" aria-label="{{ __('Pagination') }}">
             @if($after !== null)
-                <a wire:navigate class="button button-secondary" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search]) }}">{{ __('First page') }}</a>
+                <a wire:navigate class="button button-secondary" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'target_user_id' => $targetUser?->id]) }}">{{ __('First page') }}</a>
             @endif
             @if($next !== null)
-                <a wire:navigate class="button button-secondary" rel="next" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'after' => $next]) }}">{{ __('Next') }} →</a>
+                <a wire:navigate class="button button-secondary" rel="next" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'after' => $next, 'target_user_id' => $targetUser?->id]) }}">{{ __('Next') }} →</a>
             @endif
         </nav>
     @endif

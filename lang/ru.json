@@ -3144,5 +3144,17 @@
     "Account transferred": "Аккаунт перенесён",
     "The game account is no longer available.": "Игровой аккаунт больше недоступен.",
     "Apply the Voting module database update before changing account ownership.": "Примените обновление базы модуля «Голосование» перед сменой владельца аккаунта.",
-    "LoginServer and GameServer ownership comparisons are incompatible.": "Правила сравнения логинов на LoginServer и GameServer несовместимы."
+    "LoginServer and GameServer ownership comparisons are incompatible.": "Правила сравнения логинов на LoginServer и GameServer несовместимы.",
+    "Link account": "Привязать аккаунт",
+    "Transfer account": "Перенести аккаунт",
+    "Unlink account": "Отвязать аккаунт",
+    "Link a game account to :user": "Привязка игрового аккаунта к :user",
+    "Game account ownership updated.": "Привязка игрового аккаунта изменена.",
+    "Find a CMS user": "Найти пользователя CMS",
+    "Username, email or ID": "Имя, email или ID",
+    "Search for the new CMS owner to continue.": "Найдите нового владельца CMS, чтобы продолжить.",
+    "Select a CMS user": "Выберите пользователя CMS",
+    "Select a GameServer": "Выберите GameServer",
+    "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.": "Смена владельца не меняет игровой пароль и не переносит баланс и веб-инвентарь CMS. Прежний владелец может по-прежнему знать игровой пароль.",
+    "I confirm this change of game account ownership.": "Подтверждаю смену владельца игрового аккаунта."
 }

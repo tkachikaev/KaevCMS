@@ -3144,5 +3144,17 @@
     "Account transferred": "Account transferred",
     "The game account is no longer available.": "The game account is no longer available.",
     "Apply the Voting module database update before changing account ownership.": "Apply the Voting module database update before changing account ownership.",
-    "LoginServer and GameServer ownership comparisons are incompatible.": "LoginServer and GameServer ownership comparisons are incompatible."
+    "LoginServer and GameServer ownership comparisons are incompatible.": "LoginServer and GameServer ownership comparisons are incompatible.",
+    "Link account": "Link account",
+    "Transfer account": "Transfer account",
+    "Unlink account": "Unlink account",
+    "Link a game account to :user": "Link a game account to :user",
+    "Game account ownership updated.": "Game account ownership updated.",
+    "Find a CMS user": "Find a CMS user",
+    "Username, email or ID": "Username, email or ID",
+    "Search for the new CMS owner to continue.": "Search for the new CMS owner to continue.",
+    "Select a CMS user": "Select a CMS user",
+    "Select a GameServer": "Select a GameServer",
+    "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.": "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.",
+    "I confirm this change of game account ownership.": "I confirm this change of game account ownership."
 }

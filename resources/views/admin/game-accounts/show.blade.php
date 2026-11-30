@@ -27,6 +27,16 @@
             <div><dt>{{ __('Last activity') }}</dt><dd>{{ $account['last_active'] ?? '—' }}</dd></div>
             <div><dt>{{ __('Status') }}</dt><dd>{{ __(match($account['status']) {'active' => 'Active', 'blocked' => 'Blocked', default => 'Unknown'}) }}</dd></div>
         </dl>
+        @if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+            <div class="admin-row-actions">
+                @if($account['binding'] === 'unlinked')
+                    <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'link'])">{{ __('Link account') }}</x-admin.button>
+                @elseif($account['binding'] === 'linked')
+                    <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'transfer'])">{{ __('Transfer account') }}</x-admin.button>
+                    <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'unlink'])">{{ __('Unlink account') }}</x-admin.button>
+                @endif
+            </div>
+        @endif
     </section>
     @forelse($worlds as $world)
         <section class="form-card">

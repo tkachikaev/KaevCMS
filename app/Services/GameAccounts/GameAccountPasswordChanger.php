@@ -33,12 +33,14 @@ final class GameAccountPasswordChanger
             DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): void {
                 [$owner, $locked] = $this->lockOwned($user, $account);
                 $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
+                if ($locked->password_write_token !== null) {
+                    throw ValidationException::withMessages(['game_password' => __('Resolve unfinished game account operations before changing ownership.')]);
+                }
                 $locked->forceFill(['password_write_token' => $token])->save();
             });
 
-            // A newer attempt may supersede an older reservation before it
-            // starts. Never execute a superseded request or retry a DB write
-            // automatically. A successful compare-and-set clears the barrier.
+            // Never execute a superseded request or retry a DB write
+            // automatically. Only a definitive response clears the barrier.
             $changed = DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): bool {
                 [$owner, $locked] = $this->lockOwned($user, $account);
                 if ($locked->password_write_token !== $token) {
@@ -48,9 +50,7 @@ final class GameAccountPasswordChanger
                 }
                 $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
                 $changed = $this->gateway->changePassword($locked->loginServer, $locked->game_login, $newPassword);
-                if ($changed) {
-                    $locked->forceFill(['password_write_token' => null])->save();
-                }
+                $locked->forceFill(['password_write_token' => null])->save();
 
                 return $changed;
             });
