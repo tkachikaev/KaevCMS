@@ -97,7 +97,7 @@ final class GameAccountOwnershipManager
                 ->where('login_server_id', $server->id)->where('normalized_login', $normalized)->lockForUpdate()->first();
 
             if ($account?->id !== $expectedAccountId
-                || ($account?->ownership_revision ?? 0) !== $expectedRevision
+                || ($account->ownership_revision ?? 0) !== $expectedRevision
                 || $account?->user_id !== $initial?->user_id) {
                 $this->reject('The account ownership changed. Reload the page and try again.');
             }
@@ -194,7 +194,7 @@ final class GameAccountOwnershipManager
                 : ($previous === null ? GameAccountOwnershipEvent::ACTION_LINKED : GameAccountOwnershipEvent::ACTION_TRANSFERRED);
             $account->forceFill([
                 'user_id' => $target?->id,
-                'registration_game_server_id' => $target === null ? $account->registration_game_server_id : $world?->id,
+                'registration_game_server_id' => $target === null ? $account->registration_game_server_id : $world->id,
                 'ownership_revision' => $expectedRevision + 1,
             ])->save();
 
@@ -248,16 +248,8 @@ final class GameAccountOwnershipManager
         if (! Schema::hasColumn('module_voting_bindings', 'ownership_revision')) {
             $this->reject('Apply the Voting module database update before changing account ownership.');
         }
-        $ready = false;
-        foreach (Schema::getIndexes('module_voting_bindings') as $index) {
-            if ($index['unique'] && $index['columns'] === ['project_id', 'user_id', 'user_game_account_id', 'game_server_id']) {
-                $this->reject('Apply the Voting module database update before changing account ownership.');
-            }
-            if ($index['unique'] && $index['columns'] === ['project_id', 'user_id', 'user_game_account_id', 'game_server_id', 'ownership_revision']) {
-                $ready = true;
-            }
-        }
-        if (! $ready) {
+        if (Schema::hasIndex('module_voting_bindings', ['project_id', 'user_id', 'user_game_account_id', 'game_server_id'], 'unique')
+            || ! Schema::hasIndex('module_voting_bindings', ['project_id', 'user_id', 'user_game_account_id', 'game_server_id', 'ownership_revision'], 'unique')) {
             $this->reject('Apply the Voting module database update before changing account ownership.');
         }
     }

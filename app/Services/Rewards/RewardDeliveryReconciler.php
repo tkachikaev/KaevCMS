@@ -25,6 +25,7 @@ final class RewardDeliveryReconciler
     {
         $deliveryId = $delivery instanceof RewardDelivery ? $delivery->id : $delivery;
         // No automatic transaction retry: enqueue is an external side effect.
+
         return DB::transaction(fn (): RewardDelivery => $this->reconcileLocked($deliveryId));
     }
 
@@ -45,7 +46,7 @@ final class RewardDeliveryReconciler
         if ($account !== null && $account->ownership_revision > 0) {
             $rows = $account->user_id === $delivery->user_id && $account->game_login === $delivery->account_login
                 ? $this->characters->characterRows($delivery->gameServer, $account) : null;
-            if ($rows === null || ! in_array($delivery->character_id, array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), $rows), true)) {
+            if ($rows === null || in_array($delivery->character_id, array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), $rows), true) === false) {
                 $this->markForReview($delivery->id, RewardQueueDiagnostic::WriteUnknown->value);
 
                 return $this->findDelivery($delivery->id);

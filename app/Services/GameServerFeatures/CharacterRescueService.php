@@ -61,7 +61,7 @@ final class CharacterRescueService
             $reservation = DB::transaction(function () use ($user, $server, $account, $characterId, $settings): CharacterRescueOperation|CharacterRescueOutcome {
                 $owner = User::query()->lockForUpdate()->find($user->id);
                 $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
-                if ($owner === null || ! $owner->is_active || $locked === null
+                if ($owner === null || $owner->is_active === false || $locked === null
                     || $locked->ownership_revision !== $account->ownership_revision
                     || $locked->login_server_id !== $server->login_server_id) {
                     return new CharacterRescueOutcome(false, 'denied');
@@ -102,7 +102,7 @@ final class CharacterRescueService
                     return new CharacterRescueOutcome(false, 'denied');
                 }
 
-                if (! $this->directory->managedIdentityVerified($server, $account)) {
+                if ($this->directory->managedIdentityVerified($server, $account) === false) {
                     $this->finishFailed($operation, 'unsupported');
 
                     return new CharacterRescueOutcome(false, 'unsupported');

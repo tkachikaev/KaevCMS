@@ -68,7 +68,7 @@ return new class extends Migration
     {
         if (DB::table('user_game_accounts')->whereNull('user_id')->exists()
             || DB::table('user_game_accounts')->where('ownership_revision', '>', 0)->exists()) {
-            throw new \RuntimeException('Cannot roll back ownership history after account ownership has changed.');
+            throw new RuntimeException('Cannot roll back ownership history after account ownership has changed.');
         }
 
         Schema::dropIfExists('game_account_ownership_events');

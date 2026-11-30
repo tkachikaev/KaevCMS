@@ -76,7 +76,7 @@ final class RecoverGameAccountCreationCommand extends Command
             $operations->map(static fn (UserGameAccount $account): array => [
                 $account->creation_uuid ?? '-',
                 $account->game_login,
-                $account->user?->email ?? '-',
+                $account->user->email ?? '-',
                 $account->loginServer->name,
                 $account->creation_attempts,
                 $account->updated_at?->toDateTimeString() ?? '-',

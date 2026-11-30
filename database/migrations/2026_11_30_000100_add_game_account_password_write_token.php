@@ -17,7 +17,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('user_game_accounts')->whereNotNull('password_write_token')->exists()) {
-            throw new \RuntimeException('Resolve uncertain password writes before rollback.');
+            throw new RuntimeException('Resolve uncertain password writes before rollback.');
         }
 
         Schema::table('user_game_accounts', function (Blueprint $table): void {

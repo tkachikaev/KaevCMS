@@ -5,6 +5,7 @@ namespace Tests\Feature\Rewards;
 use App\Contracts\GameAccountGateway;
 use App\Contracts\GameRewardQueueGateway;
 use App\Exceptions\GameServerHasRewardData;
+use App\Exceptions\RewardTransferException;
 use App\Models\AuditLog;
 use App\Models\GameServer;
 use App\Models\RewardDelivery;
@@ -14,6 +15,7 @@ use App\Models\UserGameAccount;
 use App\Services\GameServerSettings;
 use App\Services\Rewards\RewardDeliveryReconciler;
 use App\Services\Rewards\RewardInventoryService;
+use App\Services\Rewards\RewardTransferService;
 use App\Support\Rewards\RewardGrantItem;
 use App\Support\Rewards\RewardQueueWriteResult;
 use App\Support\Themes\AccountThemeManager;
@@ -316,7 +318,7 @@ class WebInventoryTest extends TestCase
     {
         [$user, $server, $account] = $this->userWithCharacter();
         $newOwner = User::factory()->create();
-        $gateway = new class($account->id, $newOwner->id) extends FakeGameAccountGateway
+        $gateway = new class ($account->id, $newOwner->id) extends FakeGameAccountGateway
         {
             public function __construct(private readonly int $accountId, private readonly int $newOwnerId) {}
 
@@ -339,11 +341,11 @@ class WebInventoryTest extends TestCase
             items: [new RewardGrantItem(57, 100, 'Adena')],
         );
         try {
-            app(\App\Services\Rewards\RewardTransferService::class)->queue(
+            app(RewardTransferService::class)->queue(
                 $user, $server, $grant->items->modelKeys(), 9001, 'f73f998c-40ff-4b03-a02c-688654c5db04',
             );
             $this->fail('A stale character lookup reserved rewards after ownership changed.');
-        } catch (\App\Exceptions\RewardTransferException) {
+        } catch (RewardTransferException) {
             $this->assertDatabaseCount('reward_deliveries', 0);
             $this->assertSame(RewardInventoryItem::STATUS_AVAILABLE, $grant->items->first()->fresh()->status);
             $this->assertSame([], $this->rewardQueue->payloads);

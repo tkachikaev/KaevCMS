@@ -39,7 +39,7 @@ final class UniversalGameCharacterReader
      * No character rows or account credentials are returned.
      *
      * @param  array<string,mixed>  $profile
-     * @param  list<string>  $logins
+     * @param  array<array-key,string>  $logins
      * @return list<int>
      */
     public function countsForAccounts(Connection $database, array $profile, array $logins): array

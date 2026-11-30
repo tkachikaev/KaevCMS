@@ -9,6 +9,7 @@ use App\Services\AuditLogger;
 use App\Services\GameServerDeletionImpact;
 use App\Services\GameServerSettings;
 use App\Support\UniversalDrivers\BundledProfileCatalog;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -114,7 +115,8 @@ final class GameServerAdministration
         return $this->saveUnchecked($server, $profileValues, $connectionMode, $connectionValues);
     }
 
-    /** @param array<string,mixed> $profileValues
+    /**
+     * @param  array<string,mixed>  $profileValues
      * @param  array<string,mixed>|null  $connectionValues
      * @return array{server:GameServer,created:bool}
      */
@@ -303,13 +305,13 @@ final class GameServerAdministration
         return $impact;
     }
 
-    /** @param array<string, mixed> $values */
+    /** @param  array<string, mixed>  $values */
     private function applyConnection(GameServer $server, array $values): void
     {
         $loginId = (int) ($values['login_server_id'] ?? 0);
         $loginIds = array_values(array_unique(array_filter([$server->login_server_id, $loginId])));
         $logins = LoginServer::query()->whereIn('id', $loginIds)->orderBy('id')->lockForUpdate()->get();
-        $loginServer = $logins->find($loginId) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(LoginServer::class, [$loginId]);
+        $loginServer = $logins->find($loginId) ?? throw (new ModelNotFoundException)->setModel(LoginServer::class, [$loginId]);
         $useLoginConnection = (bool) ($values['use_login_server_connection'] ?? true);
         $password = (string) ($values['database_password'] ?? '');
         $payload = [

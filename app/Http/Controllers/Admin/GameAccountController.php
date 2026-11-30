@@ -13,6 +13,7 @@ use App\Models\UserGameAccount;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
 use App\Services\Servers\ExternalServerCooldown;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -125,6 +126,7 @@ final class GameAccountController extends Controller
         abort_unless(match ($operation) {
             'link' => $link?->user_id === null,
             'unlink', 'transfer' => $link?->user_id !== null,
+            default => false,
         }, 409);
 
         $verified = true;
@@ -136,7 +138,7 @@ final class GameAccountController extends Controller
             static fn (GameServer $world): bool => $world->connectionConfigured(),
         );
         $search = trim((string) ($validated['owner_q'] ?? ''));
-        $targets = new \Illuminate\Database\Eloquent\Collection;
+        $targets = new Collection;
         if ($operation !== 'unlink') {
             $query = User::query()->where('is_active', true);
             if ($link?->user_id !== null) {
@@ -179,6 +181,7 @@ final class GameAccountController extends Controller
         abort_unless($link?->id === $accountId && match ($validated['operation']) {
             'link' => $link?->user_id === null,
             'unlink', 'transfer' => $link?->user_id !== null,
+            default => false,
         }, 409);
 
         $account = $manager->change(
@@ -239,7 +242,7 @@ final class GameAccountController extends Controller
     /**
      * @param  array{login:string,created_at:string|null,last_active:int,status:string}  $summary
      * @param  array<string,UserGameAccount>  $links
-     * @return array{login:string,created_at:string|null,last_active:string|null,status:string,binding:string,owner:\App\Models\User|null}
+     * @return array{login:string,created_at:string|null,last_active:string|null,status:string,binding:string,owner:User|null}
      */
     private function row(array $summary, array $links): array
     {

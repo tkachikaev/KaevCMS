@@ -22,7 +22,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('module_voting_bindings')->where('ownership_revision', '>', 0)->exists()) {
-            throw new \RuntimeException('Cannot remove voting ownership revisions after references have been issued.');
+            throw new RuntimeException('Cannot remove voting ownership revisions after references have been issued.');
         }
 
         Schema::table('module_voting_bindings', function (Blueprint $table): void {
