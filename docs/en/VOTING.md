@@ -4,6 +4,8 @@ Voting connects one KTreon project to KaevCMS. A player selects an owned game ac
 
 ## Installation and connection
 
+Voting 0.6.0 requires KaevCMS 0.63.0 or later. If Voting was previously installed, apply its database update in Modules before changing game account ownership.
+
 1. As owner, enable Voting in **Control panel → Modules**. On existing installations, approve the new module version and apply pending module migrations if shown.
 2. In KTreon, open **My projects → Project → Voting integration**. Create a key with both `vote-intents:create` and `vote-events:read` permissions. Copy the project ID and the key (shown only once).
 3. In **Voting → Providers → KTreon**, enter the ID and key, enable the provider and save.
@@ -13,7 +15,7 @@ The provider and player access are disabled by default. Only owners and administ
 
 ## Rewards and status policy
 
-In **Voting → Rewards**, select a game server linked to a LoginServer, add up to 100 distinct item IDs (1–2147483647) and quantities (1–2000000000 per item), enable the bundle and save. Item names and icons are previewed using the CMS item catalogue. A nonempty bundle is required to enable rewards. The recipient is bound before the invitation is created. The reward bundle is fixed when the vote is first processed, not when the invitation is opened. Editing a bundle does not change existing vote snapshots.
+In **Voting → Rewards**, select a game server linked to a LoginServer, add up to 100 distinct item IDs (1–2147483647) and quantities (1–2000000000 per item), enable the bundle and save. Item names and icons are previewed using the CMS item catalogue. A nonempty bundle is required to enable rewards. The recipient is bound before the invitation is created. The reward bundle is fixed when the vote is first processed, not when the invitation is opened. Editing a bundle does not change existing vote snapshots. Unlinking or relinking a game account invalidates old invitations for new rewards, even if the account returns to the same owner. Previously issued rewards remain with their original recipient.
 
 | KTreon status | Reward behavior |
 | --- | --- |

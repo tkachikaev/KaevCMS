@@ -1,13 +1,12 @@
 # Updates
 
-KaevCMS is distributed as:
+A public release contains three ZIP archives:
 
-- a complete source release;
-- a Windows patch from the previous version;
-- a cumulative Update ZIP covering a supported installed-version range;
-- a bridge Update ZIP for sites still on 0.42.4 through 0.50.16.
+- the full source release;
+- the prepared shared-hosting package;
+- the cumulative Update ZIP for the supported installed-version range.
 
-The public cumulative line starts at `0.42.4`. The `KaevCMS-cumulative-update-0.42.4-<previous>-to-<version>.zip` package updates any supported release from 0.42.4 through the previous one directly to the new version. Sites on 0.42.4 through 0.50.16 first need the bridge package `KaevCMS-bridge-update-0.42.4-0.50.16-for-<version>.zip` (see [below](#sites-before-0510-the-bridge-package)).
+The Windows patch and bridge package are internal preparation artifacts, not mandatory public archives. The version and supported range are defined in `release.json`. Sites on 0.42.4–0.50.16 may require an intermediate step; see [below](#sites-before-0510-the-bridge-package). Do not apply a package outside its declared range.
 
 The cumulative archive is validated against the oldest Web Updater included in its declared source range, not only against the newest updater. Releases older than `0.42.4` are outside the public update line. Clean-install templates and runtime-owned upload files are excluded from the payload. Missing upload protection is recreated idempotently by the updated application after installation.
 
@@ -108,7 +107,7 @@ If the browser was closed between the two steps, open the update page and choose
 
 ### Sites before 0.51.0: the bridge package
 
-Sites on 0.42.4 through 0.50.16 run their old Web Updater, which cannot replace dependencies and refuses packages with another `composer.lock`. Every release therefore includes a **bridge**, `KaevCMS-bridge-update-…-for-<version>.zip`:
+Sites on 0.42.4 through 0.50.16 run their old Web Updater, which cannot replace dependencies and refuses packages with another `composer.lock`. If a compatible **bridge** (`KaevCMS-bridge-update-…-for-<version>.zip`) is supplied separately for the target release, use it as follows. If no bridge is available, consult the supported intermediate release instructions or follow the manual update procedure below; do not substitute an incompatible archive.
 
 1. Upload the bridge in the panel. It installs the current CMS code and the new updater without touching `composer.lock` or `vendor`, so the old updater accepts it. The panel then shows a version such as `0.51.0-bridge`.
 2. Upload the regular cumulative package of the same release right after it. The new updater replaces the dependencies and finishes the update.
