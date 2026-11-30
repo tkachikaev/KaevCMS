@@ -161,7 +161,7 @@ final class GameAccountController extends Controller
         $validated = $request->validate([
             'login_server_id' => ['required', 'integer', 'min:1'],
             'login' => ['required', 'string', 'max:45'],
-            'operation' => ['required', 'in:link,unlink,transfer'],
+            'operation' => ['required', 'in:link,unlink'],
             'owner_q' => ['nullable', 'string', 'max:255'],
             'target_user_id' => ['nullable', 'integer', 'min:1'],
         ]);
@@ -172,7 +172,7 @@ final class GameAccountController extends Controller
         abort_if($link !== null && ($link->game_login !== $login || $link->isActive() === false), 409);
         $validOperation = match ($operation) {
             'link' => $link?->user_id === null,
-            'unlink', 'transfer' => $link?->user_id !== null,
+            'unlink' => $link?->user_id !== null,
             default => false,
         };
         abort_unless($validOperation, 409);
@@ -191,9 +191,6 @@ final class GameAccountController extends Controller
         $targetUnavailable = false;
         if ($operation !== 'unlink') {
             $query = User::query()->where('is_active', true);
-            if ($link?->user_id !== null) {
-                $query->where('id', '<>', $link->user_id);
-            }
             if (isset($validated['target_user_id'])) {
                 $selectedTarget = $query->whereKey($validated['target_user_id'])->first(['id', 'name', 'email']);
                 $targetUnavailable = $selectedTarget === null;
@@ -219,7 +216,7 @@ final class GameAccountController extends Controller
         $validated = $request->validate([
             'login_server_id' => ['required', 'integer', 'min:1'],
             'login' => ['required', 'string', 'max:45'],
-            'operation' => ['required', 'in:link,unlink,transfer'],
+            'operation' => ['required', 'in:link,unlink'],
             'account_id' => ['nullable', 'integer', 'min:1'],
             'ownership_revision' => ['required', 'integer', 'min:0'],
             'new_user_id' => ['nullable', 'required_unless:operation,unlink', 'prohibited_if:operation,unlink', 'integer', 'min:1'],
@@ -233,7 +230,7 @@ final class GameAccountController extends Controller
         $link = $this->links(LoginServer::query()->findOrFail($serverId), [$login])['login:'.$login] ?? null;
         $validOperation = match ($validated['operation']) {
             'link' => $link?->user_id === null,
-            'unlink', 'transfer' => $link?->user_id !== null,
+            'unlink' => $link?->user_id !== null,
             default => false,
         };
         abort_unless($link?->id === $accountId && $validOperation, 409);

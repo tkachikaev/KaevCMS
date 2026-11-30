@@ -45,7 +45,7 @@ final class GameAccountCatalogueTest extends TestCase
             ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'Linked123']))
             ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'Unlinked123']))
             ->assertDontSee('data-ud-menu', false)
-            ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $loginServer->id, 'login' => 'Linked123', 'operation' => 'transfer']))
+            ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $loginServer->id, 'login' => 'Linked123', 'operation' => 'unlink']))
             ->assertViewHas('accounts', function (array $accounts) use ($owner): bool {
                 return count($accounts) === 2
                     && $accounts[0]['owner']?->id === $owner->id

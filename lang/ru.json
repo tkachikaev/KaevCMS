@@ -3146,7 +3146,6 @@
     "Apply the Voting module database update before changing account ownership.": "Примените обновление базы модуля «Голосование» перед сменой владельца аккаунта.",
     "LoginServer and GameServer ownership comparisons are incompatible.": "Правила сравнения логинов на LoginServer и GameServer несовместимы.",
     "Link account": "Привязать аккаунт",
-    "Transfer account": "Перенести аккаунт",
     "Unlink account": "Отвязать аккаунт",
     "Link a game account to :user": "Привязка игрового аккаунта к :user",
     "Game account ownership updated.": "Привязка игрового аккаунта изменена.",
@@ -3166,5 +3165,6 @@
     "Confirm ownership change": "Подтверждение смены владельца",
     "No matching accounts in this batch": "В проверенной части нет подходящих аккаунтов",
     "Continue to the next page to search the remaining accounts.": "Перейдите на следующую страницу, чтобы продолжить поиск по оставшимся аккаунтам.",
-    "No more matching accounts": "Больше подходящих аккаунтов нет"
+    "No more matching accounts": "Больше подходящих аккаунтов нет",
+    "Unlink the game account before linking it to another CMS user.": "Отвяжите игровой аккаунт, прежде чем привязывать его к другому пользователю CMS."
 }

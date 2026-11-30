@@ -41,7 +41,7 @@ final class GameAccountOwnershipTest extends TestCase
         $this->app->instance(GameAccountGateway::class, $this->gateway);
     }
 
-    public function test_link_transfer_detach_and_relink_preserve_account_identity_and_permanent_history(): void
+    public function test_link_detach_and_relink_preserve_account_identity_and_permanent_history(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();
         $admin = Admin::factory()->administrator()->create();
@@ -57,38 +57,49 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertSame(1, $first->availableGameAccounts()->count());
 
         $id = $account->id;
-        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 1, $second->id, $world->id, 'Verified transfer');
+        try {
+            $manager->change($admin, $server->id, 'Legacy01', $id, 1, $second->id, $world->id, 'Direct transfer');
+            $this->fail('A direct owner transfer was accepted.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(__('Unlink the game account before linking it to another CMS user.'), $exception->errors()['game_account'][0]);
+            $this->assertSame($first->id, $account->fresh()->user_id);
+            $this->assertSame(1, $account->ownershipEvents()->count());
+        }
+
+        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 1, null, null, 'Detach original owner');
+        $this->assertNull($account->user_id);
+        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 2, $second->id, $world->id, 'Verified link');
         $this->assertSame($id, $account->id);
         $this->assertSame(0, $first->availableGameAccounts()->count());
         $this->assertSame(1, $second->availableGameAccounts()->count());
 
-        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 2, null, null, 'Detach');
+        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 3, null, null, 'Detach');
         $this->assertNull($account->user_id);
         $this->assertSame(0, $second->availableGameAccounts()->count());
 
-        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 3, $first->id, $world->id, 'Restore');
+        $account = $manager->change($admin, $server->id, 'Legacy01', $id, 4, $first->id, $world->id, 'Restore');
         $this->assertSame($id, $account->id);
-        $this->assertSame(4, $account->ownership_revision);
+        $this->assertSame(5, $account->ownership_revision);
         $this->assertDatabaseCount('user_game_accounts', 1);
         $this->assertSame([], $this->gateway->created);
         $this->assertSame([], $this->gateway->passwordChanges);
 
         AuditLog::query()->delete();
-        $this->assertSame(['linked', 'transferred', 'unlinked', 'linked'], $account->ownershipEvents()->orderBy('revision')->pluck('action')->all());
+        $this->assertSame(['linked', 'unlinked', 'linked', 'unlinked', 'linked'], $account->ownershipEvents()->orderBy('revision')->pluck('action')->all());
         $this->assertDatabaseHas('game_account_ownership_events', [
             'user_game_account_id' => $id,
-            'revision' => 2,
-            'previous_user_id' => $first->id,
+            'revision' => 3,
+            'previous_user_id' => null,
             'new_user_id' => $second->id,
             'actor_id' => $admin->id,
-            'reason' => 'Verified transfer',
+            'reason' => 'Verified link',
         ]);
         $auditor = Admin::factory()->auditor()->create();
         $this->actingAs($auditor, 'admin')->get('/admin/game-accounts/details?login_server_id='.$server->id.'&login=Legacy01')
-            ->assertOk()->assertSee('Verified transfer');
+            ->assertOk()->assertSee('Verified link');
     }
 
-    public function test_stale_player_account_cannot_change_password_after_transfer(): void
+    public function test_stale_player_account_cannot_change_password_after_relink(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();
         $admin = Admin::factory()->administrator()->create();
@@ -96,7 +107,8 @@ final class GameAccountOwnershipTest extends TestCase
         $second = User::factory()->create();
         $manager = app(GameAccountOwnershipManager::class);
         $old = $manager->change($admin, $server->id, 'Legacy06', null, 0, $first->id, $world->id, 'Migration');
-        $manager->change($admin, $server->id, 'Legacy06', $old->id, 1, $second->id, $world->id, 'Verified transfer');
+        $manager->change($admin, $server->id, 'Legacy06', $old->id, 1, null, null, 'Detach');
+        $manager->change($admin, $server->id, 'Legacy06', $old->id, 2, $second->id, $world->id, 'Verified link');
         try {
             app(GameAccountPasswordChanger::class)->change($first, $old, 'Password123', 'NewStrong1');
             $this->fail('Stale owner reached the game password writer.');
@@ -113,13 +125,14 @@ final class GameAccountOwnershipTest extends TestCase
         $second = User::factory()->create();
         $manager = app(GameAccountOwnershipManager::class);
         $account = $manager->change($admin, $server->id, 'Legacy02', null, 0, $first->id, $world->id, 'Migration');
+        $manager->change($admin, $server->id, 'Legacy02', $account->id, 1, null, null, 'Detach');
 
         try {
-            $manager->change($admin, $server->id, 'Legacy02', $account->id, 0, $second->id, $world->id, 'Stale form');
+            $manager->change($admin, $server->id, 'Legacy02', $account->id, 1, $second->id, $world->id, 'Stale form');
             $this->fail('A stale ownership revision was accepted.');
         } catch (ValidationException) {
-            $this->assertSame($first->id, $account->fresh()->user_id);
-            $this->assertSame(1, $account->ownershipEvents()->count());
+            $this->assertNull($account->fresh()->user_id);
+            $this->assertSame(2, $account->ownershipEvents()->count());
         }
     }
 
@@ -230,6 +243,40 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertSame(2, $account->ownershipEvents()->count());
     }
 
+    public function test_direct_transfer_is_rejected_by_routes_and_only_applicable_action_is_shown(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $account = app(GameAccountOwnershipManager::class)->change($admin, $server->id, 'Legacy11', null, 0, $first->id, $world->id, 'Migration');
+        $params = ['login_server_id' => $server->id, 'login' => 'Legacy11'];
+        $transfer = route('admin.game-accounts.ownership', $params + ['operation' => 'transfer']);
+        $link = route('admin.game-accounts.ownership', $params + ['operation' => 'link']);
+        $unlink = route('admin.game-accounts.ownership', $params + ['operation' => 'unlink']);
+        $details = route('admin.game-accounts.show', $params);
+
+        $this->actingAs($admin, 'admin')->get($details)->assertOk()
+            ->assertSee($unlink)
+            ->assertDontSee($link)
+            ->assertDontSee($transfer);
+        $this->getJson($transfer)->assertUnprocessable()->assertJsonValidationErrors('operation');
+        $this->postJson(route('admin.game-accounts.ownership.update'), $params + [
+            'operation' => 'transfer',
+            'account_id' => $account->id,
+            'ownership_revision' => 1,
+            'new_user_id' => $second->id,
+            'registration_game_server_id' => $world->id,
+            'reason' => 'Direct transfer',
+            'confirm_ownership' => '1',
+        ])->assertUnprocessable()->assertJsonValidationErrors('operation');
+        $this->assertSame($first->id, $account->fresh()->user_id);
+        $this->assertSame(1, $account->ownershipEvents()->count());
+
+        app(GameAccountOwnershipManager::class)->change($admin, $server->id, 'Legacy11', $account->id, 1, null, null, 'Detach');
+        $this->get($details)->assertOk()->assertSee($link)->assertDontSee($unlink)->assertDontSee($transfer);
+    }
+
     public function test_ownership_write_limit_is_independent_of_navigation_and_other_administrators(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();
@@ -317,12 +364,11 @@ final class GameAccountOwnershipTest extends TestCase
         }
     }
 
-    public function test_password_reservation_and_unsettled_queue_block_transfer(): void
+    public function test_password_reservation_and_unsettled_queue_block_detachment(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();
         $admin = Admin::factory()->administrator()->create();
         $first = User::factory()->create();
-        $second = User::factory()->create();
         $queue = new FakeGameRewardQueueGateway;
         $queue->unsettled = true;
         $this->app->instance(GameRewardQueueGateway::class, $queue);
@@ -330,8 +376,8 @@ final class GameAccountOwnershipTest extends TestCase
         $account = $manager->change($admin, $server->id, 'Legacy09', null, 0, $first->id, $world->id, 'Migration');
         $account->forceFill(['password_write_token' => (string) Str::uuid()])->save();
         try {
-            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer');
-            $this->fail('A pending password write did not prevent transfer.');
+            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, null, null, 'Detach');
+            $this->fail('A pending password write did not prevent detachment.');
         } catch (ValidationException) {
             $this->assertSame($first->id, $account->fresh()->user_id);
         }
@@ -350,14 +396,14 @@ final class GameAccountOwnershipTest extends TestCase
             'queued_at' => now(),
         ]);
         try {
-            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer');
-            $this->fail('An unsettled external queue did not prevent transfer.');
+            $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, null, null, 'Detach');
+            $this->fail('An unsettled external queue did not prevent detachment.');
         } catch (ValidationException) {
             $this->assertSame($first->id, $account->fresh()->user_id);
             $this->assertSame(1, $account->ownershipEvents()->count());
         }
         $queue->unsettled = false;
-        $this->assertSame($second->id, $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer')->user_id);
+        $this->assertNull($manager->change($admin, $server->id, 'Legacy09', $account->id, 1, null, null, 'Detach')->user_id);
     }
 
     public function test_uncertain_write_resolution_requires_maintenance_and_verification(): void

@@ -129,7 +129,7 @@ class UserManagementTest extends TestCase
 
         $this->assertFalse($user->availableGameAccounts()->whereKey($account->id)->exists());
 
-        foreach (['link', 'transfer', 'unlink'] as $operation) {
+        foreach (['link', 'unlink'] as $operation) {
             $this->get(route('admin.game-accounts.ownership', [
                 'login_server_id' => $loginServer->id,
                 'login' => $account->game_login,

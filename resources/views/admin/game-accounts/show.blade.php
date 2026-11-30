@@ -92,7 +92,6 @@
                             @if($account['binding'] === 'unlinked')
                                 <x-admin.button wire:navigate variant="primary" :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'link', 'target_user_id' => $targetUser?->id])">{{ __('Link account') }}</x-admin.button>
                             @else
-                                <x-admin.button wire:navigate :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'transfer', 'target_user_id' => $targetUser?->id])">{{ __('Transfer account') }}</x-admin.button>
                                 <x-admin.button wire:navigate variant="danger" :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'unlink'])">{{ __('Unlink account') }}</x-admin.button>
                             @endif
                         </div>

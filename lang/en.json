@@ -3146,7 +3146,6 @@
     "Apply the Voting module database update before changing account ownership.": "Apply the Voting module database update before changing account ownership.",
     "LoginServer and GameServer ownership comparisons are incompatible.": "LoginServer and GameServer ownership comparisons are incompatible.",
     "Link account": "Link account",
-    "Transfer account": "Transfer account",
     "Unlink account": "Unlink account",
     "Link a game account to :user": "Link a game account to :user",
     "Game account ownership updated.": "Game account ownership updated.",
@@ -3166,5 +3165,6 @@
     "Confirm ownership change": "Confirm ownership change",
     "No matching accounts in this batch": "No matching accounts in this batch",
     "Continue to the next page to search the remaining accounts.": "Continue to the next page to search the remaining accounts.",
-    "No more matching accounts": "No more matching accounts"
+    "No more matching accounts": "No more matching accounts",
+    "Unlink the game account before linking it to another CMS user.": "Unlink the game account before linking it to another CMS user."
 }

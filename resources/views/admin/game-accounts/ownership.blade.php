@@ -1,5 +1,5 @@
 @extends('admin.layouts.panel')
-@section('title', __(match($operation) {'link' => 'Link account', 'transfer' => 'Transfer account', default => 'Unlink account'}))
+@section('title', __($operation === 'link' ? 'Link account' : 'Unlink account'))
 @section('description', $login.' · '.$server->name)
 @section('content')
 <div class="admin-page-toolbar">
@@ -95,7 +95,7 @@
                     <label class="settings-remove-row"><input type="checkbox" name="confirm_ownership" value="1" required><span>{{ __('I confirm this change of game account ownership.') }}</span></label>
                     @error('confirm_ownership')<small class="admin-field-error" role="alert">{{ $message }}</small>@enderror
                     <div class="admin-row-actions">
-                        <x-admin.button type="submit" :variant="$operation === 'unlink' ? 'danger' : 'primary'">{{ __(match($operation) {'link' => 'Link account', 'transfer' => 'Transfer account', default => 'Unlink account'}) }}</x-admin.button>
+                        <x-admin.button type="submit" :variant="$operation === 'unlink' ? 'danger' : 'primary'">{{ __($operation === 'link' ? 'Link account' : 'Unlink account') }}</x-admin.button>
                         <x-admin.button wire:navigate :href="route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => $login])">{{ __('Cancel') }}</x-admin.button>
                     </div>
                 </form>

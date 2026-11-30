@@ -86,7 +86,7 @@ final class GameAccountOwnershipManager
             $this->assertVotingSchema();
 
             // Match the creation flow: users, GameServer, LoginServer, account.
-            // Two affected users are locked in ascending ID order.
+            // Lock discovered owner and requested user in ascending ID order before validating the change.
             $ids = array_values(array_unique(array_filter([$initial?->user_id, $newUserId], static fn (?int $id): bool => $id !== null)));
             sort($ids);
             $users = User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -112,6 +112,10 @@ final class GameAccountOwnershipManager
             }
             if ($account?->user_id === $newUserId) {
                 $this->reject('The game account ownership is already in the requested state.');
+            }
+
+            if ($previous !== null && $target !== null) {
+                $this->reject('Unlink the game account before linking it to another CMS user.');
             }
 
             if ($target !== null) {
@@ -190,8 +194,7 @@ final class GameAccountOwnershipManager
                 ]);
             }
 
-            $action = $target === null ? GameAccountOwnershipEvent::ACTION_UNLINKED
-                : ($previous === null ? GameAccountOwnershipEvent::ACTION_LINKED : GameAccountOwnershipEvent::ACTION_TRANSFERRED);
+            $action = $target === null ? GameAccountOwnershipEvent::ACTION_UNLINKED : GameAccountOwnershipEvent::ACTION_LINKED;
             $account->forceFill([
                 'user_id' => $target?->id,
                 'registration_game_server_id' => $target === null ? $account->registration_game_server_id : $world->id,
