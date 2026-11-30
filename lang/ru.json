@@ -3163,5 +3163,8 @@
     "Select user": "Выбрать",
     "Change user": "Выбрать другого",
     "Showing up to 25 users. Refine your search to find other users.": "Показано до 25 пользователей. Уточните поиск, чтобы найти других.",
-    "Confirm ownership change": "Подтверждение смены владельца"
+    "Confirm ownership change": "Подтверждение смены владельца",
+    "No matching accounts in this batch": "В проверенной части нет подходящих аккаунтов",
+    "Continue to the next page to search the remaining accounts.": "Перейдите на следующую страницу, чтобы продолжить поиск по оставшимся аккаунтам.",
+    "No more matching accounts": "Больше подходящих аккаунтов нет"
 }

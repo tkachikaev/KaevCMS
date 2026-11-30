@@ -3163,5 +3163,8 @@
     "Select user": "Select user",
     "Change user": "Change user",
     "Showing up to 25 users. Refine your search to find other users.": "Showing up to 25 users. Refine your search to find other users.",
-    "Confirm ownership change": "Confirm ownership change"
+    "Confirm ownership change": "Confirm ownership change",
+    "No matching accounts in this batch": "No matching accounts in this batch",
+    "Continue to the next page to search the remaining accounts.": "Continue to the next page to search the remaining accounts.",
+    "No more matching accounts": "No more matching accounts"
 }

@@ -1309,7 +1309,7 @@
 
 /* Game account catalogue uses the same filter and card-row system as CMS users. */
 .game-accounts-filters {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 240px) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 220px) minmax(0, 210px) auto;
 }
 .game-accounts-filters > div { min-width: 0; }
 .game-accounts-filters input,
@@ -1365,7 +1365,7 @@
 @container (max-width: 480px) {
     .game-account-row { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 980px) {
+@media (max-width: 1200px) {
     .game-accounts-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .game-accounts-search-field { grid-column: 1 / -1; }
     .game-accounts-filters .admin-row-actions { flex-wrap: wrap; }

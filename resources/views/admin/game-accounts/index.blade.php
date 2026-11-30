@@ -28,9 +28,17 @@
                 @endforeach
             </select>
         </div>
+        <div>
+            <label for="game-account-binding">{{ __('Link status') }}</label>
+            <select id="game-account-binding" name="binding">
+                <option value="all" @selected($binding === 'all')>{{ __('All accounts') }}</option>
+                <option value="linked" @selected($binding === 'linked')>{{ __('Linked to CMS') }}</option>
+                <option value="unlinked" @selected($binding === 'unlinked')>{{ __('Not linked') }}</option>
+            </select>
+        </div>
         <div class="admin-row-actions">
             <x-admin.button type="submit" variant="primary">{{ __('Apply') }}</x-admin.button>
-            @if($search !== '' || $after !== null)
+            @if($search !== '' || $binding !== 'all' || $after !== null)
                 <x-admin.button wire:navigate :href="route('admin.game-accounts.index', ['login_server_id' => $server?->id, 'target_user_id' => $targetUser?->id])">{{ __('Reset') }}</x-admin.button>
             @endif
         </div>
@@ -38,7 +46,11 @@
     @if($unavailable)
         <div class="notice notice-warning">{{ __('The LoginServer account data is unavailable. Try again later.') }}</div>
     @elseif($accounts === [])
-        <div class="admin-empty-state empty-state"><h2>{{ __('No game accounts found') }}</h2></div>
+        @if($next !== null)
+            <div class="admin-empty-state empty-state"><h2>{{ __('No matching accounts in this batch') }}</h2><p>{{ __('Continue to the next page to search the remaining accounts.') }}</p></div>
+        @else
+            <div class="admin-empty-state empty-state"><h2>{{ $after === null ? __('No game accounts found') : __('No more matching accounts') }}</h2></div>
+        @endif
     @else
         @if(!$countsComplete)
             <div class="notice notice-warning">{{ __('Character counts are unavailable for one or more worlds.') }}</div>
@@ -118,10 +130,10 @@
     @if($after !== null || $next !== null)
         <nav class="simple-pagination" aria-label="{{ __('Pagination') }}">
             @if($after !== null)
-                <a wire:navigate class="button button-secondary" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'target_user_id' => $targetUser?->id]) }}">{{ __('First page') }}</a>
+                <a wire:navigate class="button button-secondary" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'binding' => $binding, 'target_user_id' => $targetUser?->id]) }}">{{ __('First page') }}</a>
             @endif
             @if($next !== null)
-                <a wire:navigate class="button button-secondary" rel="next" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'after' => $next, 'target_user_id' => $targetUser?->id]) }}">{{ __('Next') }} →</a>
+                <a wire:navigate class="button button-secondary" rel="next" href="{{ route('admin.game-accounts.index', ['login_server_id' => $server->id, 'q' => $search, 'binding' => $binding, 'after' => $next, 'target_user_id' => $targetUser?->id]) }}">{{ __('Next') }} →</a>
             @endif
         </nav>
     @endif

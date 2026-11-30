@@ -29,6 +29,10 @@ final class GameAccountController extends Controller
 
     private const GAME_CATALOGUE = 'admin-game-catalogue';
 
+    private const CATALOGUE_PAGE_SIZE = 50;
+
+    private const FILTER_SCAN_PAGES = 4;
+
     public function __construct(
         private readonly GameAccountGateway $gateway,
         private readonly CharacterAppearanceResolver $appearances,
@@ -41,6 +45,7 @@ final class GameAccountController extends Controller
         $validated = $request->validate([
             'login_server_id' => ['nullable', 'integer', 'min:1'],
             'q' => ['nullable', 'string', 'max:255'],
+            'binding' => ['nullable', 'in:all,linked,unlinked'],
             'after' => ['nullable', 'string', 'max:255'],
             'target_user_id' => ['nullable', 'integer', 'min:1'],
         ]);
@@ -50,27 +55,52 @@ final class GameAccountController extends Controller
         $selectedId = $validated['login_server_id'] ?? $servers->first()?->id;
         $server = $selectedId === null ? null : LoginServer::query()->findOrFail($selectedId);
         $search = (string) ($validated['q'] ?? '');
+        $binding = (string) ($validated['binding'] ?? 'all');
         $after = $validated['after'] ?? null;
         $accounts = [];
         $next = null;
         $unavailable = false;
         $countsComplete = true;
         if ($server !== null) {
-            $page = $this->readLogin($server, fn (): array => $this->gateway->accountPage($server, $search, $after));
-            $unavailable = $page === null;
-            if ($page !== null) {
+            $cursor = $after;
+            $maxPages = $binding === 'all' ? 1 : self::FILTER_SCAN_PAGES;
+            // Bindings live in the CMS, not the LoginServer database.
+            // Scan bounded source pages and advance only past examined logins.
+            for ($batch = 0; $batch < $maxPages; $batch++) {
+                $limit = self::CATALOGUE_PAGE_SIZE - count($accounts);
+                $page = $this->readLogin($server, fn (): array => $this->gateway->accountPage($server, $search, $cursor, $limit));
+                if ($page === null) {
+                    $unavailable = true;
+                    $accounts = [];
+                    $next = null;
+
+                    break;
+                }
+
                 $next = $page['next_cursor'];
-                $logins = array_column($page['accounts'], 'login');
-                $links = $this->links($server, $logins);
-                $counts = $this->counts($server, $logins);
+                $links = $this->links($server, array_column($page['accounts'], 'login'));
+                foreach ($page['accounts'] as $account) {
+                    $row = $this->row($account, $links);
+                    if ($binding === 'all' || $row['binding'] === $binding) {
+                        $accounts[] = $row;
+                    }
+                }
+                if ($next === null || count($accounts) >= self::CATALOGUE_PAGE_SIZE) {
+                    break;
+                }
+                $cursor = $next;
+            }
+
+            if ($accounts !== []) {
+                $counts = $this->counts($server, array_column($accounts, 'login'));
                 $countsComplete = $counts !== null;
-                foreach ($page['accounts'] as $index => $account) {
-                    $accounts[] = $this->row($account, $links) + ['character_count' => $counts[$index] ?? null];
+                foreach ($accounts as $index => $account) {
+                    $accounts[$index] = $account + ['character_count' => $counts[$index] ?? null];
                 }
             }
         }
 
-        return view('admin.game-accounts.index', compact('servers', 'server', 'search', 'after', 'accounts', 'next', 'unavailable', 'countsComplete', 'targetUser'));
+        return view('admin.game-accounts.index', compact('servers', 'server', 'search', 'binding', 'after', 'accounts', 'next', 'unavailable', 'countsComplete', 'targetUser'));
     }
 
     public function show(Request $request): View

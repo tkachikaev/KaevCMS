@@ -50,9 +50,47 @@ final class GameAccountCatalogueTest extends TestCase
             });
         $this->assertSame(1, $gateway->characterCountCalls);
         $this->assertSame(0, $gateway->characterCalls);
+        $this->get(route('admin.game-accounts.index', ['login_server_id' => $loginServer->id, 'binding' => 'linked']))
+            ->assertOk()->assertViewHas('accounts', fn (array $accounts): bool => array_column($accounts, 'login') === ['Linked123']);
+        $this->get(route('admin.game-accounts.index', ['login_server_id' => $loginServer->id, 'binding' => 'unlinked']))
+            ->assertOk()->assertViewHas('accounts', fn (array $accounts): bool => array_column($accounts, 'login') === ['Unlinked123']);
+        $this->get(route('admin.game-accounts.index', ['login_server_id' => $loginServer->id, 'binding' => 'linked', 'q' => 'Unlinked']))
+            ->assertOk()->assertViewHas('accounts', []);
         $this->actingAs($admin, 'admin')->get('/admin/game-accounts/details?login_server_id='.$loginServer->id.'&login=Unlinked123')
             ->assertOk()->assertSee('ExternalCharacter');
         $this->assertDatabaseCount('user_game_accounts', 2);
+    }
+
+    public function test_binding_filter_continues_across_bounded_source_pages(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $owner = User::factory()->create();
+        UserGameAccount::factory()->for($owner)->registeredOn($world)->create(['game_login' => 'Scan201']);
+        $gateway = new FakeGameAccountGateway;
+        for ($index = 1; $index <= 201; $index++) {
+            $login = sprintf('Scan%03d', $index);
+            $gateway->summaries[$loginServer->id.':'.strtolower($login)] = [
+                'login' => $login, 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+            ];
+        }
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $params = ['login_server_id' => $loginServer->id, 'binding' => 'linked', 'q' => 'Scan'];
+
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')
+            ->get(route('admin.game-accounts.index', $params))
+            ->assertOk()
+            ->assertViewHas('accounts', [])
+            ->assertViewHas('next', 'Scan200')
+            ->assertSee('after=Scan200')
+            ->assertSee('binding=linked');
+        $this->assertSame(0, $gateway->characterCountCalls);
+
+        $this->get(route('admin.game-accounts.index', $params + ['after' => 'Scan200']))
+            ->assertOk()
+            ->assertViewHas('accounts', fn (array $accounts): bool => array_column($accounts, 'login') === ['Scan201'])
+            ->assertViewHas('next', null);
+        $this->assertSame(1, $gateway->characterCountCalls);
+        $this->assertSame(0, $gateway->characterCalls);
     }
 
     public function test_details_use_shared_character_avatars_and_levels_for_unlinked_accounts(): void
