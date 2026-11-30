@@ -1175,28 +1175,37 @@
 .users-filters {
     grid-template-columns: minmax(260px, 1fr) minmax(150px, 190px) minmax(170px, 210px) auto auto;
 }
-.users-list { display: grid; gap: 10px; }
-.user-row {
+.users-list,
+.game-accounts-list { display: grid; gap: var(--admin-space-3); min-width: 0; }
+.user-row,
+.game-account-row {
     display: grid;
-    grid-template-columns: minmax(170px, 1fr) minmax(230px, 1.35fr) minmax(130px, .8fr) minmax(130px, .8fr) minmax(105px, .55fr) auto;
-    gap: 18px;
+    gap: var(--admin-space-4);
     align-items: center;
-    padding: 16px 18px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
+    min-width: 0;
+    padding: var(--admin-space-4) var(--admin-space-5);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-card);
+    background: var(--admin-surface);
 }
-.user-row-header {
-    padding-top: 9px;
-    padding-bottom: 9px;
+.user-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, .8fr) minmax(0, .8fr) minmax(0, .55fr) 8rem;
+}
+.user-row-header,
+.game-account-row-header {
+    /* The shared header has no border. Compensate for the row border so columns align. */
+    padding: var(--admin-space-2) calc(var(--admin-space-5) + 1px);
     border: 0;
     background: transparent;
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: .06em;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-caption);
+    font-weight: var(--admin-weight-semibold);
+    text-align: left;
+    letter-spacing: .04em;
     text-transform: uppercase;
 }
+.user-row > *,
+.game-account-row > * { min-width: 0; overflow-wrap: anywhere; }
 .user-list-identity,
 .user-list-email { min-width: 0; }
 .user-list-identity strong,
@@ -1262,7 +1271,7 @@
     .users-summary p { flex: 1 1 100%; max-width: none; margin-left: 0; }
     .users-filters { grid-template-columns: minmax(220px, 1fr) minmax(140px, 180px) minmax(160px, 200px) auto; }
     .users-filters > .button-secondary { grid-column: 4; }
-    .user-row { grid-template-columns: minmax(170px, 1fr) minmax(220px, 1.2fr) minmax(130px, .8fr) minmax(105px, .55fr) auto; }
+    .user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, .55fr) 8rem; }
     .user-row-header > :nth-child(4),
     .user-row > time:nth-child(4) { display: none; }
 }
@@ -1296,6 +1305,76 @@
     .user-definition-list > div { grid-template-columns: 1fr; gap: 3px; }
     .user-definition-list dd { text-align: left; }
     .user-card-heading .button { width: 100%; }
+}
+
+/* Game account catalogue uses the same filter and card-row system as CMS users. */
+.game-accounts-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 240px) auto;
+}
+.game-accounts-filters > div { min-width: 0; }
+.game-accounts-filters input,
+.game-accounts-filters select { width: 100%; min-width: 0; }
+.game-accounts-list { container-type: inline-size; }
+.game-account-row {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.65fr) minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, .75fr) var(--admin-space-12);
+}
+.game-account-cell-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+.game-account-owner small,
+.game-account-date { color: var(--admin-text-muted); font-size: var(--admin-text-caption); }
+.game-account-owner a:hover { color: var(--admin-primary); }
+.game-account-row .status-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.game-account-count { text-align: right; }
+.game-account-actions { display: flex; justify-content: flex-end; }
+.game-account-row:has(.ud-menu[open]) { position: relative; z-index: 2; }
+.game-account-row .ud-menu-items { top: 0; right: calc(100% + var(--admin-space-2)); left: auto; }
+@container (max-width: 980px) {
+    .game-account-row-header { display: none; }
+    .game-account-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--admin-space-3) var(--admin-space-4);
+    }
+    .game-account-cell { display: grid; gap: var(--admin-space-1); justify-items: start; }
+    .game-account-cell-label {
+        position: static;
+        width: auto;
+        height: auto;
+        overflow: visible;
+        clip-path: none;
+        white-space: normal;
+        color: var(--admin-text-muted);
+        font-size: var(--admin-text-caption);
+        font-weight: var(--admin-weight-medium);
+    }
+    .game-account-cell.user-list-identity strong,
+    .game-account-cell.user-list-identity small { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .game-account-count { text-align: left; }
+    .game-account-actions {
+        grid-column: 1 / -1;
+        padding-top: var(--admin-space-2);
+        border-top: 1px solid var(--admin-border);
+    }
+    .game-account-row .ud-menu-items { top: calc(100% + var(--admin-space-2)); right: 0; left: auto; }
+}
+@container (max-width: 480px) {
+    .game-account-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 980px) {
+    .game-accounts-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .game-accounts-search-field { grid-column: 1 / -1; }
+    .game-accounts-filters .admin-row-actions { flex-wrap: wrap; }
+}
+@media (max-width: 620px) {
+    .game-accounts-filters { grid-template-columns: minmax(0, 1fr); }
+    .game-accounts-search-field { grid-column: auto; }
+    .game-accounts-filters .admin-row-actions { display: grid; width: 100%; }
+    .game-accounts-filters .button { width: 100%; }
 }
 
 /* Mail templates 0.9.4 */
