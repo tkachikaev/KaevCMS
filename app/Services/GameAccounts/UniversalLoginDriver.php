@@ -53,7 +53,9 @@ final class UniversalLoginDriver implements LoginServerDriver
         if (! ProfileSchema::identityColumnMatches($database, $table, $fields['login'], 'login')) {
             throw new ProfileValidationException('LoginServer account login must use a string column.');
         }
-        $stored = $database->table($table)->where($fields['login'], $login)->first([$fields['password']]);
+        $stored = $database->table($table)->where($fields['login'], $login)
+            ->whereRaw('BINARY '.$database->getQueryGrammar()->wrap($fields['login']).' = BINARY ?', [$login])
+            ->first([$fields['password']]);
         if ($stored === null) {
             return false;
         }

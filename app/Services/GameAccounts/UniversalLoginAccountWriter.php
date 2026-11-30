@@ -134,9 +134,14 @@ final class UniversalLoginAccountWriter
         $this->requireWritableSchema($database, $table, $loginColumn, [$loginColumn, $passwordColumn]);
         $this->requireColumnFits($database, $table, $passwordColumn, strlen($replacementCredential));
 
+        // Keep the indexed lookup and require the exact canonical login bytes.
+        // A case-insensitive alias must not select a replacement identity.
+        $query = $database->table($table)->where($loginColumn, $login)
+            ->whereRaw('BINARY '.$database->getQueryGrammar()->wrap($loginColumn).' = BINARY ?', [$login]);
+
         // First inspect: never change a password if the expected proof has
         // already been replaced by a third party.
-        $stored = $database->table($table)->where($loginColumn, $login)->first([$passwordColumn]);
+        $stored = (clone $query)->first([$passwordColumn]);
         if ($stored === null) {
             return false;
         }
@@ -147,8 +152,7 @@ final class UniversalLoginAccountWriter
             throw new RuntimeException('Game password differs from the expected credential.');
         }
         // Compare credential bytes, not the database's potentially case-insensitive collation.
-        $affected = $database->table($table)
-            ->where($loginColumn, $login)
+        $affected = (clone $query)
             ->whereRaw('BINARY '.$database->getQueryGrammar()->wrap($passwordColumn).' = BINARY ?', [$expectedCredential])
             ->update([$passwordColumn => $replacementCredential]);
         if ($affected === 1) {
@@ -156,7 +160,7 @@ final class UniversalLoginAccountWriter
         }
         // In the window after a concurrent update, only an identical target
         // counts as successful. An unrelated update is never overwritten.
-        $current = $database->table($table)->where($loginColumn, $login)->first([$passwordColumn]);
+        $current = (clone $query)->first([$passwordColumn]);
         if ($current === null) {
             return false;
         }

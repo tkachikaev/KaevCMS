@@ -85,6 +85,10 @@ foreach ($databaseNames as $type => $name) {
         if ($reader->inspect($db, $profile, new PreparedGameAccount($login, $next, $email)) !== ExternalGameAccountState::Matching) {
             throw new RuntimeException('Stored replacement password does not match proof.');
         }
+        $alias = strtolower($login) !== $login ? strtolower($login) : strtoupper($login);
+        if ($alias !== $login && $writer->changePreparedPassword($db, $profile, $alias, $next, $hash) !== false) {
+            throw new RuntimeException("Password writer accepted a noncanonical login for $profileId.");
+        }
         if ($writer->changePreparedPassword($db, $profile, 'missingAccount', $hash, $next) !== false) {
             throw new RuntimeException('Password change must not create unknown account.');
         }

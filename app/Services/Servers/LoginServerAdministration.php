@@ -113,6 +113,17 @@ final class LoginServerAdministration
                     'driver' => __('Create a separate LoginServer connection to change the driver while game accounts are linked.'),
                 ]);
             }
+            // A manually managed identity is bound to this database, not just
+            // to a CMS connection ID. Credential rotation remains supported.
+            if ($locked->userGameAccounts()->where('ownership_revision', '>', 0)->exists()) {
+                foreach (['database_host', 'database_port', 'database_name', 'database_charset'] as $field) {
+                    if ((string) $locked->getAttribute($field) !== (string) $payload[$field]) {
+                        throw ValidationException::withMessages([
+                            $field => __('Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.'),
+                        ]);
+                    }
+                }
+            }
             $driverChanged = $locked->driver !== $payload['driver'];
             $beforeTarget = [
                 $locked->database_host, $locked->database_port, $locked->database_name,

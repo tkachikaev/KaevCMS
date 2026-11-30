@@ -3157,5 +3157,6 @@
     "Select a GameServer": "Select a GameServer",
     "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.": "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.",
     "I confirm this change of game account ownership.": "I confirm this change of game account ownership.",
-    "A previous game password change has not been resolved. Contact the administrator.": "A previous game password change has not been resolved. Contact the administrator."
+    "A previous game password change has not been resolved. Contact the administrator.": "A previous game password change has not been resolved. Contact the administrator.",
+    "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.": "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts."
 }
