@@ -312,6 +312,44 @@ class WebInventoryTest extends TestCase
         $this->assertSame(2, data_get($queueAudit->details, 'item_count'));
     }
 
+    public function test_transfer_rejects_ownership_change_during_character_lookup(): void
+    {
+        [$user, $server, $account] = $this->userWithCharacter();
+        $newOwner = User::factory()->create();
+        $gateway = new class($account->id, $newOwner->id) extends FakeGameAccountGateway
+        {
+            public function __construct(private readonly int $accountId, private readonly int $newOwnerId) {}
+
+            public function characters(GameServer $gameServer, string $login): array
+            {
+                UserGameAccount::query()->whereKey($this->accountId)->update([
+                    'user_id' => $this->newOwnerId, 'ownership_revision' => 1,
+                ]);
+
+                return parent::characters($gameServer, $login);
+            }
+        };
+        $gateway->charactersByServer = $this->gameAccounts->charactersByServer;
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $grant = app(RewardInventoryService::class)->grant(
+            user: $user,
+            server: $server,
+            grantKey: 'ownership-race:1',
+            sourceType: 'admin_gift',
+            items: [new RewardGrantItem(57, 100, 'Adena')],
+        );
+        try {
+            app(\App\Services\Rewards\RewardTransferService::class)->queue(
+                $user, $server, $grant->items->modelKeys(), 9001, 'f73f998c-40ff-4b03-a02c-688654c5db04',
+            );
+            $this->fail('A stale character lookup reserved rewards after ownership changed.');
+        } catch (\App\Exceptions\RewardTransferException) {
+            $this->assertDatabaseCount('reward_deliveries', 0);
+            $this->assertSame(RewardInventoryItem::STATUS_AVAILABLE, $grant->items->first()->fresh()->status);
+            $this->assertSame([], $this->rewardQueue->payloads);
+        }
+    }
+
     public function test_completed_transfer_replay_does_not_require_a_live_queue_connection(): void
     {
         [$user, $server] = $this->userWithCharacter();

@@ -8,6 +8,7 @@ use App\Models\CharacterRescueOperation;
 use App\Models\GameServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
+use App\Services\GameServerFeatures\CharacterRescueService;
 use App\Services\GameServerFeatures\GameServerFeatureSettings;
 use App\Support\GameServerFeatures\CharacterRescueWriteResult;
 use Carbon\CarbonImmutable;
@@ -68,6 +69,19 @@ class CharacterRescueTest extends TestCase
         $this->assertDatabaseCount('character_rescue_operations', 0);
     }
 
+    public function test_loaded_account_cannot_rescue_after_owner_changes(): void
+    {
+        [$user, $server, $account] = $this->context();
+        $this->enable($server);
+        $newOwner = User::factory()->create();
+        UserGameAccount::query()->whereKey($account->id)->update(['user_id' => $newOwner->id, 'ownership_revision' => 1]);
+
+        $outcome = app(CharacterRescueService::class)->rescue($user, $server, $account, 100);
+        $this->assertSame('denied', $outcome->code);
+        $this->assertSame(0, $this->rescueGateway->rescueCalls);
+        $this->assertDatabaseCount('character_rescue_operations', 0);
+    }
+
     public function test_online_character_is_not_changed(): void
     {
         [$user, $server, $account] = $this->context();
@@ -116,6 +130,12 @@ class CharacterRescueTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('account_operation.title', 'Повторный перенос пока недоступен');
 
+        $this->assertSame(0, $this->rescueGateway->rescueCalls);
+
+        $newOwner = User::factory()->create();
+        $account->forceFill(['user_id' => $newOwner->id, 'ownership_revision' => 1])->save();
+        $outcome = app(CharacterRescueService::class)->rescue($newOwner, $server, $account, 100);
+        $this->assertSame('cooldown', $outcome->code);
         $this->assertSame(0, $this->rescueGateway->rescueCalls);
     }
 

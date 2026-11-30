@@ -145,6 +145,18 @@ class ReferralLevelScannerTest extends TestCase
         $this->assertDatabaseCount('module_referral_snapshots', 0);
     }
 
+    public function test_transferred_account_cannot_qualify_another_referral(): void
+    {
+        [$invite, $server] = $this->scenario();
+        $this->rule($server, 'inviter', 10, 57, 1);
+        $account = $this->account($invite, $server);
+        $account->forceFill(['ownership_revision' => 1])->save();
+        $this->gateway->charactersByServer[$server->id] = [['level' => 90]];
+        $this->assertSame('waiting', app(ReferralLevelScanner::class)->scan($invite, $server));
+        $this->assertSame(0, $this->gateway->characterCalls);
+        $this->assertDatabaseCount('module_referral_entitlements', 0);
+    }
+
     public function test_server_pause_and_manual_check_permission_and_cooldown(): void
     {
         [$invite, $server] = $this->scenario();
