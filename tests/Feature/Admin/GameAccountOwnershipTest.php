@@ -277,6 +277,26 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertSame($second->id, $manager->change($admin, $server->id, 'Legacy09', $account->id, 1, $second->id, $world->id, 'Transfer')->user_id);
     }
 
+    public function test_uncertain_write_resolution_requires_maintenance_and_verification(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $user = User::factory()->create();
+        $account = UserGameAccount::factory()->for($user)->registeredOn($world)->create();
+        $token = (string) Str::uuid();
+        $account->forceFill(['password_write_token' => $token])->save();
+        $args = ['kind' => 'password', 'operation' => $token, '--result' => 'applied', '--reason' => 'Verified on LoginServer'];
+        $this->artisan('kaevcms:game-account-write-resolve', $args)->assertFailed();
+        $this->assertSame($token, $account->fresh()->password_write_token);
+        $maintenance = \Mockery::mock(\Illuminate\Contracts\Foundation\MaintenanceMode::class);
+        $maintenance->shouldReceive('active')->andReturn(true);
+        $this->app->instance(\Illuminate\Contracts\Foundation\MaintenanceMode::class, $maintenance);
+        $this->artisan('kaevcms:game-account-write-resolve', $args + ['--verified' => true])->assertSuccessful();
+        $this->assertNull($account->fresh()->password_write_token);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'game_account.write_resolved']);
+        $this->artisan('kaevcms:game-account-write-resolve', $args + ['--verified' => true])->assertFailed();
+        $this->assertSame([], $this->gateway->passwordChanges);
+    }
+
     public function test_read_only_administrator_cannot_invoke_ownership_manager(): void
     {
         [$server, $world] = $this->freshMobiusServerPair();

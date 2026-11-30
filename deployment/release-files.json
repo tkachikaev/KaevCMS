@@ -40,6 +40,7 @@
         "app/Console/Commands/ReconcileWalletsCommand.php",
         "app/Console/Commands/RecoverGameAccountCreationCommand.php",
         "app/Console/Commands/RegisterVdsUpdateAgentCommand.php",
+        "app/Console/Commands/ResolveGameAccountWriteCommand.php",
         "app/Console/Commands/RunVdsUpdateAgentCommand.php",
         "app/Console/Commands/ScanAdminNotificationsCommand.php",
         "app/Console/Commands/VdsUpdateAgentStatusCommand.php",

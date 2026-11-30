@@ -94,28 +94,66 @@ final class CharacterRescueService
             if ($reservation instanceof CharacterRescueOutcome) {
                 return $reservation;
             }
-            $operation = $reservation;
+            // Fence recovery and late workers using the persisted operation.
+            // No retry around the external transaction.
+            return DB::transaction(function () use ($reservation, $user, $server, $account, $characterId, $settings): CharacterRescueOutcome {
+                $operation = CharacterRescueOperation::query()->lockForUpdate()->findOrFail($reservation->id);
+                if ($operation->status !== CharacterRescueOperation::STATUS_PENDING) {
+                    return new CharacterRescueOutcome(false, 'denied');
+                }
 
-            try {
-                $write = $this->gateway->rescue(
-                    $server,
-                    $account->game_login,
-                    $characterId,
-                    ['x' => $settings['x'], 'y' => $settings['y'], 'z' => $settings['z']],
-                    CarbonImmutable::now()->subMinutes($settings['offline_delay_minutes']),
-                );
-            } catch (Throwable $exception) {
-                // A lost response can mean a committed external write. Keep the
-                // reservation pending so neither another rescue nor transfer can proceed.
-                $operation->forceFill(['failure_code' => 'database_unavailable'])->save();
-                $this->auditFailure($user, $server, $characterId, 'database_unavailable', $exception);
+                try {
+                    $write = $this->gateway->rescue(
+                        $server,
+                        $operation->account_login,
+                        $characterId,
+                        ['x' => $settings['x'], 'y' => $settings['y'], 'z' => $settings['z']],
+                        CarbonImmutable::now()->subMinutes($settings['offline_delay_minutes']),
+                    );
+                } catch (Throwable $exception) {
+                    // A lost response can mean a committed external write. Keep the
+                    // reservation pending so neither another rescue nor transfer can proceed.
+                    $operation->forceFill(['failure_code' => 'database_unavailable'])->save();
+                    $this->auditFailure($user, $server, $characterId, 'database_unavailable', $exception);
 
-                return new CharacterRescueOutcome(false, 'database_unavailable');
-            }
+                    return new CharacterRescueOutcome(false, 'database_unavailable');
+                }
 
-            if ($write->successful() === false) {
-                $this->finishFailed($operation, $write->status, $write->characterName);
-                $this->audit->failed(
+                if ($write->successful() === false) {
+                    $this->finishFailed($operation, $write->status, $write->characterName);
+                    $this->audit->failed(
+                        category: 'character',
+                        action: 'character.rescue',
+                        actor: $user,
+                        target: $server,
+                        details: [
+                            'operation_uuid' => $operation->operation_uuid,
+                            'character_id' => $characterId,
+                            'game_account_id' => $account->id,
+                            'failure_code' => $write->status,
+                        ],
+                    );
+
+                    return new CharacterRescueOutcome(
+                        false,
+                        $write->status,
+                        characterName: $write->characterName,
+                        locationName: $settings['location_name'],
+                    );
+                }
+
+                $operation->forceFill([
+                    'character_name' => $write->characterName ?? $operation->character_name,
+                    'old_x' => $write->oldX,
+                    'old_y' => $write->oldY,
+                    'old_z' => $write->oldZ,
+                    'status' => CharacterRescueOperation::STATUS_SUCCESS,
+                    'failure_code' => null,
+                    'completed_at' => now(),
+                ])->save();
+
+                $this->directory->forget($server, $account);
+                $this->audit->success(
                     category: 'character',
                     action: 'character.rescue',
                     actor: $user,
@@ -124,50 +162,19 @@ final class CharacterRescueService
                         'operation_uuid' => $operation->operation_uuid,
                         'character_id' => $characterId,
                         'game_account_id' => $account->id,
-                        'failure_code' => $write->status,
+                        'location_name' => $settings['location_name'],
+                        'old_coordinates' => [$write->oldX, $write->oldY, $write->oldZ],
+                        'target_coordinates' => [$settings['x'], $settings['y'], $settings['z']],
                     ],
                 );
 
                 return new CharacterRescueOutcome(
-                    false,
-                    $write->status,
+                    true,
+                    'success',
                     characterName: $write->characterName,
                     locationName: $settings['location_name'],
                 );
-            }
-
-            $operation->forceFill([
-                'character_name' => $write->characterName ?? $operation->character_name,
-                'old_x' => $write->oldX,
-                'old_y' => $write->oldY,
-                'old_z' => $write->oldZ,
-                'status' => CharacterRescueOperation::STATUS_SUCCESS,
-                'failure_code' => null,
-                'completed_at' => now(),
-            ])->save();
-
-            $this->directory->forget($server, $account);
-            $this->audit->success(
-                category: 'character',
-                action: 'character.rescue',
-                actor: $user,
-                target: $server,
-                details: [
-                    'operation_uuid' => $operation->operation_uuid,
-                    'character_id' => $characterId,
-                    'game_account_id' => $account->id,
-                    'location_name' => $settings['location_name'],
-                    'old_coordinates' => [$write->oldX, $write->oldY, $write->oldZ],
-                    'target_coordinates' => [$settings['x'], $settings['y'], $settings['z']],
-                ],
-            );
-
-            return new CharacterRescueOutcome(
-                true,
-                'success',
-                characterName: $write->characterName,
-                locationName: $settings['location_name'],
-            );
+            });
         });
 
         return $outcome instanceof CharacterRescueOutcome
