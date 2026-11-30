@@ -90,7 +90,6 @@ final class CharacterRescueService
                     'status' => CharacterRescueOperation::STATUS_PENDING,
                     'requested_at' => now(),
                 ]);
-
             }, 3);
             if ($reservation instanceof CharacterRescueOutcome) {
                 return $reservation;

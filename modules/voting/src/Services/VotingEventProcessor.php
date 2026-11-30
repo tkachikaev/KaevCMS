@@ -192,7 +192,8 @@ final class VotingEventProcessor
         $server = GameServer::query()->whereKey($binding->game_server_id)->lockForUpdate()->first();
         $account = $user->availableGameAccounts()->whereKey($binding->user_game_account_id)->lockForUpdate()->first();
         if ($server === null || $server->login_server_id === null || $account === null
-            || $account->login_server_id !== $server->login_server_id) {
+            || $account->login_server_id !== $server->login_server_id
+            || $binding->ownership_revision !== $account->ownership_revision) {
             return null;
         }
 

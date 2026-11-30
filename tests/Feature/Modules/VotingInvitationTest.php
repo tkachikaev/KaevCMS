@@ -283,6 +283,24 @@ final class VotingInvitationTest extends TestCase
         $this->assertDatabaseHas('module_voting_bindings', ['intent_id' => null]);
     }
 
+    public function test_returned_account_never_reuses_previous_ownership_reference(): void
+    {
+        $server = $this->configure();
+        $user = User::factory()->create();
+        $account = $this->account($server, $user);
+        $first = $this->response();
+        $second = array_replace($this->response(), ['intent_id' => '33333333-4444-4555-8666-777777777777']);
+        Http::fakeSequence(self::ENDPOINT)->push($first, 201)->push($second, 201);
+        $this->actingAs($user)->post(route('modules.voting.invite'), $this->payload($server, $account))->assertStatus(303);
+        $old = VotingBinding::query()->firstOrFail();
+        $account->forceFill(['ownership_revision' => 2])->save();
+        $this->post(route('modules.voting.invite'), $this->payload($server, $account))->assertStatus(303);
+        $new = VotingBinding::query()->where('ownership_revision', 2)->firstOrFail();
+        $this->assertNotSame($old->player_ref, $new->player_ref);
+        $this->assertSame(0, $old->fresh()->ownership_revision);
+        $this->assertDatabaseCount('module_voting_bindings', 2);
+    }
+
     public function test_shared_login_server_uses_distinct_immutable_recipient_references(): void
     {
         $server = $this->configure();

@@ -716,6 +716,7 @@
         "modules/voting/database/migrations/2026_11_26_000000_create_module_voting_settings_table.php",
         "modules/voting/database/migrations/2026_11_27_000000_create_module_voting_invitation_tables.php",
         "modules/voting/database/migrations/2026_11_27_000100_create_module_voting_event_journal.php",
+        "modules/voting/database/migrations/2026_11_30_000000_scope_voting_bindings_to_ownership.php",
         "modules/voting/lang/en/messages.php",
         "modules/voting/lang/ru/messages.php",
         "modules/voting/module.json",

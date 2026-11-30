@@ -168,6 +168,7 @@ final class ReferralLevelScanner
             $accountRows = $invite->invitee->gameAccounts()
                 ->where('login_server_id', $server->login_server_id)
                 ->where('created_via_cms', true)
+                ->where('ownership_revision', 0)
                 ->where('creation_status', UserGameAccount::STATUS_ACTIVE)
                 ->whereNotNull('registration_game_server_id')
                 ->whereHas('registrationGameServer', static fn ($query) => $query->where('login_server_id', $server->login_server_id))
@@ -202,7 +203,7 @@ final class ReferralLevelScanner
                 return $this->failure($invite, $server, 'game_server_unavailable');
             }
 
-            return $this->persist($invite, $server, $found, $max, $incomplete);
+            return $this->persist($invite, $server, $found, $max, $incomplete, $accounts->modelKeys());
         } finally {
             $lock->release();
         }
@@ -270,14 +271,27 @@ final class ReferralLevelScanner
         return 'unknown';
     }
 
-    private function persist(ReferralInvite $invite, GameServer $server, bool $found, int $max, bool $incomplete): string
+    /** @param list<int> $accountIds */
+    private function persist(ReferralInvite $invite, GameServer $server, bool $found, int $max, bool $incomplete, array $accountIds): string
     {
-        return DB::transaction(function () use ($invite, $server, $found, $max, $incomplete): string {
+        return DB::transaction(function () use ($invite, $server, $found, $max, $incomplete, $accountIds): string {
             // Same lock ordering as the existing admin rules editor (GameServer first).
             GameServer::query()->whereKey($server->id)->lockForUpdate()->firstOrFail();
             $locked = ReferralInvite::query()->whereKey($invite->id)->lockForUpdate()->firstOrFail();
             if (! $this->activeForWrite() || ! $this->participating($locked, $server)) {
                 return 'disabled';
+            }
+            // A transfer can occur while external character reads are running.
+            // Do not turn stale level evidence into an entitlement. Imported or
+            // ever-transferred accounts cannot qualify another referral.
+            $verified = UserGameAccount::query()->whereIn('id', $accountIds)
+                ->where('user_id', $locked->invitee_user_id)
+                ->where('login_server_id', $server->login_server_id)
+                ->where('created_via_cms', true)->where('ownership_revision', 0)
+                ->where('creation_status', UserGameAccount::STATUS_ACTIVE)
+                ->orderBy('id')->lockForUpdate()->get(['id']);
+            if ($verified->count() !== count($accountIds)) {
+                return 'unknown';
             }
             $progress = ReferralProgress::query()->firstOrNew([
                 'invite_id' => $invite->id, 'game_server_id' => $server->id,

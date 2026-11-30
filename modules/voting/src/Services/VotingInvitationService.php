@@ -63,6 +63,7 @@ final class VotingInvitationService
                 'user_id' => $owner->id,
                 'user_game_account_id' => $account->id,
                 'game_server_id' => $server->id,
+                'ownership_revision' => $account->ownership_revision,
             ];
             $binding = VotingBinding::query()->where($identity)->lockForUpdate()->first();
             if ($binding === null) {
@@ -139,6 +140,7 @@ final class VotingInvitationService
                 || $server === null || $server->login_server_id === null || $account === null
                 || $account->login_server_id !== $server->login_server_id || $binding->user_id !== $owner->id
                 || $binding->user_game_account_id !== $account->id || $binding->game_server_id !== $server->id
+                || $binding->ownership_revision !== $account->ownership_revision
                 || $reward === null || $reward->configuredItems() === []
                 || $result->expiresAt === null || ! $result->expiresAt->isFuture()
                 || ! $binding->attempt_expires_at?->isFuture()

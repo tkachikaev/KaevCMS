@@ -11,6 +11,7 @@ use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
+use App\Services\GameAccounts\GameAccountPasswordChanger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -78,6 +79,23 @@ final class GameAccountOwnershipTest extends TestCase
         $auditor = Admin::factory()->auditor()->create();
         $this->actingAs($auditor, 'admin')->get('/admin/game-accounts/details?login_server_id='.$server->id.'&login=Legacy01')
             ->assertOk()->assertSee('Verified transfer');
+    }
+
+    public function test_stale_player_account_cannot_change_password_after_transfer(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $first = User::factory()->create();
+        $second = User::factory()->create();
+        $manager = app(GameAccountOwnershipManager::class);
+        $old = $manager->change($admin, $server->id, 'Legacy06', null, 0, $first->id, $world->id, 'Migration');
+        $manager->change($admin, $server->id, 'Legacy06', $old->id, 1, $second->id, $world->id, 'Verified transfer');
+        try {
+            app(GameAccountPasswordChanger::class)->change($first, $old, 'Password123', 'NewStrong1');
+            $this->fail('Stale owner reached the game password writer.');
+        } catch (ValidationException) {
+            $this->assertSame([], $this->gateway->passwordChanges);
+        }
     }
 
     public function test_stale_revision_cannot_reassign_an_account(): void

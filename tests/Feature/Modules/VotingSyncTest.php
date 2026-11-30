@@ -127,6 +127,17 @@ final class VotingSyncTest extends TestCase
         $this->assertDatabaseHas('module_voting_settings', ['event_cursor' => '8']);
     }
 
+    public function test_old_reference_cannot_grant_after_account_returns_to_original_owner(): void
+    {
+        $binding = $this->configure();
+        $account = UserGameAccount::query()->findOrFail($binding->user_game_account_id);
+        $account->forceFill(['ownership_revision' => 2])->save();
+        Http::fake([self::ENDPOINT.'*' => Http::response($this->page([$this->event($binding, 1, 'accepted', 1)]))]);
+        $this->assertSame(0, app(VotingSyncService::class)->sync()['granted']);
+        $this->assertDatabaseHas('module_voting_votes', ['vote_id' => self::VOTE, 'reward_state' => 'ineligible']);
+        $this->assertDatabaseCount('reward_inventory_grants', 0);
+    }
+
     public function test_immediate_pending_grant_is_preserved_when_vote_is_rejected(): void
     {
         $binding = $this->configure('immediate');

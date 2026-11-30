@@ -15,6 +15,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $request_id
  * @property string|null $intent_id
  * @property int $credential_revision
+ * @property int $ownership_revision
  * @property Carbon|null $attempt_expires_at
  */
 final class VotingBinding extends Model
@@ -23,6 +24,7 @@ final class VotingBinding extends Model
 
     protected $attributes = [
         'credential_revision' => 0,
+        'ownership_revision' => 0,
         'request_id' => null,
         'intent_id' => null,
         'attempt_expires_at' => null,
@@ -37,6 +39,7 @@ final class VotingBinding extends Model
             'user_game_account_id' => 'integer',
             'game_server_id' => 'integer',
             'credential_revision' => 'integer',
+            'ownership_revision' => 'integer',
             'attempt_expires_at' => 'datetime',
         ];
     }
