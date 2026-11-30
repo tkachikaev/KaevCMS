@@ -4,6 +4,7 @@ namespace App\Services\Servers;
 
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
 use App\Services\GameServerDeletionImpact;
 use App\Services\GameServerSettings;
@@ -304,11 +305,12 @@ final class GameServerAdministration
     /** @param array<string, mixed> $values */
     private function applyConnection(GameServer $server, array $values): void
     {
-        $loginServer = LoginServer::query()->findOrFail((int) ($values['login_server_id'] ?? 0));
+        $loginId = (int) ($values['login_server_id'] ?? 0);
+        $loginIds = array_values(array_unique(array_filter([$server->login_server_id, $loginId])));
+        $logins = LoginServer::query()->whereIn('id', $loginIds)->orderBy('id')->lockForUpdate()->get();
+        $loginServer = $logins->find($loginId) ?? throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(LoginServer::class, [$loginId]);
         $useLoginConnection = (bool) ($values['use_login_server_connection'] ?? true);
         $password = (string) ($values['database_password'] ?? '');
-        $this->settings->reassignLinkedAccountsBeforeDisconnect($server, $loginServer->id);
-
         $payload = [
             'login_server_id' => $loginServer->id,
             'driver' => trim((string) ($values['driver'] ?? '')),
@@ -350,6 +352,15 @@ final class GameServerAdministration
             $payload['database_password'] = $password;
         }
 
+        if ($server->login_server_id !== null && UserGameAccount::query()
+            ->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->exists()) {
+            foreach (['login_server_id', 'driver', 'use_login_server_connection', 'database_host', 'database_port', 'database_name', 'database_charset'] as $field) {
+                if ((string) $server->getAttribute($field) !== (string) $payload[$field]) {
+                    throw ValidationException::withMessages([$field => __('Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.')]);
+                }
+            }
+        }
+        $this->settings->reassignLinkedAccountsBeforeDisconnect($server, $loginServer->id);
         $driverChanged = $server->driver !== $payload['driver'];
         $server->update($payload);
         if ($driverChanged) {
@@ -362,6 +373,12 @@ final class GameServerAdministration
 
     private function disconnect(GameServer $server): void
     {
+        if ($server->login_server_id !== null) {
+            LoginServer::query()->whereKey($server->login_server_id)->lockForUpdate()->first();
+            if (UserGameAccount::query()->where('login_server_id', $server->login_server_id)->where('ownership_revision', '>', 0)->exists()) {
+                throw ValidationException::withMessages(['driver' => __('Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.')]);
+            }
+        }
         app(UniversalDriverActivation::class)->invalidate($server);
         $this->settings->reassignLinkedAccountsBeforeDisconnect($server);
         $server->update([

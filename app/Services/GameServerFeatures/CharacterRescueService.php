@@ -102,6 +102,11 @@ final class CharacterRescueService
                     return new CharacterRescueOutcome(false, 'denied');
                 }
 
+                if (! $this->directory->managedIdentityVerified($server, $account)) {
+                    $this->finishFailed($operation, 'unsupported');
+
+                    return new CharacterRescueOutcome(false, 'unsupported');
+                }
                 try {
                     $write = $this->gateway->rescue(
                         $server,

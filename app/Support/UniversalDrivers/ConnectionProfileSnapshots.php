@@ -5,6 +5,7 @@ namespace App\Support\UniversalDrivers;
 use App\Exceptions\ExternalDatabaseDriverUnavailable;
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\UserGameAccount;
 use App\Support\Database\TableExistence;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,7 @@ final class ConnectionProfileSnapshots
             }
             $profile = $entry['profile'];
             $this->validator->validate($profile);
+            $this->assertManagedIdentityUnchanged($locked, $type, $profile);
             // Capture the same inherited target used by the verifier. Do not
             // sign a newly loaded connection after checking a different one.
             $fingerprint = $this->fingerprint($locked);
@@ -69,6 +71,58 @@ final class ConnectionProfileSnapshots
                 ],
             );
         });
+    }
+
+    /** @param array<string,mixed> $candidate */
+    private function assertManagedIdentityUnchanged(LoginServer|GameServer $server, string $type, array $candidate): void
+    {
+        $loginId = $server instanceof LoginServer ? $server->id : $server->login_server_id;
+        if ($loginId === null) {
+            return;
+        }
+        if ($server instanceof GameServer) {
+            LoginServer::query()->whereKey($loginId)->lockForUpdate()->first();
+        }
+        if (! UserGameAccount::query()->where('login_server_id', $loginId)->where('ownership_revision', '>', 0)->exists()) {
+            return;
+        }
+        // Read the previous mapping independently of the connection fingerprint:
+        // a credential rotation may require reverification of the same identity.
+        $row = DB::table('universal_driver_connection_snapshots')->where('connection_type', $type)
+            ->where('connection_id', $server->id)->first();
+        if ($row !== null) {
+            if (! is_string($row->profile_json) || ! is_string($row->profile_sha256)
+                || ! hash_equals($row->profile_sha256, hash('sha256', $row->profile_json))) {
+                throw new ProfileValidationException('Previous ownership mapping cannot be verified.');
+            }
+            $previous = $this->validator->fromJson($row->profile_json);
+        } else {
+            $previous = (new BundledProfileCatalog)->all()[$type.':'.$server->driver] ?? null;
+            // A new custom connection has no previous mapping. Its real-world
+            // compatibility is checked on every managed account access.
+            if ($previous === null) {
+                return;
+            }
+        }
+        if ($this->identityMapping($type, $previous) !== $this->identityMapping($type, $candidate)) {
+            throw new ProfileValidationException('Cannot replace the identity mapping of manually managed game accounts. Create a separate connection.');
+        }
+    }
+
+    /** @param array<string,mixed> $profile
+     * @return array<string,mixed>
+     */
+    private function identityMapping(string $type, array $profile): array
+    {
+        $config = $profile['config'];
+        if ($type === 'login') {
+            $accounts = $config['accounts'];
+
+            return ['table' => $accounts['table'], 'login' => $accounts['fields']['login'], 'password' => $accounts['fields']['password'] ?? null, 'ownership' => $accounts['ownership']];
+        }
+        $characters = $config['characters'];
+
+        return ['table' => $characters['table'], 'owner' => $characters['owner'], 'id' => $characters['fields']['id']];
     }
 
     /**

@@ -3158,5 +3158,6 @@
     "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.": "Смена владельца не меняет игровой пароль и не переносит баланс и веб-инвентарь CMS. Прежний владелец может по-прежнему знать игровой пароль.",
     "I confirm this change of game account ownership.": "Подтверждаю смену владельца игрового аккаунта.",
     "A previous game password change has not been resolved. Contact the administrator.": "Предыдущая смена игрового пароля не завершена. Обратитесь к администратору.",
-    "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение LoginServer вместо изменения базы аккаунтов с ручным управлением привязками."
+    "Create a separate LoginServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение LoginServer вместо изменения базы аккаунтов с ручным управлением привязками.",
+    "Create a separate GameServer connection instead of changing the database identity of manually managed game accounts.": "Создайте отдельное подключение GameServer вместо изменения базы аккаунтов с ручным управлением привязками."
 }

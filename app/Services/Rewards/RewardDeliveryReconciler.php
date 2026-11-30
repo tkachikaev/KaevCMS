@@ -7,6 +7,7 @@ use App\Models\RewardDelivery;
 use App\Models\RewardDeliveryItem;
 use App\Models\RewardInventoryItem;
 use App\Services\AuditLogger;
+use App\Services\GameAccounts\AccountCharacterDirectory;
 use App\Support\Rewards\RewardQueueDiagnostic;
 use App\Support\Rewards\RewardQueuePayload;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ final class RewardDeliveryReconciler
     public function __construct(
         private readonly GameRewardQueueGateway $rewardQueue,
         private readonly AuditLogger $auditLogger,
+        private readonly AccountCharacterDirectory $characters,
     ) {}
 
     public function reconcile(RewardDelivery|int $delivery): RewardDelivery
@@ -37,6 +39,18 @@ final class RewardDeliveryReconciler
             return $delivery;
         }
 
+        // Pending deliveries prevent transfer, but external mappings may
+        // have changed. Recheck a manually managed recipient before enqueue.
+        $account = $delivery->gameAccount;
+        if ($account !== null && $account->ownership_revision > 0) {
+            $rows = $account->user_id === $delivery->user_id && $account->game_login === $delivery->account_login
+                ? $this->characters->characterRows($delivery->gameServer, $account) : null;
+            if ($rows === null || ! in_array($delivery->character_id, array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), $rows), true)) {
+                $this->markForReview($delivery->id, RewardQueueDiagnostic::WriteUnknown->value);
+
+                return $this->findDelivery($delivery->id);
+            }
+        }
         try {
             $result = $this->rewardQueue->enqueue($delivery->gameServer, RewardQueuePayload::fromDelivery($delivery));
         } catch (Throwable) {

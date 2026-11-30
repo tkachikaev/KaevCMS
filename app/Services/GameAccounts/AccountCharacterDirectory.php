@@ -94,7 +94,9 @@ final class AccountCharacterDirectory
             return null;
         }
 
-        $cached = Cache::get($cacheKey);
+        // Manual links require a fresh ownership check; cached character rows
+        // must not conceal a subsequent change of the external schema.
+        $cached = $account->ownership_revision === 0 ? Cache::get($cacheKey) : null;
         if (is_array($cached)) {
             /** @var list<array<string,mixed>> $cached */
             return $cached;
@@ -105,6 +107,11 @@ final class AccountCharacterDirectory
         }
 
         try {
+            if (! $this->managedIdentityVerified($gameServer, $account)) {
+                Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_COOLDOWN_SECONDS));
+
+                return null;
+            }
             $rows = $this->gateway->characters($gameServer, $account->game_login);
         } catch (Throwable $exception) {
             Cache::put($failureKey, true, now()->addSeconds(self::FAILURE_COOLDOWN_SECONDS));
@@ -121,6 +128,26 @@ final class AccountCharacterDirectory
         Cache::put($cacheKey, $rows, now()->addMinutes(self::CACHE_MINUTES));
 
         return $rows;
+    }
+
+    /** Verify the current cross-database identity for manually managed links. */
+    public function managedIdentityVerified(GameServer $server, UserGameAccount $account): bool
+    {
+        if ($account->ownership_revision === 0) {
+            return true;
+        }
+        if ($account->user_id === null || $server->login_server_id !== $account->login_server_id) {
+            return false;
+        }
+        try {
+            $login = $account->loginServer;
+            $summary = $this->gateway->accountSummary($login, $account->game_login);
+
+            return $summary !== null && $summary['login'] === $account->game_login
+                && $this->gateway->ownershipCompatible($login, $server);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
