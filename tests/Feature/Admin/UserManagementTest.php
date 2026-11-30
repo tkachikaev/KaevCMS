@@ -86,7 +86,10 @@ class UserManagementTest extends TestCase
             ->assertSee('Подтверждён email')
             ->assertSee('Игровые аккаунты')
             ->assertSee('У пользователя пока нет привязанных игровых аккаунтов.')
-            ->assertDontSee('Привязать аккаунт');
+            ->assertDontSee('Привязать аккаунт')
+            ->assertSee(route('admin.users.password-reset', $user))
+            ->assertDontSee(route('admin.users.verification', $user))
+            ->assertDontSee(__('Email is already verified.'));
     }
 
     public function test_user_detail_shows_pending_creation_without_ownership_actions(): void

@@ -2,7 +2,7 @@
 @section('title', __('User :name', ['name' => $user->name]))
 @section('description', __('Website account details and recent related audit events.'))
 @section('content')
-<div class="admin-page-toolbar user-detail-toolbar"><a wire:navigate class="button button-secondary" href="{{ route('admin.users.index') }}">← {{ __('Back to users') }}</a>@if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::WalletView))<a wire:navigate class="button button-secondary" href="{{ route('admin.wallets.show', $user) }}">{{ __('Wallet') }}</a>@endif</div>
+<div class="admin-page-toolbar user-detail-toolbar"><a wire:navigate class="button button-secondary" href="{{ route('admin.users.index') }}">← {{ __('Back to users') }}</a></div>
 <div class="user-detail-grid">
     <div class="user-detail-main">
         <section class="form-card user-profile-card">
@@ -45,14 +45,40 @@
                     @method('PATCH')<input type="hidden" name="is_active" value="1"><button class="button button-primary" type="submit">{{ __('Enable user') }}</button></form>
             @endif
         </section>
-        <section class="form-card user-action-card">
-            <h2>{{ __('Mail actions') }}</h2><p>{{ __('Passwords and service tokens are never shown. A standard one-time link is sent for password changes.') }}</p>
-            @if(!$mailReady)<div class="notice notice-warning user-mail-warning"><p>{{ __('SMTP is not configured or verified. Mail actions are temporarily unavailable.') }}</p></div>@endif
+        <section class="form-card user-action-card user-mail-card">
+            <h2>{{ __('Mail actions') }}</h2>
+            @if(!$mailReady)
+                <div class="notice notice-warning user-mail-warning">{{ __('SMTP is not configured or verified. Mail actions are temporarily unavailable.') }}</div>
+            @endif
             <div class="user-mail-actions">
-                @if(!$user->hasVerifiedEmail())<form method="POST" action="{{ route('admin.users.verification',$user) }}">@csrf<button class="button button-secondary" type="submit" @disabled(!$mailReady)>{{ __('Send email verification') }}</button></form>@else<span class="user-action-note">{{ __('Email is already verified.') }}</span>@endif
-                <form method="POST" action="{{ route('admin.users.password-reset',$user) }}">@csrf<button class="button button-secondary" type="submit" @disabled(!$mailReady)>{{ __('Send password reset') }}</button></form>
+                @if(!$user->hasVerifiedEmail())
+                    <form method="POST" action="{{ route('admin.users.verification', $user) }}">
+                        @csrf
+                        <button class="button button-secondary" type="submit" @disabled(!$mailReady)>{{ __('Send email verification') }}</button>
+                    </form>
+                @endif
+                <form method="POST" action="{{ route('admin.users.password-reset', $user) }}">
+                    @csrf
+                    <button class="button button-secondary" type="submit" @disabled(!$mailReady)>{{ __('Send password reset') }}</button>
+                </form>
             </div>
         </section>
+        @if($walletAppearance !== null)
+            <section class="form-card user-action-card user-wallet-card" data-testid="admin-user-wallet">
+                <h2>{{ __('Wallet') }}</h2>
+                <div class="user-wallet-summary">
+                    <div class="user-wallet-info">
+                        <small>{{ __('Balance') }}</small>
+                        <div class="user-wallet-balance">
+                            <img src="{{ $walletAppearance['icon_url'] }}" width="24" height="24" alt="">
+                            <strong class="admin-num">{{ format_number($wallet?->balance ?? 0) }}</strong>
+                        </div>
+                        <span @class(['status-badge', 'status-badge-danger' => $wallet?->is_blocked, 'status-badge-success' => !$wallet?->is_blocked])>{{ $wallet?->is_blocked ? __('Blocked') : __('Available') }}</span>
+                    </div>
+                    <x-admin.button wire:navigate :href="route('admin.wallets.show', $user)">{{ __('Details') }}</x-admin.button>
+                </div>
+            </section>
+        @endif
         <section class="form-card user-action-card user-game-accounts-card">
             <div class="user-game-accounts-heading"><h2>{{ __('Game accounts') }}</h2><span class="status-badge status-badge-muted">{{ $user->gameAccounts->count() }}</span></div>
             @if($user->gameAccounts->isEmpty())

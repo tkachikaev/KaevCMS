@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Auth\AdminPermission;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\MailSettings;
+use App\Services\Wallet\WalletAppearanceSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,9 +63,10 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(User $user, MailSettings $mailSettings): View
+    public function show(User $user, MailSettings $mailSettings, WalletAppearanceSettings $walletAppearance): View
     {
         $user->load(['gameAccounts.loginServer', 'gameAccounts.registrationGameServer.translations']);
+        $canViewWallet = (bool) auth('admin')->user()?->hasPermission(AdminPermission::WalletView);
 
         $activity = AuditLog::query()
             ->where(function ($query) use ($user): void {
@@ -93,6 +96,8 @@ class UserController extends Controller
             'user' => $user,
             'activity' => $activity,
             'mailReady' => $mailSettings->isReady(),
+            'wallet' => $canViewWallet ? $user->wallet()->first() : null,
+            'walletAppearance' => $canViewWallet ? $walletAppearance->values() : null,
         ]);
     }
 

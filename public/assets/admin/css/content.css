@@ -1246,8 +1246,42 @@
 .user-game-placeholder p { margin: 0 0 16px; color: var(--muted); font-size: 12px; }
 .user-action-card form { margin: 0; }
 .user-action-card .button { width: 100%; }
-.user-mail-warning { margin: 0 0 14px; }
-.user-mail-actions { display: grid; gap: 9px; }
+.user-mail-card h2,
+.user-wallet-card h2 { margin-bottom: var(--admin-space-3); }
+.user-mail-card .user-mail-warning {
+    margin: 0 0 var(--admin-space-3);
+    padding: var(--admin-space-2) var(--admin-space-3);
+    font-size: var(--admin-text-caption);
+}
+.user-mail-actions { display: grid; gap: var(--admin-space-2); }
+.user-wallet-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+}
+.user-wallet-info {
+    display: grid;
+    justify-items: start;
+    gap: var(--admin-space-1);
+    min-width: 0;
+}
+.user-wallet-info small {
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-caption);
+}
+.user-wallet-balance {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-width: 0;
+    font-size: var(--admin-text-title);
+    font-weight: var(--admin-weight-semibold);
+    overflow-wrap: anywhere;
+}
+.user-wallet-balance img { flex-shrink: 0; object-fit: contain; }
+.user-wallet-summary > .button { width: auto; flex-shrink: 0; }
 .user-action-note { display: block; padding: 10px 12px; border-radius: 7px; background: #f0fdf4; color: var(--success); font-size: 11px; font-weight: 700; text-align: center; }
 .user-activity-empty { padding: 20px; border: 1px dashed #cbd5e1; border-radius: 8px; color: var(--muted); text-align: center; }
 .user-activity-table-wrap { overflow-x: auto; }

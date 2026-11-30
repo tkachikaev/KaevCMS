@@ -40,6 +40,38 @@ final class WalletAdministrationTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 
+    public function test_user_details_show_wallet_summary_without_creating_or_modifying_wallets(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $user = User::factory()->create();
+        $url = route('admin.users.show', $user);
+        $walletExisted = $user->wallet()->exists();
+
+        $this->actingAs($owner, 'admin')->get($url)
+            ->assertOk()
+            ->assertSee('data-testid="admin-user-wallet"', false)
+            ->assertSee(route('admin.wallets.show', $user))
+            ->assertSee(format_number(0));
+        $this->assertSame($walletExisted, $user->wallet()->exists());
+        $this->assertDatabaseCount('wallet_entries', 0);
+
+        app(WalletGateway::class)->manualCredit($owner, $user, 1234, 'user-summary-credit', 'Summary test credit');
+        app(WalletGateway::class)->changeBlockStatus($owner, $user, true, 'user-summary-block', 'Summary test block');
+
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')->get($url)
+            ->assertOk()
+            ->assertSee('data-testid="admin-user-wallet"', false)
+            ->assertSee(format_number(1234))
+            ->assertSee(__('Blocked'))
+            ->assertSee(route('admin.wallets.show', $user))
+            ->assertDontSee('admin-wallet-adjustment-form');
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertSame(1234, $user->fresh()->wallet->balance);
+
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Editor]), 'admin')->get($url)
+            ->assertForbidden();
+    }
+
     public function test_owner_credits_then_administrator_debits_with_ledger_and_audit(): void
     {
         $user = User::factory()->create(['name' => 'Wallet Recipient']);
