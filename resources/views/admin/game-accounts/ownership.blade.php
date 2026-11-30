@@ -12,7 +12,9 @@
         <div><dt>{{ __('LoginServer') }}</dt><dd>{{ $server->name }}</dd></div>
         <div><dt>{{ __('Previous owner') }}</dt><dd>{{ $link?->user ? $link->user->name.' · '.$link->user->email.' (#'.$link->user->id.')' : __('Not linked') }}</dd></div>
     </dl>
-    @if(!$verified)
+    @if($link?->password_write_token !== null)
+        <div class="notice notice-warning">{{ __('A previous game password change has not been resolved. Contact the administrator.') }}</div>
+    @elseif(!$verified)
         <div class="notice notice-warning">{{ __('The game account requires verification before ownership can be changed.') }}</div>
     @else
         @if($operation !== 'unlink')

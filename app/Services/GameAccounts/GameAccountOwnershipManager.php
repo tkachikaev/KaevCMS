@@ -10,6 +10,7 @@ use App\Models\CharacterRescueOperation;
 use App\Models\GameAccountOwnershipEvent;
 use App\Models\GameServer;
 use App\Models\LoginServer;
+use App\Models\ModuleState;
 use App\Models\RewardDelivery;
 use App\Models\User;
 use App\Models\UserGameAccount;
@@ -81,9 +82,7 @@ final class GameAccountOwnershipManager
 
             // A disabled module can still have old persisted invitations. Do not
             // change owners until its ownership revision migration is applied.
-            if (Schema::hasTable('module_voting_bindings') && ! Schema::hasColumn('module_voting_bindings', 'ownership_revision')) {
-                $this->reject('Apply the Voting module database update before changing account ownership.');
-            }
+            $this->assertVotingSchema();
 
             // Match the creation flow: users, GameServer, LoginServer, account.
             // Two affected users are locked in ascending ID order.
@@ -230,6 +229,33 @@ final class GameAccountOwnershipManager
         );
 
         return $account;
+    }
+
+    private function assertVotingSchema(): void
+    {
+        if (! Schema::hasTable('module_voting_bindings')) {
+            if (ModuleState::query()->whereKey('voting')->where('enabled', true)->exists()
+                || Schema::hasTable('module_voting_votes')) {
+                $this->reject('Apply the Voting module database update before changing account ownership.');
+            }
+
+            return;
+        }
+        if (! Schema::hasColumn('module_voting_bindings', 'ownership_revision')) {
+            $this->reject('Apply the Voting module database update before changing account ownership.');
+        }
+        $ready = false;
+        foreach (Schema::getIndexes('module_voting_bindings') as $index) {
+            if ($index['unique'] && $index['columns'] === ['project_id', 'user_id', 'user_game_account_id', 'game_server_id']) {
+                $this->reject('Apply the Voting module database update before changing account ownership.');
+            }
+            if ($index['unique'] && $index['columns'] === ['project_id', 'user_id', 'user_game_account_id', 'game_server_id', 'ownership_revision']) {
+                $ready = true;
+            }
+        }
+        if (! $ready) {
+            $this->reject('Apply the Voting module database update before changing account ownership.');
+        }
     }
 
     private function reject(string $message): never

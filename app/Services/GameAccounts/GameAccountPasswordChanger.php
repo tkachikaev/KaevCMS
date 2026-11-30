@@ -34,7 +34,7 @@ final class GameAccountPasswordChanger
                 [$owner, $locked] = $this->lockOwned($user, $account);
                 $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
                 if ($locked->password_write_token !== null) {
-                    throw ValidationException::withMessages(['game_password' => __('Resolve unfinished game account operations before changing ownership.')]);
+                    throw ValidationException::withMessages(['game_password' => __('A previous game password change has not been resolved. Contact the administrator.')]);
                 }
                 $locked->forceFill(['password_write_token' => $token])->save();
             });

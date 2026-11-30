@@ -3156,5 +3156,6 @@
     "Select a CMS user": "Выберите пользователя CMS",
     "Select a GameServer": "Выберите GameServer",
     "Ownership changes do not change game passwords or transfer CMS funds and inventory. The previous owner may still know the game password.": "Смена владельца не меняет игровой пароль и не переносит баланс и веб-инвентарь CMS. Прежний владелец может по-прежнему знать игровой пароль.",
-    "I confirm this change of game account ownership.": "Подтверждаю смену владельца игрового аккаунта."
+    "I confirm this change of game account ownership.": "Подтверждаю смену владельца игрового аккаунта.",
+    "A previous game password change has not been resolved. Contact the administrator.": "Предыдущая смена игрового пароля не завершена. Обратитесь к администратору."
 }

@@ -215,7 +215,7 @@ final class GameAccountController extends Controller
         }
         $normalized = array_map(static fn (string $login): string => Str::lower(trim($login)), $logins);
         $query = UserGameAccount::query()
-            ->select(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status', 'ownership_revision', 'registration_game_server_id'])
+            ->select(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status', 'ownership_revision', 'registration_game_server_id', 'password_write_token'])
             ->where('login_server_id', $server->id)
             ->whereIn('normalized_login', $normalized)
             ->with('user:id,name,email');
