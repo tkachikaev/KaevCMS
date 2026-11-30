@@ -307,15 +307,13 @@ final class GameAccountController extends Controller
 
     /**
      * @template T of array
+     *
      * @param  callable(): T  $read
      * @return T|null
      */
     private function readLogin(LoginServer $server, callable $read): ?array
     {
-        if (
-            $this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)
-            || $this->cooldown->isCoolingDown(self::LOGIN_CATALOGUE, $server->id)
-        ) {
+        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id) || $this->cooldown->isCoolingDown(self::LOGIN_CATALOGUE, $server->id)) {
             return null;
         }
         try {
@@ -330,16 +328,16 @@ final class GameAccountController extends Controller
 
     /**
      * @template T of array
+     *
      * @param  callable(): T  $read
      * @return T|null
      */
     private function readWorld(GameServer $server, callable $read): ?array
     {
-        if (
-            $server->connectionConfigured() === false
-            || $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)
-            || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)
-        ) {
+        if ($server->connectionConfigured() === false) {
+            return null;
+        }
+        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id) || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)) {
             return null;
         }
         try {
