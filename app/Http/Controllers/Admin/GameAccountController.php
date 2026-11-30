@@ -65,6 +65,7 @@ final class GameAccountController extends Controller
         $validated = $request->validate([
             'login_server_id' => ['required', 'integer', 'min:1'],
             'login' => ['required', 'string', 'max:255'],
+            'history_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         ]);
         $server = LoginServer::query()->findOrFail($validated['login_server_id']);
         $login = (string) $validated['login'];
@@ -76,7 +77,7 @@ final class GameAccountController extends Controller
         $links = $this->links($server, [$login]);
         $link = $links['login:'.$login] ?? null;
         $history = $link !== null && $link->game_login === $login
-            ? $link->ownershipEvents()->orderByDesc('revision')->paginate(25, ['*'], 'history_page')->withQueryString()
+            ? $link->ownershipEvents()->orderByDesc('revision')->paginate(25, ['*'], 'history_page')->appends(['login_server_id' => $server->id, 'login' => $login])
             : null;
         $missing = false;
         if ($result !== null) {

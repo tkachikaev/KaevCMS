@@ -2,6 +2,7 @@
 
 namespace Tests\Concerns;
 
+use App\Models\GameAccountOwnershipEvent;
 use App\Models\GameServer;
 use App\Models\LoginServer;
 use App\Models\UserGameAccount;
@@ -10,6 +11,7 @@ trait InteractsWithServerFixtures
 {
     protected function clearServerFixtures(): void
     {
+        GameAccountOwnershipEvent::query()->delete();
         UserGameAccount::query()->delete();
         GameServer::query()->delete();
         LoginServer::query()->delete();

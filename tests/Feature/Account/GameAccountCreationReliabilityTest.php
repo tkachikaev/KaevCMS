@@ -84,6 +84,13 @@ class GameAccountCreationReliabilityTest extends TestCase
         $account->refresh();
         $this->assertSame(UserGameAccount::STATUS_ACTIVE, $account->creation_status);
         $this->assertCount(1, $this->gateway->created);
+        $this->assertDatabaseCount('game_account_ownership_events', 1);
+        $this->assertDatabaseHas('game_account_ownership_events', [
+            'user_game_account_id' => $account->id,
+            'revision' => 0,
+            'action' => 'created',
+            'new_user_id' => $user->id,
+        ]);
     }
 
     public function test_retry_keeps_the_first_prepared_credential_for_salted_passwords(): void

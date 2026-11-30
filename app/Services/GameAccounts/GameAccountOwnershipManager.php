@@ -48,6 +48,9 @@ final class GameAccountOwnershipManager
             throw new AuthorizationException;
         }
         $reason = trim($reason);
+        if (! mb_check_encoding($reason, 'UTF-8')) {
+            throw ValidationException::withMessages(['reason' => __('Enter a reason of up to 500 characters.')]);
+        }
         if (! mb_check_encoding($login, 'UTF-8') || trim($login) !== $login || $login === ''
             || mb_strlen($login) > 45 || preg_match('/[\x00-\x1f\x7f]/', $login) !== 0
             || $expectedRevision < 0 || ($expectedAccountId === null && $expectedRevision !== 0)) {
