@@ -284,7 +284,42 @@
     .database-test-check code { grid-column: 2; }
 }
 
-.user-game-accounts-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.user-game-accounts-heading h2{margin:0}.user-game-accounts-list{display:grid;gap:8px;margin-top:14px}.user-game-accounts-list>div{display:flex;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--admin-border,#2b3440);border-radius:8px}.user-game-accounts-list span{color:var(--admin-muted,#8d98a8);text-align:right}
+.user-game-accounts-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.user-game-accounts-heading h2 { margin: 0; }
+.user-game-accounts-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+}
+.user-game-accounts-list > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+}
+.user-game-account-identity {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.user-game-account-identity small {
+    color: var(--admin-text-muted, var(--admin-muted));
+    font-size: var(--admin-text-caption, 12px);
+}
+.user-game-accounts-list > div > .button {
+    width: auto;
+    flex-shrink: 0;
+}
 
 /* Reactive server manager 0.13.12 */
 [wire\:cloak],

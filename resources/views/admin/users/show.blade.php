@@ -61,11 +61,14 @@
                 <div class="user-game-accounts-list">
                     @foreach($user->gameAccounts as $gameAccount)
                         <div>
-                            <strong><a wire:navigate href="{{ route('admin.game-accounts.show', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login]) }}">{{ $gameAccount->game_login }}</a></strong>
-                            <span>{{ $gameAccount->registrationGameServer?->nameFor() ?? $gameAccount->loginServer->name }}</span>
-                            @if(!$gameAccount->isActive())
-                                <span class="status-badge status-badge-warning">{{ __($gameAccount->isFailed() ? 'Failed creation' : 'Pending creation') }}</span>
-                            @endif
+                            <div class="user-game-account-identity">
+                                <strong>{{ $gameAccount->game_login }}</strong>
+                                <small>{{ $gameAccount->registrationGameServer?->chronicle ?: ($gameAccount->registrationGameServer?->nameFor() ?? $gameAccount->loginServer->name) }}</small>
+                                @if(!$gameAccount->isActive())
+                                    <span class="status-badge status-badge-warning">{{ __($gameAccount->isFailed() ? 'Failed creation' : 'Pending creation') }}</span>
+                                @endif
+                            </div>
+                            <x-admin.button wire:navigate compact :href="route('admin.game-accounts.show', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login])" :aria-label="__('Open').' — '.$gameAccount->game_login">{{ __('Open') }}</x-admin.button>
                         </div>
                     @endforeach
                 </div>
