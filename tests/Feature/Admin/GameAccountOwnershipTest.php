@@ -223,6 +223,48 @@ final class GameAccountOwnershipTest extends TestCase
         $this->assertSame(2, $account->ownershipEvents()->count());
     }
 
+    public function test_ownership_write_limit_is_independent_of_navigation_and_other_administrators(): void
+    {
+        [$server, $world] = $this->freshMobiusServerPair();
+        $admin = Admin::factory()->administrator()->create();
+        $otherAdmin = Admin::factory()->administrator()->create();
+        $user = User::factory()->create();
+        $this->gateway->summaries[$server->id.':legacy09'] = [
+            'login' => 'Legacy09', 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+        ];
+        $params = ['login_server_id' => $server->id, 'login' => 'Legacy09', 'operation' => 'link'];
+        $formUrl = route('admin.game-accounts.ownership', $params + ['target_user_id' => $user->id]);
+        $url = route('admin.game-accounts.ownership.update');
+        $payload = $params + [
+            'ownership_revision' => 0,
+            'new_user_id' => $user->id,
+            'registration_game_server_id' => $world->id,
+            'reason' => 'Verified ownership',
+            'confirm_ownership' => '1',
+        ];
+
+        $this->actingAs($admin, 'admin')->actingAs($user, 'web');
+        for ($attempt = 0; $attempt < 12; $attempt++) {
+            $this->get($formUrl)->assertOk();
+        }
+        // Invalid submissions must still consume the independent write budget.
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $this->from($formUrl)->post($url, array_diff_key($payload, ['confirm_ownership' => true]))
+                ->assertSessionHasErrors('confirm_ownership');
+        }
+        $this->post($url, $payload)->assertTooManyRequests();
+        $this->get($formUrl)->assertOk();
+        $this->get(route('admin.game-accounts.index', ['login_server_id' => $server->id]))->assertOk();
+        $this->assertDatabaseCount('user_game_accounts', 0);
+
+        $this->actingAs($otherAdmin, 'admin')->actingAs($user, 'web');
+        $this->post($url, $payload)->assertRedirect(route('admin.game-accounts.show', [
+            'login_server_id' => $server->id, 'login' => 'Legacy09',
+        ]))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('user_game_accounts', ['game_login' => 'Legacy09', 'user_id' => $user->id]);
+        $this->assertDatabaseCount('game_account_ownership_events', 1);
+    }
+
     public function test_ownership_picker_requires_explicit_active_user_selection(): void
     {
         [$server] = $this->freshMobiusServerPair();

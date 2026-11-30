@@ -295,9 +295,16 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        // Named limiters isolate wallet actions from generic admin polling and
-        // use the admin guard even when the same browser has a player session.
-        foreach (['admin-wallet-adjust' => 6, 'admin-wallet-status' => 6, 'admin-wallet-appearance' => 10] as $name => $attempts) {
+        // Named limiters isolate sensitive actions and reads from generic admin
+        // polling and use the admin guard even when a player is also signed in.
+        foreach ([
+            'admin-wallet-adjust' => 6,
+            'admin-wallet-status' => 6,
+            'admin-wallet-appearance' => 10,
+            'admin-game-accounts-read' => 60,
+            'admin-game-accounts-form' => 60,
+            'admin-game-accounts-write' => 10,
+        ] as $name => $attempts) {
             RateLimiter::for($name, static function (Request $request) use ($attempts): Limit {
                 $adminId = $request->user('admin')?->getAuthIdentifier();
                 $identity = $adminId !== null ? 'admin:'.$adminId : 'guest:'.($request->ip() ?? 'unknown');
