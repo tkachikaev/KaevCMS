@@ -3105,7 +3105,6 @@
     "L2J Server LoginServer with SHA-1/Base64 password hashing.": "L2J Server LoginServer с хешированием паролей SHA-1/Base64.",
     "L2J Server GameServer with High Five character statistics.": "L2J Server GameServer со статистикой персонажей High Five.",
     "Browse game accounts directly from the selected LoginServer.": "Просмотр игровых аккаунтов непосредственно из выбранного LoginServer.",
-    "Select a LoginServer.": "Выберите LoginServer.",
     "Game login prefix": "Начало игрового логина",
     "Not linked": "Не привязан",
     "Pending creation": "Ожидает создания",
@@ -3122,7 +3121,6 @@
     "Character data is unavailable for this world.": "Данные персонажей этого мира недоступны.",
     "No GameServers are configured for this LoginServer.": "Для этого LoginServer не настроены GameServer.",
     "Showing :shown of :total characters.": "Показано персонажей: :shown из :total.",
-    "Character count": "Количество персонажей",
     "First page": "Первая страница",
     "Game account details from the selected LoginServer.": "Данные игрового аккаунта из выбранного LoginServer."
 }

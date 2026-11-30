@@ -3105,7 +3105,6 @@
     "L2J Server LoginServer with SHA-1/Base64 password hashing.": "L2J Server LoginServer with SHA-1/Base64 password hashing.",
     "L2J Server GameServer with High Five character statistics.": "L2J Server GameServer with High Five character statistics.",
     "Browse game accounts directly from the selected LoginServer.": "Browse game accounts directly from the selected LoginServer.",
-    "Select a LoginServer.": "Select a LoginServer.",
     "Game login prefix": "Game login prefix",
     "Not linked": "Not linked",
     "Pending creation": "Pending creation",
@@ -3122,7 +3121,6 @@
     "Character data is unavailable for this world.": "Character data is unavailable for this world.",
     "No GameServers are configured for this LoginServer.": "No GameServers are configured for this LoginServer.",
     "Showing :shown of :total characters.": "Showing :shown of :total characters.",
-    "Character count": "Character count",
     "First page": "First page",
     "Game account details from the selected LoginServer.": "Game account details from the selected LoginServer."
 }

@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\Auth\AuthenticatedSessionController as AdminSessionController;
 use App\Http\Controllers\Admin\Auth\TwoFactorChallengeController as AdminTwoFactorChallengeController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\GameAccountController as AdminGameAccountController;
 use App\Http\Controllers\Admin\GameAccountSettingsController as AdminGameAccountSettingsController;
 use App\Http\Controllers\Admin\GameServerConnectionController as AdminGameServerConnectionController;
 use App\Http\Controllers\Admin\GameServerController as AdminGameServerController;
@@ -35,7 +36,6 @@ use App\Http\Controllers\Admin\SystemSettingsController as AdminSystemSettingsCo
 use App\Http\Controllers\Admin\SystemUpdateController as AdminSystemUpdateController;
 use App\Http\Controllers\Admin\ThemeController as AdminThemeController;
 use App\Http\Controllers\Admin\UniversalDriverController as AdminUniversalDriverController;
-use App\Http\Controllers\Admin\GameAccountController as AdminGameAccountController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\WalletAppearanceController as AdminWalletAppearanceController;
 use App\Http\Controllers\Admin\WalletController as AdminWalletController;

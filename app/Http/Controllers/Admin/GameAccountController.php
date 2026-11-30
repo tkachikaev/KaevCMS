@@ -12,12 +12,15 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use Throwable;
 
 final class GameAccountController extends Controller
 {
+    private const LOGIN_CATALOGUE = 'admin-login-catalogue';
+
+    private const GAME_CATALOGUE = 'admin-game-catalogue';
+
     public function __construct(
         private readonly GameAccountGateway $gateway,
         private readonly ExternalServerCooldown $cooldown,
@@ -88,27 +91,45 @@ final class GameAccountController extends Controller
 
     /**
      * @param  list<string>  $logins
-     * @return Collection<string,UserGameAccount>
+     * @return array<string,UserGameAccount>
      */
-    private function links(LoginServer $server, array $logins): Collection
+    private function links(LoginServer $server, array $logins): array
     {
-        return UserGameAccount::query()
+        if ($logins === []) {
+            return [];
+        }
+        $normalized = array_map(static fn (string $login): string => Str::lower(trim($login)), $logins);
+        $query = UserGameAccount::query()
+            ->select(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status'])
             ->where('login_server_id', $server->id)
-            ->whereIn('normalized_login', array_map(static fn (string $login): string => Str::lower(trim($login)), $logins))
-            ->with('user:id,name,email')
-            ->get(['id', 'user_id', 'login_server_id', 'game_login', 'normalized_login', 'creation_status'])
-            ->keyBy(static fn (UserGameAccount $account): string => 'login:'.$account->normalized_login);
+            ->whereIn('normalized_login', $normalized)
+            ->with('user:id,name,email');
+        // Match using the same collation as the unique CMS binding index.
+        // A matched but nonidentical external login is flagged, not assigned.
+        foreach ($normalized as $index => $login) {
+            $query->selectRaw('CASE WHEN normalized_login = ? THEN 1 ELSE 0 END AS catalogue_match_'.$index, [$login]);
+        }
+        $links = [];
+        foreach ($query->get() as $link) {
+            foreach ($logins as $index => $login) {
+                if ((int) $link->getAttribute('catalogue_match_'.$index) === 1) {
+                    $links['login:'.$login] = $link;
+                }
+            }
+        }
+
+        return $links;
     }
 
     /**
      * @param  array{login:string,created_at:string|null,last_active:int,status:string}  $summary
-     * @param  Collection<string,UserGameAccount>  $links
+     * @param  array<string,UserGameAccount>  $links
      * @return array{login:string,created_at:string|null,last_active:string|null,status:string,binding:string,owner:\App\Models\User|null}
      */
-    private function row(array $summary, Collection $links): array
+    private function row(array $summary, array $links): array
     {
         $login = $summary['login'];
-        $link = $links->get('login:'.Str::lower(trim($login)));
+        $link = $links['login:'.$login] ?? null;
         $binding = 'unlinked';
         $owner = null;
         if ($link !== null) {
@@ -170,13 +191,14 @@ final class GameAccountController extends Controller
      */
     private function readLogin(LoginServer $server, callable $read): ?array
     {
-        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)) {
+        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::LOGIN_SERVER, $server->id)
+            || $this->cooldown->isCoolingDown(self::LOGIN_CATALOGUE, $server->id)) {
             return null;
         }
         try {
             return $read();
         } catch (Throwable $exception) {
-            $this->cooldown->trip(ExternalServerCooldown::LOGIN_SERVER, $server->id);
+            $this->cooldown->trip(self::LOGIN_CATALOGUE, $server->id);
             Log::warning('Admin game account read failed.', ['login_server_id' => $server->id, 'exception_class' => $exception::class]);
 
             return null;
@@ -190,7 +212,9 @@ final class GameAccountController extends Controller
      */
     private function readWorld(GameServer $server, callable $read): ?array
     {
-        if (! $server->connectionConfigured() || $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)) {
+        if (! $server->connectionConfigured()
+            || $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)
+            || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)) {
             return null;
         }
         try {
@@ -200,7 +224,7 @@ final class GameAccountController extends Controller
 
             return $read();
         } catch (Throwable $exception) {
-            $this->cooldown->trip(ExternalServerCooldown::GAME_SERVER, $server->id);
+            $this->cooldown->trip(self::GAME_CATALOGUE, $server->id);
             Log::warning('Admin game character read failed.', ['game_server_id' => $server->id, 'exception_class' => $exception::class]);
 
             return null;
