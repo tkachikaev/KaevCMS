@@ -84,10 +84,11 @@ class UserManagementTest extends TestCase
             ->assertSee($user->email)
             ->assertSee('Email подтверждён')
             ->assertSee('Подтверждён email')
-            ->assertSee('Игровые данные');
+            ->assertSee('Игровые аккаунты')
+            ->assertSee('У пользователя пока нет привязанных игровых аккаунтов.');
     }
 
-    public function test_user_detail_does_not_present_pending_creation_as_a_linked_game_account(): void
+    public function test_user_detail_shows_pending_creation_without_ownership_actions(): void
     {
         $admin = $this->createAdmin();
         $user = $this->createUser();
@@ -113,9 +114,23 @@ class UserManagementTest extends TestCase
         $this->actingAs($admin, 'admin')
             ->get('/admin/users/'.$user->id)
             ->assertOk()
-            ->assertSee('Игровые данные')
-            ->assertDontSee('PendingAdmin01')
-            ->assertDontSee($uuid);
+            ->assertSee('Игровые аккаунты')
+            ->assertSee('PendingAdmin01')
+            ->assertSee('Ожидает создания')
+            ->assertDontSee('Перенести аккаунт')
+            ->assertDontSee('Отвязать аккаунт')
+            ->assertDontSee($uuid)
+            ->assertDontSee('prepared-proof');
+
+        $this->assertFalse($user->availableGameAccounts()->whereKey($account->id)->exists());
+
+        foreach (['link', 'transfer', 'unlink'] as $operation) {
+            $this->get(route('admin.game-accounts.ownership', [
+                'login_server_id' => $loginServer->id,
+                'login' => $account->game_login,
+                'operation' => $operation,
+            ]))->assertStatus(409);
+        }
     }
 
     public function test_administrator_can_disable_and_enable_user_without_deleting_account(): void
