@@ -39,21 +39,34 @@ final class GameAccountPasswordChanger
                 $locked->forceFill(['password_write_token' => $token])->save();
             });
 
-            // Never execute a superseded request or retry a DB write
-            // automatically. Only a definitive response clears the barrier.
-            $changed = DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): bool {
-                [$owner, $locked] = $this->lockOwned($user, $account);
-                if ($locked->password_write_token !== $token) {
-                    throw ValidationException::withMessages([
-                        'game_password' => __('The game account is no longer available.'),
-                    ]);
+            // Never execute a superseded request or retry a DB write automatically.
+            $changed = DB::transaction(function () use ($user, $account, $currentPassword, $newPassword, $token): bool|ValidationException {
+                try {
+                    [$owner, $locked] = $this->lockOwned($user, $account);
+                    if ($locked->password_write_token !== $token) {
+                        throw ValidationException::withMessages([
+                            'game_password' => __('The game account is no longer available.'),
+                        ]);
+                    }
+                    $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
+                } catch (ValidationException $exception) {
+                    // No external write was attempted. Clear only this reservation
+                    // and commit the cleanup before returning the validation error.
+                    UserGameAccount::query()->whereKey($account->id)
+                        ->where('password_write_token', $token)
+                        ->update(['password_write_token' => null]);
+
+                    return $exception;
                 }
-                $this->validatePasswords($owner, $locked, $currentPassword, $newPassword);
+                // Exceptions from the external writer must retain the barrier.
                 $changed = $this->gateway->changePassword($locked->loginServer, $locked->game_login, $newPassword);
                 $locked->forceFill(['password_write_token' => null])->save();
 
                 return $changed;
             });
+            if ($changed instanceof ValidationException) {
+                throw $changed;
+            }
             if (! $changed) {
                 throw ValidationException::withMessages([
                     'game_password' => __('The game account was not found on the LoginServer.'),
