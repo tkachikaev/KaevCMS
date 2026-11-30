@@ -11,6 +11,8 @@ use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
+use App\Services\GameAssets\CharacterAppearanceResolver;
+use App\Services\GameWorld\MobiusCharacterLabels;
 use App\Services\Servers\ExternalServerCooldown;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -29,6 +31,8 @@ final class GameAccountController extends Controller
 
     public function __construct(
         private readonly GameAccountGateway $gateway,
+        private readonly CharacterAppearanceResolver $appearances,
+        private readonly MobiusCharacterLabels $labels,
         private readonly ExternalServerCooldown $cooldown,
     ) {}
 
@@ -98,7 +102,17 @@ final class GameAccountController extends Controller
             }
             foreach ($missing ? [] : $server->gameServers()->with('translations')->get() as $world) {
                 $data = $this->readWorld($world, fn (): array => [
-                    'characters' => $this->gateway->characters($world, $login),
+                    'characters' => array_map(
+                        fn (array $character): array => array_merge($character, $this->appearances->resolve(
+                            $world,
+                            $character['race'],
+                            $character['gender'],
+                            $character['class_id'],
+                        ), [
+                            'class_name' => $this->labels->className($character['class_id']),
+                        ]),
+                        $this->gateway->characters($world, $login),
+                    ),
                     'count' => $this->gateway->characterCounts($world, [$login])[0],
                 ]);
                 $worlds[] = ['server' => $world, 'data' => $data];

@@ -43,7 +43,7 @@
             <div class="admin-card-heading">
                 <h2>{{ $world['server']->nameFor() }} — {{ __('Characters') }}</h2>
                 @if($world['data'] !== null)
-                    <span class="status-badge status-badge-muted">{{ $world['data']['count'] }}</span>
+                    <span class="status-badge status-badge-muted admin-num">{{ format_number($world['data']['count']) }}</span>
                 @endif
             </div>
             @if($world['data'] === null)
@@ -57,8 +57,16 @@
                         <tbody>
                             @foreach($world['data']['characters'] as $character)
                                 <tr>
-                                    <td data-label="{{ __('Character') }}">{{ $character['name'] }}</td>
-                                    <td data-label="{{ __('Level') }}">{{ $character['level'] }}</td>
+                                    <td data-label="{{ __('Character') }}">
+                                        <div class="admin-character-identity">
+                                            <x-game-character-avatar :character="$character" class="admin-character-avatar" />
+                                            <div class="admin-character-copy">
+                                                <strong>{{ $character['name'] }}</strong>
+                                                <small>{{ $character['class_name'] }}</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td data-label="{{ __('Level') }}"><strong class="admin-num">{{ format_number($character['level']) }}</strong></td>
                                     <td data-label="{{ __('Status') }}"><span @class(['status-badge', 'status-badge-success' => $character['online'], 'status-badge-muted' => !$character['online']])>{{ $character['online'] ? __('Online') : __('Offline') }}</span></td>
                                 </tr>
                             @endforeach

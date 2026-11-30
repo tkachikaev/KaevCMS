@@ -88,6 +88,8 @@ All spacing is a multiple of 4 px (`--admin-space-1` … `--admin-space-12`: 4, 
 
 The CMS user and game account catalogues share the `admin-filter-bar` filter panel and the `admin-card-list` / `admin-card-row` row system. On wide screens headers and rows use the same grid, with text columns left-aligned and numeric columns right-aligned. On narrow screens game accounts become cards with localized field labels. LoginServer cursor pagination is not replaced with numbered pages or an unverified total count.
 
+Game account details use the same `game-character-avatar` component, appearance resolver and class labels as the player cabinet. Levels come from the existing GameServer reader; when an image is unavailable, the character remains visible with an initial instead.
+
 ## Colours and states
 
 - Use only semantic variables: `--admin-success*`, `--admin-warning*`, `--admin-danger*`, `--admin-info*`, `--admin-primary*`. Each has a dark-theme counterpart.

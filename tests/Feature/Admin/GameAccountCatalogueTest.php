@@ -9,6 +9,8 @@ use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\Concerns\InteractsWithServerFixtures;
 use Tests\Fakes\FakeGameAccountGateway;
 use Tests\TestCase;
@@ -51,6 +53,52 @@ final class GameAccountCatalogueTest extends TestCase
         $this->actingAs($admin, 'admin')->get('/admin/game-accounts/details?login_server_id='.$loginServer->id.'&login=Unlinked123')
             ->assertOk()->assertSee('ExternalCharacter');
         $this->assertDatabaseCount('user_game_accounts', 2);
+    }
+
+    public function test_details_use_shared_character_avatars_and_levels_for_unlinked_accounts(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $root = storage_path('framework/testing/character-assets-'.Str::uuid());
+        config()->set('cms.game_assets.uploads_path', $root);
+
+        try {
+            File::ensureDirectoryExists($root.'/characters/common/human/female');
+            File::put($root.'/characters/common/human/female/mage.webp', 'avatar');
+
+            $gateway = new FakeGameAccountGateway;
+            $gateway->summaries[$loginServer->id.':external123'] = [
+                'login' => 'external123', 'created_at' => null, 'last_active' => 0, 'status' => 'active',
+            ];
+            $gateway->charactersByServer[$world->id] = [
+                ['name' => 'MageCharacter', 'level' => 80, 'race' => 0, 'gender' => 1, 'class_id' => 10, 'online' => true],
+                ['name' => 'FallbackCharacter', 'level' => 5, 'race' => -1, 'gender' => -1, 'class_id' => -1, 'online' => false],
+            ];
+            $gateway->characterCountsByServer[$world->id] = ['external123' => 2];
+            $this->app->instance(GameAccountGateway::class, $gateway);
+
+            $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')
+                ->get('/admin/game-accounts/details?login_server_id='.$loginServer->id.'&login=external123')
+                ->assertOk()
+                ->assertSee('MageCharacter')
+                ->assertSee('FallbackCharacter')
+                ->assertSee('data-character-race="human"', false)
+                ->assertSee('data-character-gender="female"', false)
+                ->assertSee('data-character-archetype="mage"', false)
+                ->assertSee('/uploads/game-assets/characters/common/human/female/mage.webp', false)
+                ->assertViewHas('worlds', function (array $worlds): bool {
+                    $characters = $worlds[0]['data']['characters'];
+
+                    return $characters[0]['level'] === 80
+                        && $characters[0]['class_name'] !== ''
+                        && $characters[1]['level'] === 5
+                        && $characters[1]['avatar_url'] === null;
+                });
+
+            $this->assertSame(1, $gateway->characterCalls);
+            $this->assertDatabaseCount('user_game_accounts', 0);
+        } finally {
+            File::deleteDirectory($root);
+        }
     }
 
     public function test_catalogue_is_restricted_and_unavailable_world_does_not_report_zero(): void
