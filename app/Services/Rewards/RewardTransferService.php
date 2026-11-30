@@ -9,6 +9,7 @@ use App\Models\RewardDelivery;
 use App\Models\RewardDeliveryItem;
 use App\Models\RewardInventoryItem;
 use App\Models\User;
+use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
 use App\Support\Rewards\RewardTransferFailure;
 use Illuminate\Database\QueryException;
@@ -78,7 +79,14 @@ final class RewardTransferService
                 $character,
                 $requestToken,
             ): RewardDelivery {
-                User::query()->lockForUpdate()->findOrFail($user->id);
+                $owner = User::query()->lockForUpdate()->findOrFail($user->id);
+                $account = $owner->availableGameAccounts()->whereKey($character['account_id'])->lockForUpdate()->first();
+                if (! $owner->is_active || ! $account instanceof UserGameAccount
+                    || $account->login_server_id !== $server->login_server_id
+                    || $account->game_login !== $character['account_login']
+                    || $account->ownership_revision !== $character['ownership_revision']) {
+                    throw new RewardTransferException(RewardTransferFailure::CharacterNotOwned);
+                }
 
                 $existing = RewardDelivery::query()
                     ->where('request_token', $requestToken)

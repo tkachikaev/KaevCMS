@@ -128,9 +128,9 @@ final class GameAccountOwnershipManager
 
             if ($account !== null) {
                 if (RewardDelivery::query()->where('user_game_account_id', $account->id)
-                    ->whereIn('status', RewardDelivery::RECONCILABLE_STATUSES)->exists()
+                    ->whereIn('status', RewardDelivery::RECONCILABLE_STATUSES)->lockForUpdate()->first(['id']) !== null
                     || CharacterRescueOperation::query()->where('user_game_account_id', $account->id)
-                        ->where('status', CharacterRescueOperation::STATUS_PENDING)->exists()) {
+                        ->where('status', CharacterRescueOperation::STATUS_PENDING)->lockForUpdate()->first(['id']) !== null) {
                     $this->reject('Resolve unfinished game account operations before changing ownership.');
                 }
                 if (! $account->ownershipEvents()->exists()) {

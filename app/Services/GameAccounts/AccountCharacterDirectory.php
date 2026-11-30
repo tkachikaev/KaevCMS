@@ -47,6 +47,7 @@ use Throwable;
  *     server_id:int,
  *     server_name:string,
  *     account_id:int,
+ *     ownership_revision:int,
  *     account_login:string,
  *     rescue_visible:bool,
  *     rescue_available:bool,
@@ -85,6 +86,7 @@ final class AccountCharacterDirectory
             $gameServer->updated_at?->getTimestamp() ?? 0,
             $account->id,
             $account->updated_at?->getTimestamp() ?? 0,
+            $account->ownership_revision,
         ]);
 
         $failureKey = $cacheKey.':unavailable';
@@ -309,6 +311,7 @@ final class AccountCharacterDirectory
             'server_id' => (int) $server->id,
             'server_name' => $server->nameFor(),
             'account_id' => (int) $account->id,
+            'ownership_revision' => $account->ownership_revision,
             'account_login' => $account->game_login,
             'rescue_visible' => $rescue['enabled'] && $this->rescueGateway->supports($server),
             'rescue_available' => $rescue['enabled']
@@ -326,6 +329,7 @@ final class AccountCharacterDirectory
             $gameServer->updated_at?->getTimestamp() ?? 0,
             $account->id,
             $account->updated_at?->getTimestamp() ?? 0,
+            $account->ownership_revision,
         ]);
 
         Cache::forget($cacheKey);

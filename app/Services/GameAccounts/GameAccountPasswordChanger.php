@@ -6,6 +6,7 @@ use App\Contracts\GameAccountGateway;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +25,21 @@ final class GameAccountPasswordChanger
         string $currentPassword,
         string $newPassword,
     ): void {
+        // Serialize the external password write with ownership changes. Do not
+        // retry this transaction automatically after an external side effect.
+        DB::transaction(function () use ($user, $account, $currentPassword, $newPassword): void {
+            $owner = User::query()->lockForUpdate()->find($user->id);
+            $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
+            if ($owner === null || ! $owner->is_active || $locked === null
+                || $locked->ownership_revision !== $account->ownership_revision) {
+                throw ValidationException::withMessages(['game_password' => __('The game account is no longer available.')]);
+            }
+            $this->changeOwned($owner, $locked, $currentPassword, $newPassword);
+        });
+    }
+
+    private function changeOwned(User $user, UserGameAccount $account, string $currentPassword, string $newPassword): void
+    {
         if (! Hash::check($currentPassword, $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => __('The current personal account password is incorrect.'),

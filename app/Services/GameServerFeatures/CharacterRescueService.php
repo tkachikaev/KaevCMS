@@ -12,6 +12,7 @@ use App\Services\GameAccounts\AccountCharacterDirectory;
 use App\Support\GameServerFeatures\CharacterRescueOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -55,26 +56,46 @@ final class CharacterRescueService
             $characterId,
             $settings,
         ): CharacterRescueOutcome {
-            $cooldown = $this->cooldownOutcome($user, $server, $characterId, $settings['cooldown_hours']);
-            if ($cooldown instanceof CharacterRescueOutcome) {
-                return $cooldown;
-            }
+            // Commit the pending reservation before contacting the game DB.
+            // Ownership changes lock the same owner/account and reject pending operations.
+            $reservation = DB::transaction(function () use ($user, $server, $account, $characterId, $settings): CharacterRescueOperation|CharacterRescueOutcome {
+                $owner = User::query()->lockForUpdate()->find($user->id);
+                $locked = $owner?->availableGameAccounts()->whereKey($account->id)->lockForUpdate()->first();
+                if ($owner === null || ! $owner->is_active || $locked === null
+                    || $locked->ownership_revision !== $account->ownership_revision
+                    || $locked->login_server_id !== $server->login_server_id) {
+                    return new CharacterRescueOutcome(false, 'denied');
+                }
+                if (CharacterRescueOperation::query()->where('user_game_account_id', $locked->id)
+                    ->where('status', CharacterRescueOperation::STATUS_PENDING)->exists()) {
+                    return new CharacterRescueOutcome(false, 'busy');
+                }
+                $cooldown = $this->cooldownOutcome($server, $characterId, $settings['cooldown_hours']);
+                if ($cooldown instanceof CharacterRescueOutcome) {
+                    return $cooldown;
+                }
 
-            $operation = CharacterRescueOperation::query()->create([
-                'operation_uuid' => (string) Str::uuid(),
-                'user_id' => $user->id,
-                'game_server_id' => $server->id,
-                'user_game_account_id' => $account->id,
-                'character_id' => $characterId,
-                'character_name' => 'Character #'.$characterId,
-                'account_login' => $account->game_login,
-                'location_name' => $settings['location_name'],
-                'target_x' => $settings['x'],
-                'target_y' => $settings['y'],
-                'target_z' => $settings['z'],
-                'status' => CharacterRescueOperation::STATUS_PENDING,
-                'requested_at' => now(),
-            ]);
+                return CharacterRescueOperation::query()->create([
+                    'operation_uuid' => (string) Str::uuid(),
+                    'user_id' => $user->id,
+                    'game_server_id' => $server->id,
+                    'user_game_account_id' => $locked->id,
+                    'character_id' => $characterId,
+                    'character_name' => 'Character #'.$characterId,
+                    'account_login' => $locked->game_login,
+                    'location_name' => $settings['location_name'],
+                    'target_x' => $settings['x'],
+                    'target_y' => $settings['y'],
+                    'target_z' => $settings['z'],
+                    'status' => CharacterRescueOperation::STATUS_PENDING,
+                    'requested_at' => now(),
+                ]);
+
+            }, 3);
+            if ($reservation instanceof CharacterRescueOutcome) {
+                return $reservation;
+            }
+            $operation = $reservation;
 
             try {
                 $write = $this->gateway->rescue(
@@ -154,7 +175,6 @@ final class CharacterRescueService
     }
 
     private function cooldownOutcome(
-        User $user,
         GameServer $server,
         int $characterId,
         int $cooldownHours,
@@ -164,7 +184,6 @@ final class CharacterRescueService
         }
 
         $last = CharacterRescueOperation::query()
-            ->where('user_id', $user->id)
             ->where('game_server_id', $server->id)
             ->where('character_id', $characterId)
             ->where('status', CharacterRescueOperation::STATUS_SUCCESS)

@@ -77,6 +77,13 @@ final class DailyRewardClaimService
                     throw new DailyRewardClaimException(DailyRewardClaimFailure::NoRewards);
                 }
 
+                // RewardInventoryService also locks the user. Acquire that lock
+                // before the account, matching the ownership transaction order.
+                $owner = User::query()->lockForUpdate()->find($user->id);
+                if ($owner === null || ! $owner->is_active) {
+                    throw new DailyRewardClaimException(DailyRewardClaimFailure::AccountUnavailable);
+                }
+
                 $account = UserGameAccount::query()
                     ->where('user_id', $user->id)
                     ->where('creation_status', UserGameAccount::STATUS_ACTIVE)

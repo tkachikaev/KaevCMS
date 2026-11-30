@@ -22,8 +22,15 @@ final class RewardDeliveryReconciler
     public function reconcile(RewardDelivery|int $delivery): RewardDelivery
     {
         $deliveryId = $delivery instanceof RewardDelivery ? $delivery->id : $delivery;
+        // No automatic transaction retry: enqueue is an external side effect.
+        return DB::transaction(fn (): RewardDelivery => $this->reconcileLocked($deliveryId));
+    }
+
+    private function reconcileLocked(int $deliveryId): RewardDelivery
+    {
         $delivery = RewardDelivery::query()
             ->with(['gameServer', 'items'])
+            ->lockForUpdate()
             ->findOrFail($deliveryId);
 
         if (! $delivery->canReconcile()) {
