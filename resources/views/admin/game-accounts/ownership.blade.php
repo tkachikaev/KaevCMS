@@ -111,7 +111,7 @@
                 </div>
             </div>
             <dl class="user-definition-list game-account-ownership-summary">
-                <div><dt>{{ __('LoginServer') }}</dt><dd>{{ $server->name }}</dd></div>
+                <div><dt>{{ __('Login server') }}</dt><dd>{{ $server->name }}</dd></div>
                 <div><dt>{{ __('Previous owner') }}</dt><dd>{{ $link?->user ? $link->user->name.' · '.$link->user->email.' (#'.$link->user->id.')' : __('Not linked') }}</dd></div>
             </dl>
         </section>

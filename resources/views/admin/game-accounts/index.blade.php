@@ -15,7 +15,7 @@
             <input id="game-account-search" type="search" name="q" value="{{ $search }}" maxlength="255" placeholder="{{ __('Game login prefix') }}">
         </div>
         <div>
-            <label for="game-account-server">{{ __('LoginServer') }}</label>
+            <label for="game-account-server">{{ __('Login server') }}</label>
             <select id="game-account-server" name="login_server_id">
                 @foreach($servers as $option)
                     <option value="{{ $option->id }}" @selected($server?->id === $option->id)>{{ $option->name }}</option>
@@ -52,7 +52,7 @@
         <div class="admin-card-list game-accounts-list">
             <div class="admin-card-list-header game-account-row game-account-row-header" aria-hidden="true">
                 <span>{{ __('Game login') }}</span>
-                <span>{{ __('LoginServer') }}</span>
+                <span>{{ __('Login server') }}</span>
                 <span>{{ __('CMS user') }}</span>
                 <span>{{ __('Link status') }}</span>
                 <span>{{ __('Created on server') }}</span>
@@ -68,7 +68,7 @@
                         <strong title="{{ $account['login'] }}">{{ $account['login'] }}</strong>
                     </div>
                     <div class="game-account-cell user-list-identity">
-                        <span class="game-account-cell-label">{{ __('LoginServer') }}</span>
+                        <span class="game-account-cell-label">{{ __('Login server') }}</span>
                         <strong title="{{ $server->name }}">{{ $server->name }}</strong>
                     </div>
                     <div class="game-account-cell user-list-identity game-account-owner">

@@ -23,7 +23,7 @@
                     </div>
                 </div>
                 <dl class="user-definition-list">
-                    <div><dt>{{ __('LoginServer') }}</dt><dd>{{ $server->name }}</dd></div>
+                    <div><dt>{{ __('Login server') }}</dt><dd>{{ $server->name }}</dd></div>
                     <div><dt>{{ __('Created on server') }}</dt><dd>{{ $account['created_at'] ?? '—' }}</dd></div>
                     <div><dt>{{ __('Last activity') }}</dt><dd>{{ $account['last_active'] ?? '—' }}</dd></div>
                 </dl>
