@@ -9,9 +9,11 @@ use App\Models\GameServer;
 use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
+use App\Services\Servers\ExternalServerCooldown;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Tests\Concerns\InteractsWithServerFixtures;
 use Tests\Fakes\FakeGameAccountGateway;
 use Tests\TestCase;
@@ -70,6 +72,48 @@ final class GameAccountCatalogueTest extends TestCase
         $this->assertDatabaseCount('user_game_accounts', 2);
     }
 
+    public function test_missing_or_unavailable_account_keeps_local_unlink_action_without_allowing_link(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $owner = User::factory()->create(['name' => 'MissingAccountOwner']);
+        $account = UserGameAccount::factory()->for($owner)->registeredOn($world)->create(['game_login' => 'Missing123']);
+        $gateway = new class extends FakeGameAccountGateway
+        {
+            public bool $unavailable = false;
+
+            public function accountSummary(LoginServer $loginServer, string $login): ?array
+            {
+                if ($this->unavailable) {
+                    throw new RuntimeException('external_unavailable');
+                }
+
+                return null;
+            }
+        };
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $admin = Admin::factory()->create(['role' => AdminRole::Administrator]);
+        $params = ['login_server_id' => $loginServer->id, 'login' => 'Missing123'];
+        $url = route('admin.game-accounts.show', $params);
+        $unlink = route('admin.game-accounts.ownership', $params + ['operation' => 'unlink']);
+        $link = route('admin.game-accounts.ownership', $params + ['operation' => 'link']);
+
+        $this->actingAs($admin, 'admin')->get($url)->assertOk()
+            ->assertSee(__('The game account is no longer present on this LoginServer.'))
+            ->assertSee('MissingAccountOwner')->assertSee($unlink)->assertDontSee($link);
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')
+            ->get($url)->assertOk()->assertSee('MissingAccountOwner')->assertDontSee($unlink);
+
+        $gateway->unavailable = true;
+        $this->actingAs($admin, 'admin')->get($url)->assertOk()
+            ->assertSee(__('The LoginServer account data is unavailable. Try again later.'))
+            ->assertSee($unlink)->assertDontSee($link);
+        $this->get(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'missing123']))
+            ->assertOk()->assertDontSee('MissingAccountOwner');
+        $account->forceFill(['user_id' => null])->save();
+        $this->get($url)->assertOk()->assertDontSee($link)->assertDontSee($unlink);
+        $this->assertSame(0, $gateway->characterCalls);
+    }
+
     public function test_user_details_count_characters_in_batches_by_login_server(): void
     {
         [$loginServer, $world] = $this->freshMobiusServerPair();
@@ -97,6 +141,11 @@ final class GameAccountCatalogueTest extends TestCase
             ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'First123']));
         $this->assertSame(3, $gateway->characterCountCalls);
         $this->assertSame(0, $gateway->characterCalls);
+
+        app(ExternalServerCooldown::class)->trip(ExternalServerCooldown::GAME_SERVER, $secondWorld->id);
+        $this->get($url)->assertOk()
+            ->assertViewHas('characterCounts', fn (array $counts): bool => $counts[$first->id] === null && $counts[$other->id] === 7);
+        $this->assertSame(4, $gateway->characterCountCalls);
 
         $gateway->failCharacters = true;
         $this->get($url)

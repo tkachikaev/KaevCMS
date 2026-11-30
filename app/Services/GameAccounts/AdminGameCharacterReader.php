@@ -29,7 +29,7 @@ final class AdminGameCharacterReader
             return [];
         }
         $worlds = $server->gameServers()->get();
-        if ($worlds->isEmpty()) {
+        if ($worlds->isEmpty() || $worlds->contains(fn (GameServer $world): bool => ! $this->canReadWorld($world))) {
             return null;
         }
         $totals = array_fill(0, count($logins), 0);
@@ -54,10 +54,7 @@ final class AdminGameCharacterReader
      */
     public function readWorld(GameServer $server, callable $read): ?array
     {
-        if ($server->connectionConfigured() === false) {
-            return null;
-        }
-        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id) || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)) {
+        if (! $this->canReadWorld($server)) {
             return null;
         }
         try {
@@ -72,5 +69,12 @@ final class AdminGameCharacterReader
 
             return null;
         }
+    }
+
+    private function canReadWorld(GameServer $server): bool
+    {
+        return $server->connectionConfigured()
+            && ! $this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id)
+            && ! $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id);
     }
 }

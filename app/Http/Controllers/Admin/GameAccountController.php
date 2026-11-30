@@ -152,7 +152,14 @@ final class GameAccountController extends Controller
             }
         }
 
-        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history', 'targetUser'));
+        // A missing external account can still have an exact local binding.
+        // Show its CMS owner without pretending external metadata is available.
+        if ($account === null && $link !== null && $link->game_login === $login) {
+            $account = $this->row(['login' => $login, 'created_at' => null, 'last_active' => 0, 'status' => 'unknown'], $links);
+        }
+        $canChangeOwnership = preg_match('/\A[A-Za-z0-9]{1,45}\z/D', $login) === 1;
+
+        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history', 'targetUser', 'canChangeOwnership'));
     }
 
     public function ownership(Request $request): View

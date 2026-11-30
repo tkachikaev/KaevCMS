@@ -9,7 +9,8 @@
     <div class="notice notice-warning">{{ __('The LoginServer account data is unavailable. Try again later.') }}</div>
 @elseif($missing)
     <div class="notice notice-warning">{{ __('The game account is no longer present on this LoginServer.') }}</div>
-@else
+@endif
+@if($account !== null)
     <div class="user-detail-grid game-account-detail-grid">
         <div class="user-detail-main">
             <section class="form-card user-profile-card">
@@ -28,6 +29,7 @@
                     <div><dt>{{ __('Last activity') }}</dt><dd>{{ $account['last_active'] ?? '—' }}</dd></div>
                 </dl>
             </section>
+            @if(!$missing && !$unavailable)
             @forelse($worlds as $world)
                 <section class="form-card">
                     <div class="admin-card-heading">
@@ -71,6 +73,7 @@
             @empty
                 <div class="admin-empty-state">{{ __('No GameServers are configured for this LoginServer.') }}</div>
             @endforelse
+            @endif
         </div>
         <aside class="user-detail-side">
             <section class="form-card user-action-card game-account-owner-card">
@@ -86,8 +89,8 @@
                         <x-admin.button wire:navigate :href="route('admin.users.show', $account['owner'])">{{ __('User details') }}</x-admin.button>
                     @endif
                 </div>
-                @if(auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
-                    @if(in_array($account['binding'], ['linked', 'unlinked'], true))
+                @if($canChangeOwnership && auth('admin')->user()?->hasPermission(\App\Auth\AdminPermission::UsersManage))
+                    @if($account['binding'] === 'linked' || ($account['binding'] === 'unlinked' && !$missing && !$unavailable))
                         <div class="game-account-owner-actions">
                             @if($account['binding'] === 'unlinked')
                                 <x-admin.button wire:navigate variant="primary" :href="route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => $login, 'operation' => 'link', 'target_user_id' => $targetUser?->id])">{{ __('Link account') }}</x-admin.button>
