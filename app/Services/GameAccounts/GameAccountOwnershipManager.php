@@ -81,15 +81,17 @@ final class GameAccountOwnershipManager
                 throw new AuthorizationException;
             }
 
-            // A disabled module can still have old persisted invitations. Do not
-            // change owners until its ownership revision migration is applied.
-            $this->assertVotingSchema();
-
             // Match the creation flow: users, GameServer, LoginServer, account.
             // Lock discovered owner and requested user in ascending ID order before validating the change.
             $ids = array_values(array_unique(array_filter([$initial?->user_id, $newUserId], static fn (?int $id): bool => $id !== null)));
             sort($ids);
             $users = User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+            // A disabled module can still have old persisted invitations. Check
+            // its schema after the user locks, so a plain read cannot establish
+            // an older MySQL transaction snapshot before the quota is serialized.
+            $this->assertVotingSchema();
+
             $worlds = GameServer::query()->where('login_server_id', $loginServerId)->orderBy('id')->lockForUpdate()->get();
             $world = $registrationGameServerId === null ? null : $worlds->firstWhere('id', $registrationGameServerId);
             $server = LoginServer::query()->lockForUpdate()->findOrFail($loginServerId);
