@@ -115,6 +115,15 @@ final class ExternalGameAccountGateway implements GameAccountGateway
         return $this->withLoginConnection($loginServer, fn (Connection $database, LoginServerDriver $driver): array => $driver->accountPage($database, $prefix, $after, $limit), lookupOnly: true);
     }
 
+    public function characterCounts(GameServer $gameServer, array $logins): array
+    {
+        if (! $this->supportsGameServer($gameServer)) {
+            throw new RuntimeException('The selected GameServer driver does not support characters.');
+        }
+
+        return $this->worldDrivers->resolve($gameServer)->characterCounts($gameServer, $logins);
+    }
+
     public function characters(GameServer $gameServer, string $login): array
     {
         if (! $this->supportsGameServer($gameServer)) {

@@ -34,6 +34,11 @@ class FakeGameAccountGateway implements GameAccountGateway
 
     public int $characterCalls = 0;
 
+    public int $characterCountCalls = 0;
+
+    /** @var array<int,array<string,int>> */
+    public array $characterCountsByServer = [];
+
     /** @var list<array{login_server_id:int,login:string,password:string,email:string}> */
     public array $created = [];
 
@@ -156,6 +161,16 @@ class FakeGameAccountGateway implements GameAccountGateway
         $next = count($accounts) > $limit ? $accounts[$limit - 1]['login'] : null;
 
         return ['accounts' => array_slice($accounts, 0, $limit), 'next_cursor' => $next];
+    }
+
+    public function characterCounts(GameServer $gameServer, array $logins): array
+    {
+        $this->characterCountCalls++;
+        if ($this->failCharacters) {
+            throw new RuntimeException('external_character_query_failed');
+        }
+
+        return array_map(fn (string $login): int => $this->characterCountsByServer[$gameServer->id][$login] ?? 0, $logins);
     }
 
     public function characters(GameServer $gameServer, string $login): array

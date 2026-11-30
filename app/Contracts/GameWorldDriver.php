@@ -20,4 +20,10 @@ interface GameWorldDriver
 
     /** @return list<array<string,mixed>> */
     public function charactersForAccount(GameServer $server, string $accountName, int $limit = 100): array;
+
+    /**
+     * @param  list<string>  $logins
+     * @return list<int> Counts in the same order as the requested logins.
+     */
+    public function characterCounts(GameServer $server, array $logins): array;
 }

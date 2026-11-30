@@ -59,6 +59,11 @@ final class UniversalGameWorldDriver implements GameWorldDriver
         ));
     }
 
+    public function characterCounts(GameServer $server, array $logins): array
+    {
+        return $this->run($server, fn (Connection $db): array => $this->characters->countsForAccounts($db, $this->profile, $logins));
+    }
+
     /**
      * @template TResult
      *

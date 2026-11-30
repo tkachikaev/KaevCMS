@@ -37,4 +37,10 @@ interface GameAccountGateway
 
     /** @return list<array{id:int,name:string,level:int,class_id:int,race:int,gender:int,title:string|null,online:bool,clan:string|null,last_access:int,play_time_seconds:int,pk_kills:int,pvp_kills:int,reputation:int,noble:bool,hero:bool,created_at:CarbonImmutable|null}> */
     public function characters(GameServer $gameServer, string $login): array;
+
+    /**
+     * @param  list<string>  $logins
+     * @return list<int> Counts in the same order as the requested logins.
+     */
+    public function characterCounts(GameServer $gameServer, array $logins): array;
 }

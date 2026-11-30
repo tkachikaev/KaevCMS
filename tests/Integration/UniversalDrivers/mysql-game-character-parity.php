@@ -50,6 +50,9 @@ foreach ($databaseNames as $type => $db) {
             throw new RuntimeException("Character ownership/filter lookup failed for $type/$login.");
         }
     }
+    if ($reader->countsForAccounts($connection, $profile, ['alice', 'bob', 'absent', "alice' OR 1=1 --"]) !== [1, 1, 0, 0]) {
+        throw new RuntimeException("Batched character count or bound login filtering failed for $type.");
+    }
     $alice = $reader->charactersForAccount($connection, $profile, 'alice', 1, 'Interlude')[0];
     $bob = $reader->charactersForAccount($connection, $profile, 'bob', 1, 'Interlude')[0];
     if ((int) $alice['id'] !== ($type === 'rusacis' ? 101 : 201)
@@ -114,7 +117,8 @@ foreach ($databaseNames as $type => $db) {
         }
     }
     unset($requirement);
-    if (count($reader->charactersForAccount($connection, $innerEav, 'alice')) !== 1
+    if ($reader->countsForAccounts($connection, $innerEav, ['alice', 'bob']) !== [1, 0]
+        || count($reader->charactersForAccount($connection, $innerEav, 'alice')) !== 1
         || $reader->charactersForAccount($connection, $innerEav, 'bob') !== []) {
         throw new RuntimeException('Required EAV key did not restrict character eligibility.');
     }

@@ -34,6 +34,57 @@ final class UniversalGameCharacterReader
     }
 
     /**
+     * Count eligible characters for one bounded catalogue page in one query.
+     * Use the same native equality and filters as the single-account reader.
+     * No character rows or account credentials are returned.
+     *
+     * @param  array<string,mixed>  $profile
+     * @param  list<string>  $logins
+     * @return list<int>
+     */
+    public function countsForAccounts(Connection $database, array $profile, array $logins): array
+    {
+        $config = $this->configuration($database, $profile, 'characters');
+        if (! array_is_list($logins) || count($logins) > 100) {
+            throw new ProfileValidationException('Invalid bounded account count request.');
+        }
+        if ($logins === []) {
+            return [];
+        }
+        foreach ($logins as $login) {
+            if ($login === '' || strlen($login) > 1024) {
+                throw new ProfileValidationException('Invalid account login for character count.');
+            }
+        }
+        $characters = $config['characters'];
+        $table = $characters['table'];
+        $owner = $characters['owner'];
+        $id = $characters['fields']['id']['column'];
+        $schema = ProfileSchema::inspect($database, $config['requirements']);
+        if ($schema['missing_required'] !== [] || $owner['identity'] !== 'login'
+            || ! ProfileSchema::identityColumnMatches($database, $table, $owner['column'], 'login')
+            || ! ProfileSchema::hasUniqueColumn($database, $table, $id)) {
+            throw new ProfileValidationException('Character count requires a verified login owner and unique character identity.');
+        }
+        $query = $database->table($table)->whereIn($owner['column'], $logins);
+        GameCharacterFilters::apply($query, $config, $schema['columns'], $table);
+        $grammar = $database->getQueryGrammar();
+        $column = $grammar->wrap($owner['column']);
+        // Bound conditional aggregates preserve the database's native collation
+        // for each login, including differing case in stored owner values.
+        foreach ($logins as $index => $login) {
+            $query->selectRaw('COUNT(CASE WHEN '.$column.' = ? THEN 1 END) AS '.$grammar->wrap('ud_count_'.$index), [$login]);
+        }
+        $row = $query->first();
+        $counts = [];
+        foreach (array_keys($logins) as $index) {
+            $counts[] = (int) ($row->{'ud_count_'.$index} ?? 0);
+        }
+
+        return $counts;
+    }
+
+    /**
      * The identity MUST come from a previously verified LoginServer account.
      * Caller remains responsible for account/character authorization; this
      * reader cannot validate ownership of a CMS user on its own.
