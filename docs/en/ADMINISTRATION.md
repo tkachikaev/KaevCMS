@@ -19,7 +19,7 @@ Administrator sign-in is rate-limited and supports two-factor authentication wit
 
 **Settings → System information** shows the version, scheduler, queues, encryption health, database safety, proxy configuration, and redacted LoginServer/GameServer diagnostics: availability, last successful connection, a safe error class, `SELECT 1` latency, schema profile, driver capabilities, and the state of required and optional tables.
 
-User details include a compact wallet summary with the configured coin icon, balance, status and a Details button. Only administrators with wallet viewing permission see it; viewing does not create a wallet or perform financial operations. Management and history remain in the dedicated Wallets section. The mail card contains only actions applicable to the account and a warning when SMTP is not ready.
+User details include a compact wallet summary with the configured coin icon, balance and a Details button. A status badge is shown only when the wallet is blocked. Only administrators with wallet viewing permission see it; viewing does not create a wallet or perform financial operations. Management and history remain in the dedicated Wallets section. The mail card contains only actions applicable to the account and a warning when SMTP is not ready.
 
 ## Game accounts
 

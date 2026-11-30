@@ -51,7 +51,9 @@ final class WalletAdministrationTest extends TestCase
             ->assertOk()
             ->assertSee('data-testid="admin-user-wallet"', false)
             ->assertSee(route('admin.wallets.show', $user))
-            ->assertSee(format_number(0));
+            ->assertSee(format_number(0))
+            ->assertDontSeeText(__('Available'))
+            ->assertDontSeeText(__('Blocked'));
         $this->assertSame($walletExisted, $user->wallet()->exists());
         $this->assertDatabaseCount('wallet_entries', 0);
 

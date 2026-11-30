@@ -73,7 +73,9 @@
                             <img src="{{ $walletAppearance['icon_url'] }}" width="24" height="24" alt="">
                             <strong class="admin-num">{{ format_number($wallet?->balance ?? 0) }}</strong>
                         </div>
-                        <span @class(['status-badge', 'status-badge-danger' => $wallet?->is_blocked, 'status-badge-success' => !$wallet?->is_blocked])>{{ $wallet?->is_blocked ? __('Blocked') : __('Available') }}</span>
+                        @if($wallet?->is_blocked)
+                            <span class="status-badge status-badge-danger">{{ __('Blocked') }}</span>
+                        @endif
                     </div>
                     <x-admin.button wire:navigate :href="route('admin.wallets.show', $user)">{{ __('Details') }}</x-admin.button>
                 </div>
