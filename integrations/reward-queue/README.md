@@ -24,6 +24,8 @@ The administrator-owned consumer tracks each external queue row:
 
 KaevCMS verifies the immutable payload but does not overwrite or interpret the consumer status during idempotency checks. A consumer-side `failed` row therefore remains evidence that the CMS write succeeded; reusing the same UUID must not create a second delivery.
 
+During ownership changes, CMS persists settlement evidence after verifying every immutable row and terminal status. Terminal rows must never be reopened, replayed or modified; keep queue rows and restore CMS and game database backups consistently. Settlement is not a successful-delivery assertion or an inventory refund.
+
 The server owner chooses the consumer: GameServer plugin/script, stored procedure, scheduled database event, external service, or manual processing. `consumer-template.sql` is intentionally incomplete because object-ID allocation and inventory columns differ between Lineage II distributions.
 
 Operational files:
@@ -57,6 +59,8 @@ KaevCMS хранит результат записи в собственной �
 - `delivered` и `failed` являются конечными статусами поставляемого контракта.
 
 KaevCMS проверяет неизменяемый состав операции, но не перезаписывает и не трактует статус обработчика при идемпотентной проверке. Поэтому строка `failed` со стороны обработчика всё равно подтверждает успешную запись CMS; повторное использование того же UUID не должно создавать вторую выдачу.
+
+При смене владельца CMS сохраняет подтверждение завершения после сверки всех неизменяемых строк и их конечных статусов. Запрещено повторно открывать, выдавать или изменять конечные строки; сохраняйте строки очереди и согласованно восстанавливайте резервные копии CMS и игровой базы. Подтверждение завершения не означает успешную выдачу или возврат предметов в веб-инвентарь.
 
 Владелец сервера сам выбирает обработчик: плагин/скрипт GameServer, хранимую процедуру, событие базы, внешний сервис или ручную обработку. `consumer-template.sql` намеренно не завершён, поскольку генерация object ID и структура игрового инвентаря различаются между сборками Lineage II.
 

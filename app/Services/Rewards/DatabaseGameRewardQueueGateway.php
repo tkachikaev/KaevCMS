@@ -80,13 +80,25 @@ final class DatabaseGameRewardQueueGateway implements GameRewardQueueGateway
                     return false;
                 }
 
+                $expectedByRequest = [];
+                $expectedCount = 0;
                 foreach ($deliveries as $payload) {
                     $expected = $this->rows($payload);
-                    if ($payload->gameServerId !== $server->id || $expected === []) {
+                    if ($payload->gameServerId !== $server->id || $expected === [] || isset($expectedByRequest[$payload->requestUuid])) {
                         return false;
                     }
-                    $actual = $this->existingRows($connection, $payload->requestUuid);
-                    if (! $this->verifyRows($actual, $expected)->isQueued()) {
+                    $expectedByRequest[$payload->requestUuid] = $expected;
+                    $expectedCount += count($expected);
+                }
+
+                $records = $this->rowsForRequests($connection, array_keys($expectedByRequest), $expectedCount + 1);
+                if ($records->count() !== $expectedCount) {
+                    return false;
+                }
+                $actualByRequest = $records->groupBy('request_uuid');
+                foreach ($expectedByRequest as $uuid => $expected) {
+                    $actual = $actualByRequest->get($uuid);
+                    if ($actual === null || ! $this->verifyRows($actual->values(), $expected)->isQueued()) {
                         return false;
                     }
                     foreach ($actual as $row) {
@@ -174,22 +186,34 @@ final class DatabaseGameRewardQueueGateway implements GameRewardQueueGateway
     /** @return Collection<int,array<string,mixed>> */
     private function existingRows(Connection $connection, string $requestUuid): Collection
     {
-        $records = $connection->table(self::TABLE)
-            ->where('request_uuid', $requestUuid)
-            ->orderBy('line_number')
-            ->get([
-                'request_uuid',
-                'line_number',
-                'game_server_id',
-                'source',
-                'cms_user_id',
-                'account_name',
-                'character_id',
-                'character_name',
-                'item_id',
-                'amount',
-                'status',
-            ]);
+        return $this->rowsForRequests($connection, [$requestUuid]);
+    }
+
+    /**
+     * @param  list<string>  $requestUuids
+     * @return Collection<int,array<string,mixed>>
+     */
+    private function rowsForRequests(Connection $connection, array $requestUuids, ?int $limit = null): Collection
+    {
+        $query = $connection->table(self::TABLE)
+            ->whereIn('request_uuid', $requestUuids)
+            ->orderBy('request_uuid')->orderBy('line_number');
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+        $records = $query->get([
+            'request_uuid',
+            'line_number',
+            'game_server_id',
+            'source',
+            'cms_user_id',
+            'account_name',
+            'character_id',
+            'character_name',
+            'item_id',
+            'amount',
+            'status',
+        ]);
 
         /** @var Collection<int,array<string,mixed>> $rows */
         $rows = $records

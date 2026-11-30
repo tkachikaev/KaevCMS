@@ -402,8 +402,31 @@ final class GameAccountOwnershipTest extends TestCase
             $this->assertSame($first->id, $account->fresh()->user_id);
             $this->assertSame(1, $account->ownershipEvents()->count());
         }
+        $delivery = RewardDelivery::query()->where('user_game_account_id', $account->id)->firstOrFail();
+        $this->assertNull($delivery->ownership_settled_at);
+
         $queue->unsettled = false;
         $this->assertNull($manager->change($admin, $server->id, 'Legacy09', $account->id, 1, null, null, 'Detach')->user_id);
+        $this->assertNotNull($delivery->refresh()->ownership_settled_at);
+        $this->assertSame(RewardDelivery::STATUS_QUEUED, $delivery->status);
+
+        $queue->unsettled = true;
+        $second = User::factory()->create();
+        $this->assertSame($second->id, $manager->change($admin, $server->id, 'Legacy09', $account->id, 2, $second->id, $world->id, 'Link')->user_id);
+
+        $newDelivery = $delivery->replicate(['ownership_settled_at']);
+        $newDelivery->forceFill([
+            'operation_uuid' => (string) Str::uuid(),
+            'request_token' => (string) Str::uuid(),
+            'user_id' => $second->id,
+        ])->save();
+        try {
+            $manager->change($admin, $server->id, 'Legacy09', $account->id, 3, null, null, 'Detach');
+            $this->fail('A new unsettled delivery did not prevent detachment.');
+        } catch (ValidationException) {
+            $this->assertSame($second->id, $account->fresh()->user_id);
+            $this->assertNull($newDelivery->refresh()->ownership_settled_at);
+        }
     }
 
     public function test_uncertain_write_resolution_requires_maintenance_and_verification(): void

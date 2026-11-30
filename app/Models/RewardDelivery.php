@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $failure_code
  * @property Carbon|null $requested_at
  * @property Carbon|null $queued_at
+ * @property Carbon|null $ownership_settled_at
  * @property-read User $user
  * @property-read GameServer $gameServer
  * @property-read UserGameAccount|null $gameAccount
@@ -84,6 +85,7 @@ class RewardDelivery extends Model
             'character_id' => 'integer',
             'requested_at' => 'datetime',
             'queued_at' => 'datetime',
+            'ownership_settled_at' => 'datetime',
         ];
     }
 

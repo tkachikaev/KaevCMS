@@ -122,6 +122,31 @@ class GameRewardQueueGatewayTest extends TestCase
         $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$payload]));
     }
 
+    public function test_settlement_batch_requires_exact_terminal_rows_for_every_request(): void
+    {
+        $this->createQueueSchema();
+        $first = $this->payload();
+        $second = new RewardQueuePayload(
+            requestUuid: '9c622f5c-928a-4ee1-9b92-9d6f32a347b8',
+            gameServerId: $first->gameServerId,
+            cmsUserId: $first->cmsUserId,
+            accountName: $first->accountName,
+            characterId: $first->characterId,
+            characterName: $first->characterName,
+            items: $first->items,
+        );
+        $this->gateway->enqueue($this->server, $first);
+        $this->gateway->enqueue($this->server, $second);
+        $rows = DB::connection('reward_queue_test')->table('kaev_reward_queue');
+        (clone $rows)->where('request_uuid', $first->requestUuid)->update(['status' => 'delivered']);
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$first, $second]));
+        (clone $rows)->where('request_uuid', $second->requestUuid)->update(['status' => 'failed']);
+        $this->assertTrue($this->gateway->deliveriesSettled($this->server, [$second, $first]));
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$first, $first]));
+        (clone $rows)->where('request_uuid', $second->requestUuid)->where('line_number', 1)->update(['amount' => 999]);
+        $this->assertFalse($this->gateway->deliveriesSettled($this->server, [$first, $second]));
+    }
+
     public function test_reusing_request_uuid_with_different_payload_is_rejected(): void
     {
         $this->createQueueSchema();

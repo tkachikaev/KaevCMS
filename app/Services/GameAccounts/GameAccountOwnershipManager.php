@@ -160,10 +160,11 @@ final class GameAccountOwnershipManager
                         ->where('status', CharacterRescueOperation::STATUS_PENDING)->lockForUpdate()->first(['id']) !== null) {
                     $this->reject('Resolve unfinished game account operations before changing ownership.');
                 }
-                // CMS queued means handed off, not delivered. Check the game
-                // queue on every world with previously queued deliveries.
+                // Only exact, terminal external rows prove settlement. Terminal
+                // rows cannot be reopened under the consumer contract.
                 $queued = RewardDelivery::query()->where('user_game_account_id', $account->id)
-                    ->where('status', RewardDelivery::STATUS_QUEUED);
+                    ->where('status', RewardDelivery::STATUS_QUEUED)
+                    ->whereNull('ownership_settled_at');
                 if ((clone $queued)->whereNotIn('game_server_id', $worlds->modelKeys())->lockForUpdate()->first(['id']) !== null) {
                     $this->reject('Resolve unfinished game account operations before changing ownership.');
                 }
@@ -174,6 +175,9 @@ final class GameAccountOwnershipManager
                             if (! $this->rewardQueue->deliveriesSettled($queuedWorld, $payloads)) {
                                 $this->reject('Resolve unfinished game account operations before changing ownership.');
                             }
+                            RewardDelivery::query()->whereKey($deliveries->modelKeys())
+                                ->where('status', RewardDelivery::STATUS_QUEUED)->whereNull('ownership_settled_at')
+                                ->toBase()->update(['ownership_settled_at' => now()]);
                         });
                 }
                 if (! $account->ownershipEvents()->exists()) {
