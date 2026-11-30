@@ -109,7 +109,10 @@ final class GameAccountController extends Controller
             'login_server_id' => ['required', 'integer', 'min:1'],
             'login' => ['required', 'string', 'max:255'],
             'history_page' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'target_user_id' => ['nullable', 'integer', 'min:1'],
         ]);
+        $targetUser = isset($validated['target_user_id']) && auth('admin')->user()?->hasPermission(AdminPermission::UsersManage)
+            ? User::query()->where('is_active', true)->findOrFail($validated['target_user_id'], ['id', 'name', 'email']) : null;
         $server = LoginServer::query()->findOrFail($validated['login_server_id']);
         $login = (string) $validated['login'];
         // Wrap the nullable result so a missing account differs from a failed connection.
@@ -120,7 +123,7 @@ final class GameAccountController extends Controller
         $links = $this->links($server, [$login]);
         $link = $links['login:'.$login] ?? null;
         $history = $link !== null && $link->game_login === $login
-            ? $link->ownershipEvents()->orderByDesc('revision')->paginate(25, ['*'], 'history_page')->appends(['login_server_id' => $server->id, 'login' => $login])
+            ? $link->ownershipEvents()->orderByDesc('revision')->paginate(25, ['*'], 'history_page')->appends(['login_server_id' => $server->id, 'login' => $login, 'target_user_id' => $targetUser?->id])
             : null;
         $missing = false;
         if ($result !== null) {
@@ -149,7 +152,7 @@ final class GameAccountController extends Controller
             }
         }
 
-        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history'));
+        return view('admin.game-accounts.show', compact('server', 'login', 'account', 'worlds', 'unavailable', 'missing', 'history', 'targetUser'));
     }
 
     public function ownership(Request $request): View

@@ -40,7 +40,12 @@ final class GameAccountCatalogueTest extends TestCase
         $this->app->instance(GameAccountGateway::class, $gateway);
         $admin = Admin::factory()->create(['role' => AdminRole::Administrator]);
         $this->actingAs($admin, 'admin')->get('/admin/game-accounts?login_server_id='.$loginServer->id)
-            ->assertOk()->assertViewHas('accounts', function (array $accounts) use ($owner): bool {
+            ->assertOk()
+            ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'Linked123']))
+            ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'Unlinked123']))
+            ->assertDontSee('data-ud-menu', false)
+            ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $loginServer->id, 'login' => 'Linked123', 'operation' => 'transfer']))
+            ->assertViewHas('accounts', function (array $accounts) use ($owner): bool {
                 return count($accounts) === 2
                     && $accounts[0]['owner']?->id === $owner->id
                     && $accounts[0]['character_count'] === 2
@@ -58,6 +63,9 @@ final class GameAccountCatalogueTest extends TestCase
             ->assertOk()->assertViewHas('accounts', []);
         $this->actingAs($admin, 'admin')->get('/admin/game-accounts/details?login_server_id='.$loginServer->id.'&login=Unlinked123')
             ->assertOk()->assertSee('ExternalCharacter');
+        $this->get(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'Unlinked123', 'target_user_id' => $owner->id]))
+            ->assertOk()
+            ->assertSee(route('admin.game-accounts.ownership', ['login_server_id' => $loginServer->id, 'login' => 'Unlinked123', 'operation' => 'link', 'target_user_id' => $owner->id]));
         $this->assertDatabaseCount('user_game_accounts', 2);
     }
 
