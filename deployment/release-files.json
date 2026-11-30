@@ -140,6 +140,7 @@
         "app/Services/Diagnostics/DiagnosticPackageBuilder.php",
         "app/Services/Diagnostics/DiagnosticPackageFile.php",
         "app/Services/Diagnostics/DiagnosticRedactor.php",
+        "app/Services/GameAccounts/AdminGameCharacterReader.php",
         "app/Services/GameAccounts/ExternalGameAccountGateway.php",
         "app/Services/GameAccounts/GameAccountOwnershipManager.php",
         "app/Services/GameAccounts/GameAccountProvisioner.php",

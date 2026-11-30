@@ -10,6 +10,7 @@ use App\Models\GameServer;
 use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
+use App\Services\GameAccounts\AdminGameCharacterReader;
 use App\Services\GameAccounts\GameAccountOwnershipManager;
 use App\Services\GameAssets\CharacterAppearanceResolver;
 use App\Services\GameWorld\MobiusCharacterLabels;
@@ -27,14 +28,13 @@ final class GameAccountController extends Controller
 {
     private const LOGIN_CATALOGUE = 'admin-login-catalogue';
 
-    private const GAME_CATALOGUE = 'admin-game-catalogue';
-
     private const CATALOGUE_PAGE_SIZE = 50;
 
     private const FILTER_SCAN_PAGES = 4;
 
     public function __construct(
         private readonly GameAccountGateway $gateway,
+        private readonly AdminGameCharacterReader $characterReader,
         private readonly CharacterAppearanceResolver $appearances,
         private readonly MobiusCharacterLabels $labels,
         private readonly ExternalServerCooldown $cooldown,
@@ -92,7 +92,7 @@ final class GameAccountController extends Controller
             }
 
             if ($accounts !== []) {
-                $counts = $this->counts($server, array_column($accounts, 'login'));
+                $counts = $this->characterReader->counts($server, array_column($accounts, 'login'));
                 $countsComplete = $counts !== null;
                 foreach ($accounts as $index => $account) {
                     $accounts[$index] = $account + ['character_count' => $counts[$index] ?? null];
@@ -134,7 +134,7 @@ final class GameAccountController extends Controller
                 $account = $this->row($summary, $links);
             }
             foreach ($missing ? [] : $server->gameServers()->with('translations')->get() as $world) {
-                $data = $this->readWorld($world, fn (): array => [
+                $data = $this->characterReader->readWorld($world, fn (): array => [
                     'characters' => array_map(
                         fn (array $character): array => array_merge($character, $this->appearances->resolve(
                             $world,
@@ -331,33 +331,6 @@ final class GameAccountController extends Controller
     }
 
     /**
-     * @param  list<string>  $logins
-     * @return list<int>|null
-     */
-    private function counts(LoginServer $server, array $logins): ?array
-    {
-        if ($logins === []) {
-            return [];
-        }
-        $worlds = $server->gameServers()->get();
-        if ($worlds->isEmpty()) {
-            return null;
-        }
-        $totals = array_fill(0, count($logins), 0);
-        foreach ($worlds as $world) {
-            $counts = $this->readWorld($world, fn (): array => $this->gateway->characterCounts($world, $logins));
-            if ($counts === null || count($counts) !== count($totals)) {
-                return null;
-            }
-            foreach ($counts as $index => $count) {
-                $totals[$index] += $count;
-            }
-        }
-
-        return $totals;
-    }
-
-    /**
      * @template T of array
      *
      * @param  callable(): T  $read
@@ -373,34 +346,6 @@ final class GameAccountController extends Controller
         } catch (Throwable $exception) {
             $this->cooldown->trip(self::LOGIN_CATALOGUE, $server->id);
             Log::warning('Admin game account read failed.', ['login_server_id' => $server->id, 'exception_class' => $exception::class]);
-
-            return null;
-        }
-    }
-
-    /**
-     * @template T of array
-     *
-     * @param  callable(): T  $read
-     * @return T|null
-     */
-    private function readWorld(GameServer $server, callable $read): ?array
-    {
-        if ($server->connectionConfigured() === false) {
-            return null;
-        }
-        if ($this->cooldown->isCoolingDown(ExternalServerCooldown::GAME_SERVER, $server->id) || $this->cooldown->isCoolingDown(self::GAME_CATALOGUE, $server->id)) {
-            return null;
-        }
-        try {
-            if ($this->gateway->supportsGameServer($server) === false) {
-                return null;
-            }
-
-            return $read();
-        } catch (Throwable $exception) {
-            $this->cooldown->trip(self::GAME_CATALOGUE, $server->id);
-            Log::warning('Admin game character read failed.', ['game_server_id' => $server->id, 'exception_class' => $exception::class]);
 
             return null;
         }

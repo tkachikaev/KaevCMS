@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Auth\AdminRole;
 use App\Contracts\GameAccountGateway;
 use App\Models\Admin;
+use App\Models\GameServer;
 use App\Models\LoginServer;
 use App\Models\User;
 use App\Models\UserGameAccount;
@@ -67,6 +68,40 @@ final class GameAccountCatalogueTest extends TestCase
             ->assertOk()
             ->assertSee(route('admin.game-accounts.ownership', ['login_server_id' => $loginServer->id, 'login' => 'Unlinked123', 'operation' => 'link', 'target_user_id' => $owner->id]));
         $this->assertDatabaseCount('user_game_accounts', 2);
+    }
+
+    public function test_user_details_count_characters_in_batches_by_login_server(): void
+    {
+        [$loginServer, $world] = $this->freshMobiusServerPair();
+        $secondWorld = GameServer::factory()->for($loginServer)->create();
+        $otherLogin = LoginServer::factory()->create();
+        $otherWorld = GameServer::factory()->for($otherLogin)->create();
+        $user = User::factory()->create();
+        $first = UserGameAccount::factory()->for($user)->registeredOn($world)->create(['game_login' => 'First123']);
+        $second = UserGameAccount::factory()->for($user)->registeredOn($world)->create(['game_login' => 'Second123']);
+        $other = UserGameAccount::factory()->for($user)->registeredOn($otherWorld)->create(['game_login' => 'First123']);
+        $gateway = new FakeGameAccountGateway;
+        $gateway->characterCountsByServer = [
+            $world->id => ['First123' => 3],
+            $secondWorld->id => ['First123' => 2],
+            $otherWorld->id => ['First123' => 7],
+        ];
+        $this->app->instance(GameAccountGateway::class, $gateway);
+        $url = route('admin.users.show', $user);
+
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Administrator]), 'admin')
+            ->get($url)
+            ->assertOk()
+            ->assertViewHas('characterCounts', fn (array $counts): bool => $counts[$first->id] === 5 && $counts[$second->id] === 0 && $counts[$other->id] === 7)
+            ->assertSee(__('Characters'))
+            ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $loginServer->id, 'login' => 'First123']));
+        $this->assertSame(3, $gateway->characterCountCalls);
+        $this->assertSame(0, $gateway->characterCalls);
+
+        $gateway->failCharacters = true;
+        $this->get($url)
+            ->assertOk()
+            ->assertViewHas('characterCounts', fn (array $counts): bool => array_key_exists($first->id, $counts) && $counts[$first->id] === null);
     }
 
     public function test_binding_filter_continues_across_bounded_source_pages(): void

@@ -212,7 +212,7 @@ final class GameAccountOwnershipTest extends TestCase
         $this->get(route('admin.users.show', $user))
             ->assertOk()
             ->assertSee('Legacy07')
-            ->assertSee(__('Open'))
+            ->assertSee(__('Details'))
             ->assertSee(route('admin.game-accounts.show', ['login_server_id' => $server->id, 'login' => 'Legacy07']))
             ->assertDontSee(route('admin.game-accounts.index', ['target_user_id' => $user->id]))
             ->assertDontSee(route('admin.game-accounts.ownership', ['login_server_id' => $server->id, 'login' => 'Legacy07', 'operation' => 'transfer']))

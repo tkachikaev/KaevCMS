@@ -288,33 +288,38 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--admin-space-3);
+    padding-bottom: var(--admin-space-3);
+    border-bottom: 1px solid var(--admin-border);
+    margin-bottom: var(--admin-space-3);
 }
-.user-game-accounts-heading h2 { margin: 0; }
-.user-game-accounts-list {
-    display: grid;
-    gap: 8px;
-    margin-top: 14px;
+.user-game-accounts-card .user-game-accounts-heading h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
 }
+.user-game-accounts-list { display: grid; }
 .user-game-accounts-list > div {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid var(--admin-border);
-    border-radius: 8px;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-3) 0;
 }
+.user-game-accounts-list > div:first-child { padding-top: 0; }
+.user-game-accounts-list > div:last-child { padding-bottom: 0; }
+.user-game-accounts-list > div + div { border-top: 1px solid var(--admin-border); }
 .user-game-account-identity {
     display: grid;
     justify-items: start;
-    gap: 4px;
+    gap: var(--admin-space-1);
     min-width: 0;
     overflow-wrap: anywhere;
 }
 .user-game-account-identity small {
-    color: var(--admin-text-muted, var(--admin-muted));
-    font-size: var(--admin-text-caption, 12px);
+    color: var(--admin-text-muted);
+    font-size: var(--admin-text-caption);
 }
 .user-game-accounts-list > div > .button {
     width: auto;

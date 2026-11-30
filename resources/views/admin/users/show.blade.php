@@ -82,7 +82,10 @@
             </section>
         @endif
         <section class="form-card user-action-card user-game-accounts-card">
-            <div class="user-game-accounts-heading"><h2>{{ __('Game accounts') }}</h2><span class="status-badge status-badge-muted">{{ $user->gameAccounts->count() }}</span></div>
+            <div class="user-game-accounts-heading">
+                <h2>{{ __('Game accounts') }}</h2>
+                <span class="status-badge status-badge-muted admin-num">{{ format_number($user->gameAccounts->count()) }}</span>
+            </div>
             @if($user->gameAccounts->isEmpty())
                 <p>{{ __('The user has no linked game accounts yet.') }}</p>
             @else
@@ -92,11 +95,13 @@
                             <div class="user-game-account-identity">
                                 <strong>{{ $gameAccount->game_login }}</strong>
                                 <small>{{ $gameAccount->registrationGameServer?->chronicle ?: ($gameAccount->registrationGameServer?->nameFor() ?? $gameAccount->loginServer->name) }}</small>
-                                @if(!$gameAccount->isActive())
+                                @if($gameAccount->isActive())
+                                    <small>{{ __('Characters') }}: <span class="admin-num">{{ isset($characterCounts[$gameAccount->id]) ? format_number($characterCounts[$gameAccount->id]) : '—' }}</span></small>
+                                @else
                                     <span class="status-badge status-badge-warning">{{ __($gameAccount->isFailed() ? 'Failed creation' : 'Pending creation') }}</span>
                                 @endif
                             </div>
-                            <x-admin.button wire:navigate compact :href="route('admin.game-accounts.show', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login])" :aria-label="__('Open').' — '.$gameAccount->game_login">{{ __('Open') }}</x-admin.button>
+                            <x-admin.button wire:navigate :href="route('admin.game-accounts.show', ['login_server_id' => $gameAccount->login_server_id, 'login' => $gameAccount->game_login])" :aria-label="__('Details').' — '.$gameAccount->game_login">{{ __('Details') }}</x-admin.button>
                         </div>
                     @endforeach
                 </div>

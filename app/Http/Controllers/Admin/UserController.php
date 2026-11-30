@@ -6,7 +6,9 @@ use App\Auth\AdminPermission;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
+use App\Services\GameAccounts\AdminGameCharacterReader;
 use App\Services\MailSettings;
 use App\Services\Wallet\WalletAppearanceSettings;
 use Illuminate\Http\RedirectResponse;
@@ -63,10 +65,24 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(User $user, MailSettings $mailSettings, WalletAppearanceSettings $walletAppearance): View
-    {
+    public function show(
+        User $user,
+        MailSettings $mailSettings,
+        WalletAppearanceSettings $walletAppearance,
+        AdminGameCharacterReader $characterReader,
+    ): View {
         $user->load(['gameAccounts.loginServer', 'gameAccounts.registrationGameServer.translations']);
         $canViewWallet = (bool) auth('admin')->user()?->hasPermission(AdminPermission::WalletView);
+        $characterCounts = [];
+        foreach ($user->gameAccounts->filter(fn (UserGameAccount $account): bool => $account->isActive())->groupBy('login_server_id') as $accounts) {
+            foreach ($accounts->chunk(50) as $chunk) {
+                $batch = $chunk->values();
+                $counts = $characterReader->counts($batch->firstOrFail()->loginServer, $batch->pluck('game_login')->all());
+                foreach ($batch as $index => $account) {
+                    $characterCounts[$account->id] = $counts[$index] ?? null;
+                }
+            }
+        }
 
         $activity = AuditLog::query()
             ->where(function ($query) use ($user): void {
@@ -96,6 +112,7 @@ class UserController extends Controller
             'user' => $user,
             'activity' => $activity,
             'mailReady' => $mailSettings->isReady(),
+            'characterCounts' => $characterCounts,
             'wallet' => $canViewWallet ? $user->wallet()->first() : null,
             'walletAppearance' => $canViewWallet ? $walletAppearance->values() : null,
         ]);
