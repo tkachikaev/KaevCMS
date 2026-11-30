@@ -342,8 +342,15 @@ final class GameAccountProvisioner
     private function quotaStillAvailable(UserGameAccount $account, int $maximumAccounts): bool
     {
         return DB::transaction(function () use ($account, $maximumAccounts): bool {
+            // Match account creation and ownership changes: owner before account.
+            if ($account->user_id === null) {
+                throw new GameAccountCreationException(GameAccountCreationFailure::LinkConflict, $account);
+            }
+            $user = User::query()->lockForUpdate()->findOrFail($account->user_id);
             $locked = UserGameAccount::query()->lockForUpdate()->findOrFail($account->id);
-            $user = User::query()->lockForUpdate()->findOrFail($locked->user_id);
+            if ($locked->user_id !== $user->id) {
+                throw new GameAccountCreationException(GameAccountCreationFailure::LinkConflict, $locked);
+            }
 
             return $user->gameAccountsCountingTowardLimit()
                 ->where('id', '!=', $locked->id)
