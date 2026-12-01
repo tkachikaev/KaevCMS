@@ -642,7 +642,7 @@
     "Database backup": "Database backup",
     "Database charset": "Database charset",
     "Database TLS CA certificate": "Database TLS CA certificate",
-    "CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.": "CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.",
+    "CA filename in storage/app/database-ca or the configured private directory. Empty disables TLS. Server identity is always verified.": "CA filename in storage/app/database-ca or the configured private directory. Empty disables TLS. Server identity is always verified.",
     "Host, port, database, user, password, charset and TLS settings will be taken from the LoginServer.": "Host, port, database, user, password, charset and TLS settings will be taken from the LoginServer.",
     "Database check failed": "Database check failed",
     "Database connection": "Database connection",

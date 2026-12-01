@@ -52,7 +52,7 @@ class GameServerConnectionSettingsTest extends TestCase
 
     public function test_game_server_can_use_selected_login_server_database_connection(): void
     {
-        $loginServer = LoginServer::query()->create($this->loginServerValues());
+        $loginServer = LoginServer::query()->create($this->loginServerValues() + ['database_tls_ca' => 'login-ca.pem']);
         $gameServer = GameServer::query()->firstOrFail();
 
         $this->actingAs($this->createAdmin(), 'admin')
@@ -70,6 +70,7 @@ class GameServerConnectionSettingsTest extends TestCase
         $this->assertSame('l2j_mobius', $gameServer->driver);
         $this->assertTrue($gameServer->use_login_server_connection);
         $this->assertNull($gameServer->database_host);
+        $this->assertNull($gameServer->database_tls_ca);
         $this->assertTrue($gameServer->connectionConfigured());
     }
 

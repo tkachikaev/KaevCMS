@@ -250,6 +250,35 @@ final class ConnectionActivationTest extends TestCase
         app(GameServerDatabaseGateway::class)->run($stale, static fn (): never => throw new RuntimeException('Stale connection reached external operation.'));
     }
 
+    public function test_tls_change_requires_reverification_of_login_and_inherited_game_profiles(): void
+    {
+        $probe = new FakeExternalDatabaseConnectionTester;
+        $this->app->instance(ExternalDatabaseConnectionTester::class, $probe);
+        $login = LoginServer::factory()->create(['driver' => 'rusacis']);
+        $game = GameServer::factory()->create(['driver' => 'rusacis', 'login_server_id' => $login->id, 'use_login_server_connection' => true]);
+        $activation = app(UniversalDriverActivation::class);
+        $activation->apply($login);
+        $activation->apply($game);
+
+        $login = app(LoginServerAdministration::class)->save($login, [
+            'name' => $login->name, 'driver' => $login->driver,
+            'database_host' => $login->database_host, 'database_port' => $login->database_port,
+            'database_name' => $login->database_name, 'database_username' => $login->database_username,
+            'database_charset' => $login->database_charset, 'database_password' => '',
+            'database_tls_ca' => 'login-ca.pem',
+        ])['server'];
+
+        $this->assertSame('driver_verification_required', $login->database_error);
+        $this->assertNull($game->refresh()->database_checked_at);
+        $this->assertSame('driver_verification_required', app(GameServerAdministration::class)->testStored($game)['error']);
+
+        $activation->apply($login);
+        $this->assertSame('login-ca.pem', $probe->connection['tls_ca'] ?? null);
+        $activation->apply($game->refresh());
+        $this->assertSame('login-ca.pem', $probe->connection['tls_ca'] ?? null);
+        $this->assertTrue($game->refresh()->databaseVerified());
+    }
+
     public function test_resolved_game_driver_refuses_a_different_snapshot_before_querying(): void
     {
         $server = GameServer::factory()->create(['driver' => 'rusacis']);

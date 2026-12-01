@@ -10,6 +10,7 @@ use Illuminate\Database\Schema\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use Mockery;
 use PDO;
 use PDOStatement;
@@ -254,8 +255,8 @@ class MySqlExternalDatabaseConnectionTesterTest extends TestCase
 
     public function test_tls_probe_and_runtime_refuse_plaintext_even_if_pdo_connects(): void
     {
-        $caAttribute = defined('Pdo\\Mysql::ATTR_SSL_CA') ? 'Pdo\\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA';
-        $verifyAttribute = defined('Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT') ? 'Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT' : 'PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT';
+        $caAttribute = defined('Pdo\Mysql::ATTR_SSL_CA') ? 'Pdo\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA';
+        $verifyAttribute = defined('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT') ? 'Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT' : 'PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT';
         if (! extension_loaded('mysqlnd') || ! extension_loaded('openssl') || ! defined($caAttribute) || ! defined($verifyAttribute)) {
             $this->markTestSkipped('PDO MySQL TLS options are unavailable.');
         }
@@ -290,7 +291,7 @@ class MySqlExternalDatabaseConnectionTesterTest extends TestCase
                     $this->assertSame('tls_connection_failed', $report['error']);
                 } else {
                     try {
-                        app(MySqlExternalConnection::class)->run('tls_test_', $values, static fn (): never => throw new \\LogicException('Unencrypted session reached the application.'));
+                        app(MySqlExternalConnection::class)->run('tls_test_', $values, static fn (): never => throw new LogicException('Unencrypted session reached the application.'));
                         $this->fail('The unencrypted runtime connection was accepted.');
                     } catch (RuntimeException $exception) {
                         $this->assertSame('External database TLS was not negotiated.', $exception->getMessage());

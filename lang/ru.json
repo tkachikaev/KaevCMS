@@ -642,7 +642,7 @@
     "Database backup": "Резервная копия базы данных",
     "Database charset": "Кодировка базы данных",
     "Database TLS CA certificate": "CA-сертификат базы данных (TLS)",
-    "CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.": "Имя CA-файла в закрытом каталоге сертификатов базы. Оставьте пустым, чтобы отключить TLS. При включённом TLS подлинность сервера проверяется обязательно.",
+    "CA filename in storage/app/database-ca or the configured private directory. Empty disables TLS. Server identity is always verified.": "Имя CA-файла в storage/app/database-ca или настроенном закрытом каталоге. Пустое поле отключает TLS. Подлинность сервера проверяется обязательно.",
     "Host, port, database, user, password, charset and TLS settings will be taken from the LoginServer.": "Хост, порт, база, пользователь, пароль, кодировка и настройки TLS будут взяты из LoginServer.",
     "Database check failed": "Не удалось проверить базу",
     "Database connection": "Подключение к базе данных",

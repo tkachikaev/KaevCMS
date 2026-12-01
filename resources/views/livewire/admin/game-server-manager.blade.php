@@ -315,7 +315,7 @@
                                             <div class="form-group">
                                                 <label for="live_game_tls_ca">{{ __('Database TLS CA certificate') }}</label>
                                                 <input id="live_game_tls_ca" type="text" maxlength="255" autocomplete="off" placeholder="mysql-ca.pem" wire:model="databaseTlsCa">
-                                                <small>{{ __('CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.') }}</small>
+                                                <small>{{ __('CA filename in storage/app/database-ca or the configured private directory. Empty disables TLS. Server identity is always verified.') }}</small>
                                                 @error('databaseTlsCa')<small class="admin-field-error">{{ $message }}</small>@enderror
                                             </div>
                                         </div>

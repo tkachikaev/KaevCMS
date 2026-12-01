@@ -51,6 +51,7 @@ final class MySqlExternalConnection
             || ! defined($caAttribute) || ! defined($verifyAttribute)) {
             throw new RuntimeException('External database TLS requires PDO MySQL with mysqlnd and OpenSSL.');
         }
+
         return [(int) constant($caAttribute) => $path, (int) constant($verifyAttribute) => true];
     }
 
@@ -74,8 +75,9 @@ final class MySqlExternalConnection
         $options = [
             PDO::ATTR_TIMEOUT => max(1, min(30, (int) config('cms.external_database.connect_timeout_seconds', 3))),
         ];
-        if (($values['tls_ca'] ?? '') !== '') {
-            $options += self::tlsOptions($values['tls_ca'], $values['host'], $values['database']);
+        $tlsCa = $values['tls_ca'] ?? '';
+        if ($tlsCa !== '') {
+            $options += self::tlsOptions($tlsCa, $values['host'], $values['database']);
         }
 
         return [
