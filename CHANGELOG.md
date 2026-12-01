@@ -1,10 +1,16 @@
 # Changelog
 
+## 0.63.1 - 2026-12-01
+
+- Security: update Laravel to 13.44.1, Symfony HTTP Kernel to 7.4.25, Mailer and Routing to 7.4.24, and their locked dependencies to address reported security advisories.
+
+- Aurelia: load shared editable content styles before Livewire navigation so download cards can render with the correct responsive layout.
+- Browser checks: wait for the responsive card layout without relaxing the desktop or mobile requirements.
+- Development: GitHub Actions Quality is manual-only; update developer documentation and security regression minimums.
+
 ## 0.63.0 - 2026-11-30
 
 Release candidate for acceptance, including the unpublished 0.62.0 changes. Apply core database migrations and Voting 0.6.0 module migrations under **Admin → Modules** before using the new account ownership functionality. Player access to Voting is off by default.
-
-- Security: update Laravel to 13.44.1, Symfony HTTP Kernel to 7.4.25, Mailer and Routing to 7.4.24, and their locked dependencies to address reported security advisories.
 
 - Drivers: replace separate Mobius/RUSaCis PHP implementations with one validated JSON runtime. Existing bundled identifiers remain supported; custom drivers require verification and application to each connection.
 - Driver editor: one account table, basic character fields, configurable related tables and key/value sources, hero/castle mappings, import/export and automatic schema requirements. MySQL/MariaDB only; SQL Server/PTS is not supported.

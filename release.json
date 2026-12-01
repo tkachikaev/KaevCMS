@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "version": "0.63.0",
-  "previous_version": "0.61.1",
-  "released_at": "2026-11-30",
+  "version": "0.63.1",
+  "previous_version": "0.63.0",
+  "released_at": "2026-12-01",
   "recovery_floor_version": "0.42.4",
   "cumulative_base_version": "0.42.4",
-  "apply_script": "deployment/windows/apply-0.63.0.ps1",
+  "apply_script": "deployment/windows/apply-0.63.1.ps1",
   "update_script": "deployment/windows/update.ps1",
-  "previous_apply_script": "deployment/windows/apply-0.61.1.ps1",
-  "previous_apply_sha256": "cd77f348959aae7218728c04520c22382f67fcd1c3b36945bc63c7128e97e27c",
+  "previous_apply_script": "deployment/windows/apply-0.63.0.ps1",
+  "previous_apply_sha256": "ea4a94d5c61ca79d20fa0d9155477d4dca7842bacaff7b73b3739c79d1bcea27",
   "composer_lock": {
     "previous_sha256": "c02752f429551bcf19cd2c112c042cc4984dcf849182d9bad90f6040af3bc0ff",
     "current_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33"
