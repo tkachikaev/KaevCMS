@@ -1,7 +1,4 @@
 @extends('theme::layouts.app')
-@push('head')
-    <link rel="stylesheet" href="{{ asset('assets/css/downloads.css') }}?v={{ cms_version() }}&ui=editable-content" data-navigate-track>
-@endpush
 @section('scene', 'page')
 @section('title'){{ $page->seoTitleFor().' — '.site_name() }}@endsection
 @if ($page->seoDescriptionFor() !== '')

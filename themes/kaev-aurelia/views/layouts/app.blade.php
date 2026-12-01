@@ -31,6 +31,8 @@
     <script src="{{ theme_asset('js/scheme.js') }}" data-navigate-once></script>
     <link rel="stylesheet" href="{{ theme_asset('css/app.css') }}&feedback=inline&ui=mobile-portrait" data-navigate-track>
     <link rel="stylesheet" href="{{ theme_asset('css/dark.css') }}" data-navigate-track>
+    {{-- Keep shared content styles loaded before Livewire replaces page content. --}}
+    <link rel="stylesheet" href="{{ asset('assets/css/downloads.css') }}?v={{ cms_version() }}&ui=editable-content" data-navigate-track>
     <script src="{{ theme_asset('js/app.js') }}&ui=mobile-portrait" defer data-navigate-track data-navigate-once></script>
     @livewireStyles
     @stack('head')

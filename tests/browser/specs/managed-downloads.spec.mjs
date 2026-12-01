@@ -72,12 +72,15 @@ test('the whole download page is visually editable, responsive and recoverable w
                 await expect(cards.first().getByRole('link')).toHaveAttribute('href', 'https://files.example.test/client.zip');
                 await expect(cards.first().getByRole('link')).toHaveText(locale === 'ru' ? 'Загрузить наш клиент' : 'Get our client');
                 await expect(cards.nth(1).getByRole('link')).toHaveAttribute('href', 'https://files.example.test/patch.zip');
-                const boxes = await cards.evaluateAll(elements => elements.map(element => {
-                    const box = element.getBoundingClientRect(); return { y: box.y, width: box.width };
-                }));
-                expect(Math.abs(boxes[0].width - boxes[1].width)).toBeLessThan(1);
-                if (width < 680) expect(boxes[1].y).toBeGreaterThan(boxes[0].y);
-                else expect(boxes[0].y).toBe(boxes[1].y);
+                // Navigation can expose the new DOM before the browser finishes layout.
+                await expect.poll(async () => {
+                    const boxes = await cards.evaluateAll(elements => elements.map(element => {
+                        const box = element.getBoundingClientRect();
+                        return { y: box.y, width: box.width };
+                    }));
+                    if (boxes.length !== 2 || Math.abs(boxes[0].width - boxes[1].width) >= 1) return false;
+                    return width < 680 ? boxes[1].y > boxes[0].y : boxes[0].y === boxes[1].y;
+                }, { message: `${theme}: download cards at ${width}px must use the responsive layout` }).toBe(true);
                 expect(await visitor.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
                 expect(await cards.first().getByRole('link').evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(42);
             }
