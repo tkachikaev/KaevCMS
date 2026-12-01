@@ -152,11 +152,14 @@ class ReleaseMetadataTest extends TestCase
         $packages = collect(array_merge($lock['packages'] ?? [], $lock['packages-dev'] ?? []))->keyBy('name');
         // Fixed versions from the vendors' published 2026 security advisories.
         $minimumVersions = [
-            'laravel/framework' => '13.30.0',
+            'laravel/framework' => '13.40.0',
             'league/commonmark' => '2.10.2',
             'league/flysystem' => '3.35.3',
             'livewire/livewire' => '4.3.4',
             'symfony/http-foundation' => '7.4.19',
+            'symfony/http-kernel' => '7.4.24',
+            'symfony/mailer' => '7.4.24',
+            'symfony/routing' => '7.4.24',
             'symfony/yaml' => '7.4.18',
         ];
         foreach ($minimumVersions as $name => $minimum) {
