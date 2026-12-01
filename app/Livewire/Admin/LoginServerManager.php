@@ -8,6 +8,7 @@ use App\Models\LoginServer;
 use App\Services\AuditLogger;
 use App\Services\Servers\ExternalDatabaseInformation;
 use App\Services\Servers\LoginServerAdministration;
+use App\Services\Servers\MySqlExternalConnection;
 use App\Services\Servers\ServerDriverRegistry;
 use App\Services\Servers\UniversalDriverActivation;
 use App\Support\UniversalDrivers\DriverProfileCatalog;
@@ -45,6 +46,8 @@ class LoginServerManager extends Component
     public string $databasePassword = '';
 
     public string $databaseCharset = 'utf8mb4';
+
+    public string $databaseTlsCa = '';
 
     public string $serviceHost = '';
 
@@ -94,6 +97,7 @@ class LoginServerManager extends Component
         $this->databaseUsername = $server->database_username;
         $this->databasePassword = '';
         $this->databaseCharset = $server->database_charset;
+        $this->databaseTlsCa = (string) $server->database_tls_ca;
         $this->serviceHost = trim((string) $server->service_host);
         $this->servicePort = (string) ($server->service_port ?? 2106);
         $this->connectionReport = null;
@@ -277,6 +281,7 @@ class LoginServerManager extends Component
             'databaseUsername' => ['required', 'string', 'max:128'],
             'databasePassword' => ['nullable', 'string', 'max:1024'],
             'databaseCharset' => ['required', Rule::in(['utf8mb4', 'utf8', 'latin1', 'cp1251'])],
+            'databaseTlsCa' => MySqlExternalConnection::tlsCaRules(),
             'serviceHost' => ['nullable', 'string', 'max:255'],
             'servicePort' => ['required', 'integer', 'between:1,65535'],
         ];
@@ -294,6 +299,7 @@ class LoginServerManager extends Component
             'databaseUsername' => __('Database username'),
             'databasePassword' => __('Database password'),
             'databaseCharset' => __('Database charset'),
+            'databaseTlsCa' => __('Database TLS CA certificate'),
             'serviceHost' => __('Service host'),
             'servicePort' => __('Service port'),
         ];
@@ -314,6 +320,7 @@ class LoginServerManager extends Component
             'database_username' => trim((string) $validated['databaseUsername']),
             'database_password' => (string) ($validated['databasePassword'] ?? ''),
             'database_charset' => trim((string) $validated['databaseCharset']),
+            'database_tls_ca' => $this->nullableString($validated['databaseTlsCa'] ?? null),
             'service_host' => $this->nullableString($validated['serviceHost'] ?? null),
             'service_port' => (int) $validated['servicePort'],
             'monitor_status' => 'unknown',
@@ -360,6 +367,7 @@ class LoginServerManager extends Component
         $this->databaseUsername = '';
         $this->databasePassword = '';
         $this->databaseCharset = 'utf8mb4';
+        $this->databaseTlsCa = '';
         $this->serviceHost = '';
         $this->servicePort = '2106';
         $this->activeTab = 'general';

@@ -15,6 +15,7 @@ final class ServerAuditValues
         'database_username' => 'database_account_changed',
         'database_password' => 'database_authentication_changed',
         'database_charset' => 'database_charset_changed',
+        'database_tls_ca' => 'database_tls_changed',
         'service_host' => 'service_address_changed',
         'service_port' => 'service_port_changed',
     ];
@@ -74,6 +75,7 @@ final class ServerAuditValues
             'database_username' => $server->database_username,
             'database_password' => $server->databasePassword(),
             'database_charset' => $server->database_charset,
+            'database_tls_ca' => $server->database_tls_ca,
             'service_host' => $server->service_host,
             'service_port' => $server->service_port,
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Servers\MySqlExternalConnection;
 use App\Services\Servers\ServerDriverRegistry;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +22,7 @@ class SaveGameServerConnectionRequest extends AdminFormRequest
             'database_username' => ['nullable', 'required_if:use_login_server_connection,0', 'string', 'max:128'],
             'database_password' => ['nullable', 'string', 'max:1024'],
             'database_charset' => ['nullable', 'required_if:use_login_server_connection,0', Rule::in(['utf8mb4', 'utf8', 'latin1', 'cp1251'])],
+            'database_tls_ca' => MySqlExternalConnection::tlsCaRules(),
         ];
     }
 
@@ -37,6 +39,7 @@ class SaveGameServerConnectionRequest extends AdminFormRequest
             'database_username' => __('Database username'),
             'database_password' => __('Database password'),
             'database_charset' => __('Database charset'),
+            'database_tls_ca' => __('Database TLS CA certificate'),
         ];
     }
 

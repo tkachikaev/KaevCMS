@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Servers\MySqlExternalConnection;
 use App\Services\Servers\ServerDriverRegistry;
 use Illuminate\Validation\Rule;
 
@@ -20,6 +21,7 @@ class SaveLoginServerRequest extends AdminFormRequest
             'database_username' => ['required', 'string', 'max:128'],
             'database_password' => ['nullable', 'string', 'max:1024'],
             'database_charset' => ['required', Rule::in(['utf8mb4', 'utf8', 'latin1', 'cp1251'])],
+            'database_tls_ca' => MySqlExternalConnection::tlsCaRules(),
         ];
     }
 
@@ -35,6 +37,7 @@ class SaveLoginServerRequest extends AdminFormRequest
             'database_username' => __('Database username'),
             'database_password' => __('Database password'),
             'database_charset' => __('Database charset'),
+            'database_tls_ca' => __('Database TLS CA certificate'),
         ];
     }
 

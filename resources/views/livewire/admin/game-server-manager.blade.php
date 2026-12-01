@@ -271,7 +271,7 @@
                                         <input type="checkbox" wire:model.live="useLoginServerConnection">
                                         <span>
                                             <strong>{{ __('Use the selected LoginServer database parameters') }}</strong>
-                                            <small>{{ __('Host, port, database, user, password and charset will be taken from the LoginServer.') }}</small>
+                                            <small>{{ __('Host, port, database, user, password, charset and TLS settings will be taken from the LoginServer.') }}</small>
                                         </span>
                                     </label>
 
@@ -311,6 +311,12 @@
                                                     @endforeach
                                                 </select>
                                                 @error('databaseCharset')<small class="admin-field-error">{{ $message }}</small>@enderror
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="live_game_tls_ca">{{ __('Database TLS CA certificate') }}</label>
+                                                <input id="live_game_tls_ca" type="text" maxlength="255" autocomplete="off" placeholder="mysql-ca.pem" wire:model="databaseTlsCa">
+                                                <small>{{ __('CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.') }}</small>
+                                                @error('databaseTlsCa')<small class="admin-field-error">{{ $message }}</small>@enderror
                                             </div>
                                         </div>
                                     @endif

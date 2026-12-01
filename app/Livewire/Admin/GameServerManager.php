@@ -142,6 +142,8 @@ class GameServerManager extends Component
 
     public string $databaseCharset = 'utf8mb4';
 
+    public string $databaseTlsCa = '';
+
     public string $serviceHost = '';
 
     public string $servicePort = '7777';

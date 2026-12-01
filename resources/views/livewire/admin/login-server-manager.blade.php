@@ -193,6 +193,12 @@
                                     </select>
                                     @error('databaseCharset')<small class="admin-field-error">{{ $message }}</small>@enderror
                                 </div>
+                                <div class="form-group">
+                                    <label for="live_login_tls_ca">{{ __('Database TLS CA certificate') }}</label>
+                                    <input id="live_login_tls_ca" type="text" maxlength="255" autocomplete="off" placeholder="mysql-ca.pem" wire:model="databaseTlsCa">
+                                    <small>{{ __('CA file in the private database certificate directory. Leave empty to disable TLS. Server identity is always verified when TLS is enabled.') }}</small>
+                                    @error('databaseTlsCa')<small class="admin-field-error">{{ $message }}</small>@enderror
+                                </div>
                             </div>
                         </section>
                     </div>

@@ -36,6 +36,7 @@ final class LoginServerAdministration
      */
     public function test(array $values, string $name, ?LoginServer $server = null): array
     {
+        $values += ['database_tls_ca' => $server?->database_tls_ca];
         if ($server instanceof LoginServer && trim((string) ($values['database_password'] ?? '')) === '') {
             $values['database_password'] = $server->databasePassword() ?? '';
         }
@@ -52,6 +53,7 @@ final class LoginServerAdministration
      */
     public function save(?LoginServer $server, array $values): array
     {
+        $values += ['database_tls_ca' => $server?->database_tls_ca];
         $key = (string) ($values['driver'] ?? '');
         $custom = ! isset((new BundledProfileCatalog)->all()['login:'.$key]);
         if (! $custom) {
@@ -131,12 +133,12 @@ final class LoginServerAdministration
             $driverChanged = $locked->driver !== $payload['driver'];
             $beforeTarget = [
                 $locked->database_host, $locked->database_port, $locked->database_name,
-                $locked->database_username, $locked->databasePassword(), $locked->database_charset,
+                $locked->database_username, $locked->databasePassword(), $locked->database_charset, $locked->database_tls_ca,
             ];
             $locked->update($payload);
             $afterTarget = [
                 $locked->database_host, $locked->database_port, $locked->database_name,
-                $locked->database_username, $locked->databasePassword(), $locked->database_charset,
+                $locked->database_username, $locked->databasePassword(), $locked->database_charset, $locked->database_tls_ca,
             ];
             if ($driverChanged) {
                 app(UniversalDriverActivation::class)->invalidate($locked);
@@ -238,6 +240,7 @@ final class LoginServerAdministration
             'database_username' => trim((string) ($values['database_username'] ?? '')),
             'database_password' => (string) ($values['database_password'] ?? ''),
             'database_charset' => trim((string) ($values['database_charset'] ?? 'utf8mb4')),
+            'database_tls_ca' => $this->nullableString($values['database_tls_ca'] ?? null),
             'monitor_status' => 'unknown',
             'monitor_failures' => 0,
             'monitor_checked_at' => null,

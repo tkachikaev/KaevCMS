@@ -65,6 +65,7 @@ final class GameServerFormSchema
                 'databaseName' => ['required', 'string', 'max:64'],
                 'databaseUsername' => ['required', 'string', 'max:128'],
                 'databaseCharset' => ['required', Rule::in(['utf8mb4', 'utf8', 'latin1', 'cp1251'])],
+                'databaseTlsCa' => MySqlExternalConnection::tlsCaRules(),
             ];
         }
 
@@ -173,6 +174,7 @@ final class GameServerFormSchema
             'databaseUsername' => __('Database username'),
             'databasePassword' => __('Database password'),
             'databaseCharset' => __('Database charset'),
+            'databaseTlsCa' => __('Database TLS CA certificate'),
             'serviceHost' => __('Service host'),
             'servicePort' => __('Service port'),
         ];
@@ -249,6 +251,7 @@ final class GameServerFormSchema
             'database_username' => trim((string) ($validated['databaseUsername'] ?? '')),
             'database_password' => (string) ($validated['databasePassword'] ?? ''),
             'database_charset' => trim((string) ($validated['databaseCharset'] ?? 'utf8mb4')),
+            'database_tls_ca' => $this->nullableString($validated['databaseTlsCa'] ?? null),
             'service_host' => $this->nullableString($validated['serviceHost'] ?? null),
             'service_port' => (int) ($validated['servicePort'] ?? 7777),
         ];

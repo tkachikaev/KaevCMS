@@ -68,6 +68,7 @@ final class GameServerAdministration
         ?GameServer $server,
         string $targetName,
     ): array {
+        $values += ['database_tls_ca' => $server?->database_tls_ca];
         if ($server instanceof GameServer
             && ! (bool) ($values['use_login_server_connection'] ?? true)
             && trim((string) ($values['database_password'] ?? '')) === '') {
@@ -91,6 +92,9 @@ final class GameServerAdministration
         string $connectionMode = self::CONNECTION_PRESERVE,
         ?array $connectionValues = null,
     ): array {
+        if ($connectionValues !== null) {
+            $connectionValues += ['database_tls_ca' => $server?->database_tls_ca];
+        }
         if ($connectionMode === self::CONNECTION_CONNECT && is_array($connectionValues) &&
             ! isset((new BundledProfileCatalog)->all()['game:'.(string) ($connectionValues['driver'] ?? '')])) {
             $login = LoginServer::query()->findOrFail((int) ($connectionValues['login_server_id'] ?? 0));
@@ -191,6 +195,7 @@ final class GameServerAdministration
     /** @param array<string, mixed> $connectionValues */
     public function updateConnection(GameServer $server, array $connectionValues): GameServer
     {
+        $connectionValues += ['database_tls_ca' => $server->database_tls_ca];
         $custom = ! isset((new BundledProfileCatalog)->all()['game:'.(string) ($connectionValues['driver'] ?? '')]);
         if ($custom) {
             $login = LoginServer::query()->findOrFail((int) ($connectionValues['login_server_id'] ?? 0));
@@ -323,6 +328,7 @@ final class GameServerAdministration
             'database_name' => $useLoginConnection ? null : trim((string) ($values['database_name'] ?? '')),
             'database_username' => $useLoginConnection ? null : trim((string) ($values['database_username'] ?? '')),
             'database_charset' => $useLoginConnection ? null : trim((string) ($values['database_charset'] ?? 'utf8mb4')),
+            'database_tls_ca' => $useLoginConnection ? null : $this->nullableString($values['database_tls_ca'] ?? null),
             'database_status' => 'unknown',
             'database_error' => null,
             'database_checked_at' => null,
@@ -394,6 +400,7 @@ final class GameServerAdministration
             'database_username' => null,
             'database_password' => null,
             'database_charset' => null,
+            'database_tls_ca' => null,
             'service_host' => null,
             'service_port' => null,
             'database_status' => 'unknown',
