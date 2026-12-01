@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property string $database_username
  * @property string|null $database_password
  * @property string $database_charset
+ * @property string|null $database_tls_ca
  * @property string|null $service_host
  * @property int|null $service_port
  * @property string $database_status
@@ -50,6 +51,7 @@ class LoginServer extends Model
         'database_username',
         'database_password',
         'database_charset',
+        'database_tls_ca',
         'service_host',
         'service_port',
         'database_status',
@@ -70,6 +72,7 @@ class LoginServer extends Model
 
     protected $hidden = [
         'database_password',
+        'database_tls_ca',
     ];
 
     protected function casts(): array

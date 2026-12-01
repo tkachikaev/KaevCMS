@@ -159,6 +159,11 @@ final class ConnectionProfileSnapshots
             'db_charset' => $target->database_charset,
         ];
 
+        // Preserve the existing fingerprint for non-TLS connections.
+        if (($target->database_tls_ca ?? '') !== '') {
+            $values['db_tls_ca'] = $target->database_tls_ca;
+        }
+
         return hash_hmac('sha256', json_encode($values, JSON_THROW_ON_ERROR), $key);
     }
 

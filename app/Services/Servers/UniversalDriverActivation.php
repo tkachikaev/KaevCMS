@@ -34,6 +34,7 @@ final class UniversalDriverActivation
                     'database_username' => $locked->database_username,
                     'database_password' => $locked->databasePassword() ?? '',
                     'database_charset' => $locked->database_charset,
+                    'database_tls_ca' => $locked->database_tls_ca,
                 ], $profile);
             } else {
                 $locked->loadMissing('loginServer');
@@ -49,6 +50,7 @@ final class UniversalDriverActivation
                     'database_username' => $locked->database_username,
                     'database_password' => $locked->databasePassword() ?? '',
                     'database_charset' => $locked->database_charset,
+                    'database_tls_ca' => $locked->database_tls_ca,
                 ], $login, $profile);
             }
 

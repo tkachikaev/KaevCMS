@@ -32,7 +32,7 @@ final class MySqlGameServerDatabase implements GameServerDatabaseGateway
         ), fn (Connection $database) => $callback($database, $snapshot));
     }
 
-    /** @return array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string} */
+    /** @return array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null} */
     private function connectionValues(GameServer $server): array
     {
         $loginServer = $server->loginServer;
@@ -48,6 +48,7 @@ final class MySqlGameServerDatabase implements GameServerDatabaseGateway
                 'username' => trim((string) $loginServer->database_username),
                 'password' => $loginServer->databasePassword() ?? '',
                 'charset' => trim((string) $loginServer->database_charset),
+                'tls_ca' => $loginServer->database_tls_ca,
             ];
         }
 
@@ -58,6 +59,7 @@ final class MySqlGameServerDatabase implements GameServerDatabaseGateway
             'username' => trim((string) $server->database_username),
             'password' => $server->databasePassword() ?? '',
             'charset' => trim((string) $server->database_charset),
+            'tls_ca' => $server->database_tls_ca,
         ];
     }
 }

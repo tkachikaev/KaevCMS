@@ -121,6 +121,7 @@ final class ServerConnectionTester
                 'database_username' => $loginServer->database_username,
                 'database_password' => $loginServer->databasePassword() ?? '',
                 'database_charset' => $loginServer->database_charset,
+                'database_tls_ca' => $loginServer->database_tls_ca,
             ] : $values;
         $report = $this->testUniversalProfile(ProfileDatabaseEncoding::apply($this->credentials($connectionValues), $profile), $profile);
         $report = $this->withDriver($report, $profile['id'], $profile['name'], true);
@@ -151,6 +152,7 @@ final class ServerConnectionTester
                 'database_username' => $server->database_username,
                 'database_password' => $server->databasePassword() ?? '',
                 'database_charset' => $server->database_charset,
+                'database_tls_ca' => $server->database_tls_ca,
             ], $active);
         }
 
@@ -167,6 +169,7 @@ final class ServerConnectionTester
             'database_username' => $server->database_username,
             'database_password' => $server->databasePassword() ?? '',
             'database_charset' => $server->database_charset,
+            'database_tls_ca' => $server->database_tls_ca,
         ], useCatalogOverride: false);
     }
 
@@ -190,6 +193,7 @@ final class ServerConnectionTester
                 'database_username' => $loginServer->database_username,
                 'database_password' => $loginServer->databasePassword() ?? '',
                 'database_charset' => $loginServer->database_charset,
+                'database_tls_ca' => $loginServer->database_tls_ca,
             ]
             : $values;
 
@@ -236,6 +240,7 @@ final class ServerConnectionTester
                 'database_username' => $server->database_username,
                 'database_password' => $server->databasePassword() ?? '',
                 'database_charset' => $server->database_charset,
+                'database_tls_ca' => $server->database_tls_ca,
             ], $loginServer, $active);
         }
 
@@ -254,6 +259,7 @@ final class ServerConnectionTester
             'database_username' => $server->database_username,
             'database_password' => $server->databasePassword() ?? '',
             'database_charset' => $server->database_charset,
+            'database_tls_ca' => $server->database_tls_ca,
         ], $loginServer, useCatalogOverride: false);
     }
 
@@ -270,7 +276,7 @@ final class ServerConnectionTester
     }
 
     /**
-     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}  $connection
+     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}  $connection
      * @param  array<string,mixed>  $profile
      * @return array<string,mixed>
      */
@@ -291,11 +297,11 @@ final class ServerConnectionTester
 
     /**
      * @param  array<string, mixed>  $values
-     * @return array{host: string, port: int, database: string, username: string, password: string, charset: string, collation?: string}
+     * @return array{host: string, port: int, database: string, username: string, password: string, charset: string, collation?: string, tls_ca?: string|null}
      */
     private function credentials(array $values): array
     {
-        return [
+        $credentials = [
             'host' => (string) ($values['database_host'] ?? ''),
             'port' => (int) ($values['database_port'] ?? 3306),
             'database' => (string) ($values['database_name'] ?? ''),
@@ -303,6 +309,11 @@ final class ServerConnectionTester
             'password' => (string) ($values['database_password'] ?? ''),
             'charset' => (string) ($values['database_charset'] ?? 'utf8mb4'),
         ];
+        if (($values['database_tls_ca'] ?? '') !== '') {
+            $credentials['tls_ca'] = (string) $values['database_tls_ca'];
+        }
+
+        return $credentials;
     }
 
     /**

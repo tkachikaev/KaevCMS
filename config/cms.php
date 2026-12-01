@@ -126,6 +126,7 @@ return [
     ],
 
     'external_database' => [
+        'tls_ca_directory' => env('EXTERNAL_DB_TLS_CA_DIRECTORY', storage_path('app/database-ca')),
         'connect_timeout_seconds' => (int) env('EXTERNAL_DB_CONNECT_TIMEOUT_SECONDS', 3),
         'query_timeout_ms' => (int) env('EXTERNAL_DB_QUERY_TIMEOUT_MS', 3000),
         // Network wait for any single response; ends a stalled connection instead of the

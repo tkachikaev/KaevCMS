@@ -6,9 +6,9 @@ namespace App\Support\UniversalDrivers;
 final class ProfileDatabaseEncoding
 {
     /**
-     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}  $connection
+     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}  $connection
      * @param  array<string,mixed>|null  $profile
-     * @return array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}
+     * @return array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}
      */
     public static function apply(array $connection, ?array $profile): array
     {

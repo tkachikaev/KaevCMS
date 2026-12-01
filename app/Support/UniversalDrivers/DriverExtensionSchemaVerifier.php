@@ -85,6 +85,7 @@ final class DriverExtensionSchemaVerifier
                 'username' => (string) $target->database_username,
                 'password' => $target->databasePassword() ?? '',
                 'charset' => (string) $target->database_charset,
+                'tls_ca' => $target->database_tls_ca,
             ];
             $report = $this->tester->test(ProfileDatabaseEncoding::apply($credentials, $profile), $requirement, true);
 

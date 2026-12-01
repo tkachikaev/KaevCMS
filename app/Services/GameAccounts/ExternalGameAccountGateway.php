@@ -184,6 +184,7 @@ final class ExternalGameAccountGateway implements GameAccountGateway
             'username' => $loginServer->database_username,
             'password' => $loginServer->databasePassword() ?? '',
             'charset' => $loginServer->database_charset,
+            'tls_ca' => $loginServer->database_tls_ca,
         ], $operation['snapshot']), fn (Connection $database) => $callback($database, $driver));
     }
 

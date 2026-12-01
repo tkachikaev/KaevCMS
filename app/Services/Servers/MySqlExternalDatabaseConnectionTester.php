@@ -20,7 +20,7 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
     public function __construct(private readonly MySqlSessionQueryTimeout $queryTimeout) {}
 
     /**
-     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}  $connection
+     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}  $connection
      * @param  list<array{table:string,columns:list<string>,any_columns?:list<string>,optional_columns?:list<string>,required:bool}>  $requirements
      * @return array{
      *     connected:bool,
@@ -43,7 +43,7 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
      * Verify read-only schema invariants for the selected driver profile.
      *
      * @param  array<string,mixed>  $profile
-     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}  $connection
+     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}  $connection
      * @return array<string,mixed>
      */
     public function testProfile(array $connection, array $profile): array
@@ -52,7 +52,7 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
     }
 
     /**
-     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string}  $connection
+     * @param  array{host:string,port:int,database:string,username:string,password:string,charset:string,collation?:string,tls_ca?:string|null}  $connection
      * @param  list<array<string,mixed>>  $requirements
      * @param  array<string,mixed>|null  $profile
      * @return array<string,mixed>
@@ -60,9 +60,9 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
     private function probe(array $connection, array $requirements, bool $driverReady, ?array $profile = null): array
     {
         $connectionName = 'kaevcms_external_'.Str::lower(Str::random(12));
-        $configuration = MySqlExternalConnection::configuration($connection);
+        $tls = ($connection['tls_ca'] ?? '') !== '';
 
-        $stage = 'connection';
+        $stage = $tls ? 'tls_connection' : 'connection';
         $connected = false;
         $serverVersion = null;
         $latencyMs = null;
@@ -70,12 +70,15 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
         $failure = null;
 
         try {
-            $database = DB::connectUsing($connectionName, $configuration, true);
+            $database = DB::connectUsing($connectionName, MySqlExternalConnection::configuration($connection), true);
             if (! $database instanceof Connection) {
                 throw new RuntimeException('Unsupported external database connection type.');
             }
 
             $pdo = $this->queryTimeout->withNetworkReadTimeout(static fn (): PDO => $database->getPdo());
+            if ($tls) {
+                MySqlExternalConnection::assertTls($pdo);
+            }
             $connected = true;
             $stage = 'health_check';
             $queryStartedAt = hrtime(true);
@@ -150,6 +153,7 @@ final class MySqlExternalDatabaseConnectionTester implements ExternalDatabaseCon
             $error = $failure ?? match (true) {
                 in_array($nativeCode, [1045, 1698], true) => 'authentication_failed',
                 $nativeCode === 1049 => 'database_not_found',
+                $stage === 'tls_connection' => 'tls_connection_failed',
                 in_array($nativeCode, [2002, 2003, 2005, 2006, 2013], true) => 'server_unreachable',
                 in_array($stage, ['schema_tables', 'schema_columns', 'profile_schema'], true) => 'schema_check_failed',
                 $stage === 'health_check' => 'health_check_failed',

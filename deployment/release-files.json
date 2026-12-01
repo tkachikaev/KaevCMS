@@ -266,6 +266,7 @@
         "database/migrations/2026_11_30_000000_add_game_account_ownership_history.php",
         "database/migrations/2026_11_30_000100_add_game_account_password_write_token.php",
         "database/migrations/2026_11_30_000200_add_reward_delivery_ownership_settlement.php",
+        "database/migrations/2026_12_01_000000_add_external_database_tls_ca.php",
         "database/seeders/BrowserTestSeeder.php",
         "deployment/hosting/archive-shared-hosting-package.php",
         "deployment/hosting/build-shared-hosting-package.php",
