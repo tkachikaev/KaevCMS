@@ -90,12 +90,14 @@ class GameServerConnectionSettingsTest extends TestCase
                 'database_username' => 'game_cms',
                 'database_password' => 'GameDatabasePassword',
                 'database_charset' => 'utf8',
+                'database_tls_ca' => 'world-ca.pem',
             ])
             ->assertRedirect(route('admin.settings.game-server'));
 
         $gameServer->refresh();
         $this->assertFalse($gameServer->use_login_server_connection);
         $this->assertSame('10.10.10.20', $gameServer->database_host);
+        $this->assertSame('world-ca.pem', $gameServer->database_tls_ca);
         $this->assertSame('GameDatabasePassword', $gameServer->databasePassword());
         $this->assertNotSame('GameDatabasePassword', $gameServer->getRawOriginal('database_password'));
     }

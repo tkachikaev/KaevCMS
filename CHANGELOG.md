@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- External game databases: optional CA-verified TLS for LoginServer and GameServer, including inherited connections, diagnostics and driver verification. Connections with TLS enabled reject unencrypted sessions.
+
 ## 0.63.1 - 2026-12-01
 
 - Security: update Laravel to 13.44.1, Symfony HTTP Kernel to 7.4.25, Mailer and Routing to 7.4.24, and their locked dependencies to address reported security advisories.

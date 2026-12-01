@@ -2,14 +2,17 @@
 
 namespace Tests\Unit;
 
+use App\Services\Servers\MySqlExternalConnection;
 use App\Services\Servers\MySqlExternalDatabaseConnectionTester;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Mockery;
 use PDO;
+use PDOStatement;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -232,6 +235,71 @@ class MySqlExternalDatabaseConnectionTesterTest extends TestCase
 
             return $context['stage'] === 'schema_columns' && $context['sqlstate'] === '42S22';
         })->once();
+    }
+
+    public function test_tls_rejects_missing_ca_and_untrusted_paths_before_connecting(): void
+    {
+        config(['cms.external_database.tls_ca_directory' => sys_get_temp_dir().DIRECTORY_SEPARATOR.'kaevcms-missing-'.bin2hex(random_bytes(8))]);
+        DB::shouldReceive('connectUsing')->never();
+        DB::shouldReceive('purge')->times(2);
+
+        foreach (['missing.pem', '../outside.pem'] as $ca) {
+            $report = app(MySqlExternalDatabaseConnectionTester::class)->test($this->connectionValues() + ['tls_ca' => $ca], [], true);
+            $this->assertFalse($report['connected']);
+            $this->assertFalse($report['compatible']);
+            $this->assertSame('tls_connection_failed', $report['error']);
+            $this->assertStringNotContainsString($ca, json_encode($report, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_tls_probe_and_runtime_refuse_plaintext_even_if_pdo_connects(): void
+    {
+        $caAttribute = defined('Pdo\\Mysql::ATTR_SSL_CA') ? 'Pdo\\Mysql::ATTR_SSL_CA' : 'PDO::MYSQL_ATTR_SSL_CA';
+        $verifyAttribute = defined('Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT') ? 'Pdo\\Mysql::ATTR_SSL_VERIFY_SERVER_CERT' : 'PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT';
+        if (! extension_loaded('mysqlnd') || ! extension_loaded('openssl') || ! defined($caAttribute) || ! defined($verifyAttribute)) {
+            $this->markTestSkipped('PDO MySQL TLS options are unavailable.');
+        }
+
+        $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'kaevcms-tls-'.bin2hex(random_bytes(8));
+        File::makeDirectory($directory);
+        $path = $directory.DIRECTORY_SEPARATOR.'mysql-ca.pem';
+        File::put($path, 'CA fixture for mocked PDO');
+        config(['cms.external_database.tls_ca_directory' => $directory]);
+
+        try {
+            $values = $this->connectionValues() + ['tls_ca' => 'mysql-ca.pem'];
+            foreach (['probe', 'runtime'] as $operation) {
+                $database = Mockery::mock(Connection::class);
+                $pdo = Mockery::mock(PDO::class);
+                $statement = Mockery::mock(PDOStatement::class);
+                $statement->shouldReceive('fetch')->once()->with(PDO::FETCH_NUM)->andReturn(['Ssl_cipher', '']);
+                $pdo->shouldReceive('query')->once()->with("SHOW SESSION STATUS LIKE 'Ssl_cipher'")->andReturn($statement);
+                $database->shouldReceive('getPdo')->once()->andReturn($pdo);
+                $database->shouldNotReceive('selectOne', 'getSchemaBuilder', 'unprepared');
+                DB::shouldReceive('connectUsing')->once()->with(
+                    Mockery::type('string'),
+                    Mockery::on(fn (array $configuration): bool => $configuration['options'][constant($caAttribute)] === realpath($path)
+                        && $configuration['options'][constant($verifyAttribute)] === true),
+                    true,
+                )->andReturn($database);
+                DB::shouldReceive('purge')->once();
+
+                if ($operation === 'probe') {
+                    $report = app(MySqlExternalDatabaseConnectionTester::class)->test($values, [], true);
+                    $this->assertFalse($report['connected']);
+                    $this->assertSame('tls_connection_failed', $report['error']);
+                } else {
+                    try {
+                        app(MySqlExternalConnection::class)->run('tls_test_', $values, static fn (): never => throw new \\LogicException('Unencrypted session reached the application.'));
+                        $this->fail('The unencrypted runtime connection was accepted.');
+                    } catch (RuntimeException $exception) {
+                        $this->assertSame('External database TLS was not negotiated.', $exception->getMessage());
+                    }
+                }
+            }
+        } finally {
+            File::deleteDirectory($directory);
+        }
     }
 
     /** @return array{host:string,port:int,database:string,username:string,password:string,charset:string} */

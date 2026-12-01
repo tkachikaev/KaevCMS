@@ -61,6 +61,7 @@ return [
     ],
     'error' => [
         'authentication_failed' => 'The database server rejected authentication. Check the username, password and allowed connection host.',
+        'tls_connection_failed' => 'TLS connection failed. Check the CA file, database hostname, PHP mysqlnd/OpenSSL support and TLS configuration of the database server. An unencrypted connection is not accepted.',
         'database_not_found' => 'The database server is reachable, but the specified database was not found. Check the database name.',
         'server_unreachable' => 'The database server is unreachable or the connection was interrupted. Check the address, port, network access and firewall.',
         'schema_check_failed' => 'The connection was established, but the schema SQL check failed. Check metadata read permissions and database server compatibility. This is not a connection failure.',

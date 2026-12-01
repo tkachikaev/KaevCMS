@@ -51,13 +51,7 @@ final class MySqlExternalConnection
             || ! defined($caAttribute) || ! defined($verifyAttribute)) {
             throw new RuntimeException('External database TLS requires PDO MySQL with mysqlnd and OpenSSL.');
         }
-        $ca = constant($caAttribute);
-        $verify = constant($verifyAttribute);
-        if (! is_int($ca) || ! is_int($verify)) {
-            throw new RuntimeException('External database TLS options are unavailable.');
-        }
-
-        return [$ca => $path, $verify => true];
+        return [(int) constant($caAttribute) => $path, (int) constant($verifyAttribute) => true];
     }
 
     /** Refuse an unencrypted session before any application operation. */

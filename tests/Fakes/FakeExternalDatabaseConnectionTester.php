@@ -11,7 +11,7 @@ class FakeExternalDatabaseConnectionTester implements ExternalDatabaseConnection
     /** @var list<array{connection:array<string,mixed>,requirements:list<array{table:string,columns:list<string>,any_columns?:list<string>,optional_columns?:list<string>,required:bool}>,driver_ready:bool}> */
     public array $callLog = [];
 
-    /** @var array{host:string,port:int,database:string,username:string,password:string,charset:string}|null */
+    /** @var array{host:string,port:int,database:string,username:string,password:string,charset:string,tls_ca?:string|null}|null */
     public ?array $connection = null;
 
     /** @var list<array{table:string,columns:list<string>,any_columns?:list<string>,optional_columns?:list<string>,required:bool}> */

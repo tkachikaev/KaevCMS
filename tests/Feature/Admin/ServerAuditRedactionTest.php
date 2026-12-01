@@ -31,6 +31,7 @@ class ServerAuditRedactionTest extends TestCase
             'database_name' => 'private_login_schema',
             'database_username' => 'private_login_user',
             'database_password' => 'PrivateLoginPassword',
+            'database_tls_ca' => 'private-login-ca.pem',
             'database_charset' => 'utf8mb4',
             'service_host' => 'private-login-service.internal',
             'service_port' => 2106,
@@ -45,6 +46,7 @@ class ServerAuditRedactionTest extends TestCase
             'database_name' => 'changed_login_schema',
             'database_username' => 'changed_login_user',
             'database_password' => 'ChangedLoginPassword',
+            'database_tls_ca' => 'changed-login-ca.pem',
             'database_charset' => 'utf8',
             'service_host' => 'changed-login-service.internal',
             'service_port' => 2206,
@@ -97,6 +99,8 @@ class ServerAuditRedactionTest extends TestCase
             'private_login_schema',
             'private_login_user',
             'PrivateLoginPassword',
+            'private-login-ca.pem',
+            'changed-login-ca.pem',
             'changed-login-db.internal',
             'changed_login_schema',
             'changed_login_user',
@@ -115,6 +119,7 @@ class ServerAuditRedactionTest extends TestCase
         $loginUpdate = AuditLog::query()->where('action', 'login_server.updated')->firstOrFail();
         $this->assertTrue((bool) data_get($loginUpdate->details, 'connection_changes.database_address_changed'));
         $this->assertTrue((bool) data_get($loginUpdate->details, 'connection_changes.database_authentication_changed'));
+        $this->assertTrue((bool) data_get($loginUpdate->details, 'connection_changes.database_tls_changed'));
         $this->assertTrue((bool) data_get($loginUpdate->details, 'connection_changes.service_address_changed'));
     }
 

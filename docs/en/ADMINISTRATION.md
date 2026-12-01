@@ -21,6 +21,14 @@ Administrator sign-in is rate-limited and supports two-factor authentication wit
 
 User details include a compact wallet summary with the configured coin icon, balance and a Details button. A status badge is shown only when the wallet is blocked. Only administrators with wallet viewing permission see it; viewing does not create a wallet or perform financial operations. Management and history remain in the dedicated Wallets section. The mail card contains only actions applicable to the account and a warning when SMTP is not ready.
 
+## TLS for external game databases
+
+TLS is optional and independent of the site's HTTPS and JSON driver mappings. On the CMS host, place an existing CA certificate or CA bundle (PEM format, `.pem` or `.crt`) in the private `storage/app/database-ca` directory. Create the directory if needed. The hosting/server operator can set `EXTERNAL_DB_TLS_CA_DIRECTORY` in `.env` to an existing private local directory instead; refresh the configuration cache after changing it. Keep this directory outside the public web root, readable by PHP and writable only by trusted server operators. Do not copy the server private key or expose certificate files through the website.
+
+In the LoginServer or separate GameServer database settings, enter the CA filename (for example `mysql-ca.pem`). Only a filename is accepted, not a URL or arbitrary filesystem path. A blank field leaves TLS disabled. A GameServer using the LoginServer connection inherits its TLS setting. Use the database DNS name or IP address covered by its certificate, not a local Unix socket or `localhost`. PDO MySQL with mysqlnd and OpenSSL is required for TLS.
+
+Run the connection check, save the settings, and re-apply/verify any previously applied JSON profile if verification is required. The client verifies the CA and server identity and checks that a TLS cipher was negotiated before game database operations. There is no application fallback to an unencrypted connection. Also require TLS on the database server (for example `REQUIRE SSL` for the CMS database user) and restrict network access. Back up the CA files and configuration separately. If the certificate is missing, untrusted or has the wrong server identity, correct the settings; do not disable verification.
+
 ## Game accounts
 
 Open **Users → Game accounts** and choose a LoginServer. The catalogue lists accounts directly from the game database, including those without a CMS link. Search by the beginning of the game login. Filter by binding (all, linked, unlinked), and use the next-page or first-page buttons. CMS ownership, game status, creation date and last activity are shown when available. Character counts use eligible characters on the associated GameServers; unavailable data is shown as a dash, not zero. Open Details to inspect the account and bounded character lists for each world.

@@ -67,7 +67,7 @@ class LoginServerSettingsTest extends TestCase
 
     public function test_empty_password_keeps_existing_login_server_password(): void
     {
-        $server = LoginServer::query()->create($this->modelValues());
+        $server = LoginServer::query()->create($this->modelValues() + ['database_tls_ca' => 'existing-ca.pem']);
         $before = $server->getRawOriginal('database_password');
 
         $payload = $this->payload();
@@ -82,6 +82,7 @@ class LoginServerSettingsTest extends TestCase
         $this->assertSame('Updated Login', $server->name);
         $this->assertSame('SecretDatabasePassword', $server->databasePassword());
         $this->assertSame($before, $server->getRawOriginal('database_password'));
+        $this->assertSame('existing-ca.pem', $server->database_tls_ca);
     }
 
     public function test_connection_can_be_checked_without_saving_login_server(): void

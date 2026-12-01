@@ -92,7 +92,7 @@ final class ServerDatabaseState
     /** @param array<string,mixed> $report */
     private function errorCode(array $report): string
     {
-        if (in_array($report['error'] ?? null, ['authentication_failed', 'database_not_found', 'server_unreachable', 'schema_check_failed', 'health_check_failed', 'version_check_failed', 'unsupported_version', 'driver_verification_required'], true)) {
+        if (in_array($report['error'] ?? null, ['authentication_failed', 'database_not_found', 'tls_connection_failed', 'server_unreachable', 'schema_check_failed', 'health_check_failed', 'version_check_failed', 'unsupported_version', 'driver_verification_required'], true)) {
             return $report['error'];
         }
 

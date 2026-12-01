@@ -38,7 +38,7 @@ class ReactiveServerManagementTest extends TestCase
         $this->actingAs($this->createAdmin(), 'admin');
         $login = LoginServer::factory()->create(['driver' => 'l2j_mobius']);
         $game = GameServer::factory()->for($login, 'loginServer')->create(['driver' => 'l2j_mobius']);
-        foreach (['unsupported_version', 'schema_check_failed', 'authentication_failed', 'server_unreachable'] as $error) {
+        foreach (['unsupported_version', 'schema_check_failed', 'authentication_failed', 'tls_connection_failed', 'server_unreachable'] as $error) {
             $fake = new FakeExternalDatabaseConnectionTester;
             $fake->report = array_replace($fake->report, [
                 'connected' => in_array($error, ['unsupported_version', 'schema_check_failed'], true),
@@ -139,6 +139,7 @@ class ReactiveServerManagementTest extends TestCase
             ->set('databaseUsername', 'kaevcms_db')
             ->set('databasePassword', 'SecretLoginPassword')
             ->set('databaseCharset', 'utf8mb4')
+            ->set('databaseTlsCa', 'login-ca.pem')
             ->call('save')
             ->assertSet('drawerOpen', true)
             ->assertSet('editingId', fn (?int $id): bool => $id !== null)
@@ -147,6 +148,7 @@ class ReactiveServerManagementTest extends TestCase
         $server = LoginServer::query()->firstOrFail();
 
         $this->assertSame('Primary Login', $server->name);
+        $this->assertSame('login-ca.pem', $server->database_tls_ca);
         $this->assertSame('SecretLoginPassword', $server->databasePassword());
         $this->assertNotSame('SecretLoginPassword', $server->getRawOriginal('database_password'));
         $this->assertSame('configured', $server->database_status);
@@ -211,7 +213,7 @@ class ReactiveServerManagementTest extends TestCase
     {
         $fake = new FakeExternalDatabaseConnectionTester;
         $this->app->instance(ExternalDatabaseConnectionTester::class, $fake);
-        $loginServer = LoginServer::query()->create($this->loginServerValues());
+        $loginServer = LoginServer::query()->create($this->loginServerValues() + ['database_tls_ca' => 'login-ca.pem']);
         $gameServer = GameServer::query()->firstOrFail();
         $this->actingAs($this->createAdmin(), 'admin');
 
@@ -229,6 +231,7 @@ class ReactiveServerManagementTest extends TestCase
         $this->assertNull($gameServer->fresh()->driver);
         $this->assertSame('l2jmobiusinterlude', $fake->connection['database'] ?? null);
         $this->assertSame('characters', $fake->requirements[0]['table'] ?? null);
+        $this->assertSame('login-ca.pem', $fake->connection['tls_ca'] ?? null);
     }
 
     public function test_saved_game_server_is_checked_on_the_card_without_opening_the_drawer(): void
