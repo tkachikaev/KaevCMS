@@ -10,6 +10,7 @@ use App\Models\GameServer;
 use App\Models\GameServerTranslation;
 use App\Models\LoginServer;
 use App\Services\CmsSettings;
+use App\Services\GameServerFeatures\GameServerFeatureSettings;
 use App\Services\Servers\ServerMonitor;
 use App\Services\Servers\ServerMonitorCoordinator;
 use App\Services\Servers\ServerMonitorSettings;
@@ -39,6 +40,50 @@ class ServerMonitoringTest extends TestCase
 
         $this->databases = new FakeExternalDatabaseConnectionTester;
         $this->app->instance(ExternalDatabaseConnectionTester::class, $this->databases);
+    }
+
+    public function test_public_online_api_returns_only_the_total_with_boost_and_does_not_refresh_servers(): void
+    {
+        $this->clearServerFixtures();
+        $login = LoginServer::factory()->online()->create();
+        $first = GameServer::factory()->for($login)->online(40)->create();
+        GameServer::factory()->for($login)->online(20)->create();
+        GameServer::factory()->for($login)->online(100)->create(['maintenance_enabled' => true]);
+        GameServer::factory()->for($login)->offline()->create();
+
+        app(GameServerFeatureSettings::class)->updateOnlineBoost($first, [
+            'enabled' => true, 'mode' => 'percent', 'min' => 0, 'max' => 0, 'percent' => 50,
+        ]);
+        app(SiteSettings::class)->setShowPublicOnline(true);
+        $counter = Mockery::mock(GameServerOnlineCounter::class);
+        $counter->shouldNotReceive('count');
+        $this->app->instance(GameServerOnlineCounter::class, $counter);
+        $ports = Mockery::mock(ServicePortProbe::class);
+        $ports->shouldNotReceive('isOpen');
+        $this->app->instance(ServicePortProbe::class, $ports);
+
+        $this->getJson('/api/online.json')->assertOk()->assertExactJson(['online' => 80]);
+        $this->postJson('/api/online.json')->assertStatus(405);
+
+        app(SiteSettings::class)->setShowPublicOnline(false);
+        $this->getJson('/api/online.json')->assertNotFound()->assertJsonMissingPath('online');
+    }
+
+    public function test_public_online_api_distinguishes_zero_from_missing_or_stale_counts(): void
+    {
+        $this->clearServerFixtures();
+        app(SiteSettings::class)->setShowPublicOnline(true);
+        $this->getJson('/api/online.json')->assertStatus(503)->assertJsonMissingPath('online');
+
+        $login = LoginServer::factory()->online()->create();
+        $game = GameServer::factory()->for($login)->online()->create();
+        $this->getJson('/api/online.json')->assertOk()->assertExactJson(['online' => 0]);
+
+        $game->update(['online_players' => null]);
+        $this->getJson('/api/online.json')->assertStatus(503)->assertJsonMissingPath('online');
+
+        $game->update(['online_players' => 20, 'online_checked_at' => now()->subHours(4)]);
+        $this->getJson('/api/online.json')->assertStatus(503)->assertJsonMissingPath('online');
     }
 
     public function test_monitor_skips_the_unconfigured_default_game_server_without_warning_spam(): void

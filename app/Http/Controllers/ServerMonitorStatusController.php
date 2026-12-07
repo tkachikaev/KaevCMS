@@ -24,12 +24,30 @@ final class ServerMonitorStatusController extends Controller
         ]);
     }
 
+    public function online(ServerStatusOverview $statuses, ServerStatusPayload $payload): JsonResponse
+    {
+        $overview = $statuses->get();
+        $monitor = $payload->forPublic($overview);
+        $online = $monitor['total_online'];
+
+        if (! $monitor['public_online_visible']) {
+            return $this->response([], 404);
+        }
+
+        if ($monitor['partial'] || $monitor['game_servers'] === []
+            || ! is_int($online) || $online < 0 || $online > 2147483647) {
+            return $this->response([], 503);
+        }
+
+        return $this->response(['online' => $online]);
+    }
+
     /** @param  array<string, mixed>  $payload */
-    private function response(array $payload): JsonResponse
+    private function response(array $payload, int $status = 200): JsonResponse
     {
         return response()
-            ->json($payload)
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->json($payload, $status)
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, no-transform')
             ->header('Pragma', 'no-cache');
     }
 }

@@ -21,6 +21,8 @@ Administrator sign-in is rate-limited and supports two-factor authentication wit
 
 User details include a compact wallet summary with the configured coin icon, balance and a Details button. A status badge is shown only when the wallet is blocked. Only administrators with wallet viewing permission see it; viewing does not create a wallet or perform financial operations. Management and history remain in the dedicated Wallets section. The mail card contains only actions applicable to the account and a warning when SMTP is not ready.
 
+**Public online:** KTreon and other directories can read `GET /api/online.json` (for example, `{"online":1200}`) without authentication or additional settings. It returns the total public online count, including configured boosts, from stored monitoring data; hidden online returns 404, unavailable or incomplete data returns 503. For KTreon, serve JSON without redirects or compression.
+
 ## TLS for external game databases
 
 TLS is optional and independent of the site's HTTPS and JSON driver mappings. On the CMS host, place an existing CA certificate or CA bundle (PEM format, `.pem` or `.crt`) in the private `storage/app/database-ca` directory. Create the directory if needed. The hosting/server operator can set `EXTERNAL_DB_TLS_CA_DIRECTORY` in `.env` to an existing private local directory instead; refresh the configuration cache after changing it. Keep this directory outside the public web root, readable by PHP and writable only by trusted server operators. Do not copy the server private key or expose certificate files through the website.

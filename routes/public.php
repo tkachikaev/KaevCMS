@@ -78,6 +78,10 @@ $registerPublicRoutes = static function (bool $localized = false): void {
 
 $registerPublicRoutes();
 
+Route::get('/api/online.json', [ServerMonitorStatusController::class, 'online'])
+    ->middleware('throttle:60,1,public-online')
+    ->name('public.online');
+
 Route::prefix('{locale}')
     ->where(['locale' => (string) config('localization.locale_pattern')])
     ->group(static function () use ($registerPublicRoutes): void {

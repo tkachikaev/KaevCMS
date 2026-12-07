@@ -58,6 +58,7 @@ final class ServerStatusOverview
             $maintenanceEnabled = (bool) $server->maintenance_enabled;
             $availabilityState = $maintenanceEnabled ? 'maintenance' : $baseAvailabilityState;
             $players = $baseAvailabilityState === 'online'
+                && $server->online_players !== null
                 && $this->isFresh($server->online_checked_at, $this->onlineStaleSeconds())
                 ? max(0, (int) $server->online_players)
                 : null;
