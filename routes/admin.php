@@ -39,6 +39,7 @@ use App\Http\Controllers\Admin\UniversalDriverController as AdminUniversalDriver
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Admin\WalletAppearanceController as AdminWalletAppearanceController;
 use App\Http\Controllers\Admin\WalletController as AdminWalletController;
+use App\Http\Controllers\Admin\WebInventoryController as AdminWebInventoryController;
 use App\Http\Controllers\Localization\LocaleController;
 use Illuminate\Support\Facades\Route;
 
@@ -137,6 +138,12 @@ Route::prefix('{adminPath}')->name('admin.')->middleware(['admin.path', 'admin.h
             ->where('theme', '[a-z0-9][a-z0-9_-]*')
             ->name('account-themes.activate');
 
+        Route::get('/users/{user}/web-inventory', [AdminWebInventoryController::class, 'show'])
+            ->middleware('throttle:admin-inventory-read')->name('rewards.inventory.show');
+        Route::post('/users/{user}/web-inventory', [AdminWebInventoryController::class, 'grant'])
+            ->middleware('throttle:admin-inventory-adjust')->name('rewards.inventory.grant');
+        Route::post('/users/{user}/web-inventory/{item}/revoke', [AdminWebInventoryController::class, 'revoke'])
+            ->whereNumber('item')->middleware('throttle:admin-inventory-adjust')->name('rewards.inventory.revoke');
         Route::get('/reward-deliveries', [AdminRewardDeliveryController::class, 'index'])->name('rewards.index');
         Route::post('/reward-deliveries/{delivery}/reconcile', [AdminRewardDeliveryController::class, 'reconcile'])
             ->middleware('throttle:20,1')

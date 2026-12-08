@@ -55,6 +55,10 @@ Linking requires the exact ASCII alphanumeric game login (up to 45 characters), 
 
 For rare uncertain password/rescue writes, run `php artisan kaevcms:game-account-write-resolve` to list up to 100 operations of each type. Enable maintenance mode, stop/drain all CMS web and queue workers, confirm no outstanding writes to the original game database can still finish, and independently verify the actual outcome. Then run `php artisan kaevcms:game-account-write-resolve password <uuid> --result=applied --reason="Verified outcome" --verified` (use `rescue` or `--result=not-applied` as appropriate). This records an operator-verified outcome, not an automatic external verification; it performs no game database write. If the result cannot be established, leave the operation blocked.
 
+### User web inventory
+
+Open Web inventory from a user's details. Select the GameServer and search for an item by name or ID. Grant items or withdraw part or all of an available quantity with a reason. Original grants and delivery history are retained. Reserved and transferred items cannot be modified. Owners and administrators manage inventory; auditors have read-only access. Adjustments do not connect to the game database.
+
 ### Reward queue and backups
 
 On ownership changes, CMS records settlement only after matching every delivery row and confirming terminal `delivered`/`failed` statuses. Previously verified operations are not queried again. Retain queue rows: missing or changed unverified rows block the operation. Never reopen, replay or alter terminal rows; restore CMS and game queue backups consistently. Settlement does not imply successful delivery or restore web inventory items.

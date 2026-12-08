@@ -111,6 +111,8 @@ class AuditLog extends Model
             'module.enable_failed' => __('Module enable failed'),
             'module.disable_failed' => __('Module disable failed'),
             'reward.inventory_granted' => __('Reward granted to web inventory'),
+            'reward.inventory_admin_granted' => __('rewards.inventory.audit_grant'),
+            'reward.inventory_admin_revoked' => __('rewards.inventory.audit_revoke'),
             'reward.transfer_requested' => __('Reward transfer requested'),
             'reward.queue_written' => __('Reward written to GameServer queue'),
             'reward.queue_failed' => __('Reward queue write failed'),

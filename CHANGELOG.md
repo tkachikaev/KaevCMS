@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- User web inventory administration: item catalogue and icons, audited grants and withdrawals, with immutable original rewards and delivery protection.
+
 - Donations 1.17.19: optional currency-based top-up bonuses with immutable order terms, transactional credit verification and retry-safe quotes. Apply the module database update.
 
 ## 0.63.2 - 2026-12-08

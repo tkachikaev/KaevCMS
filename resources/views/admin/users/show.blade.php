@@ -81,6 +81,18 @@
                 </div>
             </section>
         @endif
+        @if($inventoryCount !== null)
+            <section class="form-card user-action-card user-wallet-card">
+                <h2>{{ __('rewards.inventory.title') }}</h2>
+                <div class="user-wallet-summary">
+                    <div class="user-wallet-info">
+                        <small>{{ __('rewards.inventory.available_positions') }}</small>
+                        <strong class="admin-num">{{ format_number($inventoryCount) }}</strong>
+                    </div>
+                    <x-admin.button wire:navigate :href="route('admin.rewards.inventory.show', $user)">{{ __('Details') }}</x-admin.button>
+                </div>
+            </section>
+        @endif
         <section class="form-card user-action-card user-game-accounts-card">
             <div class="user-game-accounts-heading">
                 <h2>{{ __('Game accounts') }}</h2>

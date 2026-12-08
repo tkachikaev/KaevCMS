@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Auth\AdminPermission;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\RewardInventoryItem;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\AuditLogger;
@@ -73,6 +74,7 @@ class UserController extends Controller
     ): View {
         $user->load(['gameAccounts.loginServer', 'gameAccounts.registrationGameServer.translations']);
         $canViewWallet = (bool) auth('admin')->user()?->hasPermission(AdminPermission::WalletView);
+        $canViewInventory = (bool) auth('admin')->user()?->hasPermission(AdminPermission::RewardsView);
         $characterCounts = [];
         foreach ($user->gameAccounts->filter(fn (UserGameAccount $account): bool => $account->isActive())->groupBy('login_server_id') as $accounts) {
             foreach ($accounts->chunk(50) as $chunk) {
@@ -115,6 +117,8 @@ class UserController extends Controller
             'characterCounts' => $characterCounts,
             'wallet' => $canViewWallet ? $user->wallet()->first() : null,
             'walletAppearance' => $canViewWallet ? $walletAppearance->values() : null,
+            'inventoryCount' => $canViewInventory ? RewardInventoryItem::query()->where('user_id', $user->id)
+                ->where('status', RewardInventoryItem::STATUS_AVAILABLE)->count() : null,
         ]);
     }
 

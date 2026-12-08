@@ -298,6 +298,8 @@ class AppServiceProvider extends ServiceProvider
         // Named limiters isolate sensitive actions and reads from generic admin
         // polling and use the admin guard even when a player is also signed in.
         foreach ([
+            'admin-inventory-read' => 60,
+            'admin-inventory-adjust' => 20,
             'admin-wallet-adjust' => 6,
             'admin-wallet-status' => 6,
             'admin-wallet-appearance' => 10,

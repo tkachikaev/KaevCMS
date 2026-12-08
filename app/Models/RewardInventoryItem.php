@@ -29,6 +29,8 @@ class RewardInventoryItem extends Model
 
     public const STATUS_TRANSFERRED = 'transferred';
 
+    public const STATUS_REVOKED = 'revoked';
+
     protected $fillable = [
         'reward_inventory_grant_id',
         'user_id',
