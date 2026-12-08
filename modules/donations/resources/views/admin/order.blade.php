@@ -9,7 +9,9 @@
     <p>{{ __('module-donations::messages.user_id') }}: {{ $order->user?->name ?? ('#'.$order->user_id) }} (#{{ $order->user_id }})</p>
     <p>{{ __('module-donations::messages.order_status') }}: {{ __('module-donations::messages.status_'.$order->displayStatus()) }}</p>
     <p>{{ $order->coins }} × {{ $money->format((int) $order->unit_price_minor, (int) $order->exponent) }} {{ $order->currency_code }} = <strong>{{ $money->format((int) $order->total_minor, (int) $order->exponent) }} {{ $order->currency_code }}</strong></p>
-    @php($bonus = $order->bonusSnapshot())
+    @php
+        $bonus = $order->bonusSnapshot();
+    @endphp
     @if($bonus['bonus_coins'] > 0)
         <p>{{ __('module-donations::messages.order_bonus_summary', ['base' => $order->coins, 'percent' => $bonus['bonus_percent'], 'bonus' => $bonus['bonus_coins'], 'total' => $bonus['total_coins']]) }}</p>
     @endif
@@ -69,7 +71,9 @@
         · {{ __('module-donations::messages.receipt_gross') }}: {{ $money->format((int) $receipt->payer_amount_minor, (int) $order->exponent) }} {{ $receipt->currency_code }}
         @if($receipt->received_amount_minor !== null && $receipt->provider_code !== 'freekassa')
             · {{ __('module-donations::messages.receipt_net') }}:
-            @php($netCurrency = $receipt->received_currency_code ?: $receipt->currency_code)
+            @php
+                $netCurrency = $receipt->received_currency_code ?: $receipt->currency_code;
+            @endphp
             @if($netCurrency === $receipt->currency_code)
                 {{ $money->format((int) $receipt->received_amount_minor, (int) $order->exponent) }} {{ $netCurrency }}
             @else

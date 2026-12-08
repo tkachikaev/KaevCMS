@@ -10,7 +10,9 @@
     <p>{{ __('module-donations::messages.order_reference') }}: {{ $order->order_uuid }}</p>
     <p>{{ __('module-donations::messages.checkout_description') }}</p>
     <h2>{{ $money->format((int) $order->total_minor, (int) $order->exponent) }} {{ $order->currency_code }}</h2>
-    @php($bonus = $order->bonusSnapshot())
+    @php
+        $bonus = $order->bonusSnapshot();
+    @endphp
     <p>{{ __('module-donations::messages.checkout_coins', ['coins' => $bonus['total_coins']]) }}</p>
     @if($bonus['bonus_coins'] > 0)
         <p class="account-field-help">{{ __('module-donations::messages.order_bonus_summary', ['base' => $order->coins, 'percent' => $bonus['bonus_percent'], 'bonus' => $bonus['bonus_coins'], 'total' => $bonus['total_coins']]) }}</p>
