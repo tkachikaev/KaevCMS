@@ -7,7 +7,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use KaevCMS\Modules\Donations\Services\DonationMoney;
 use LogicException;
+use RuntimeException;
 
 /**
  * Payment-order snapshots are immutable once inserted. All status changes go through DonationOrders.
@@ -16,6 +18,8 @@ use LogicException;
  * @property int $user_id
  * @property string $order_uuid
  * @property int $coins
+ * @property int $bonus_percent
+ * @property int $bonus_coins
  * @property int $exponent
  * @property int $unit_price_minor
  * @property int $total_minor
@@ -46,6 +50,42 @@ final class DonationOrder extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * The settlement query loads the complete locked row, including legacy schemas
+     * that have not yet applied the module migration. Never consult current rules.
+     *
+     * @return array{bonus_percent:int,bonus_coins:int,total_coins:int}
+     */
+    public function bonusSnapshot(): array
+    {
+        $attributes = $this->getAttributes();
+        $hasPercent = array_key_exists('bonus_percent', $attributes);
+        $hasCoins = array_key_exists('bonus_coins', $attributes);
+        $coins = $this->snapshotInteger($attributes['coins'] ?? null, DonationMoney::MAX_COINS);
+        if ($coins < 1 || $hasPercent !== $hasCoins) {
+            throw new RuntimeException('Invalid donation order bonus snapshot.');
+        }
+        // Both absent: original pre-bonus order schema. Both present: require exact valid values.
+        $percent = $hasPercent ? $this->snapshotInteger($attributes['bonus_percent'], DonationMoney::MAX_BONUS_PERCENT) : 0;
+        $bonus = $hasCoins ? $this->snapshotInteger($attributes['bonus_coins'], DonationMoney::MAX_COINS) : 0;
+        if ($bonus !== DonationMoney::bonusCoins($coins, $percent)) {
+            throw new RuntimeException('Invalid donation order bonus snapshot.');
+        }
+
+        return ['bonus_percent' => $percent, 'bonus_coins' => $bonus, 'total_coins' => $coins + $bonus];
+    }
+
+    private function snapshotInteger(mixed $value, int $maximum): int
+    {
+        if ((! is_int($value) && ! is_string($value))
+            || preg_match('/\A(?:0|[1-9][0-9]{0,6})\z/D', (string) $value) !== 1
+            || (int) $value > $maximum) {
+            throw new RuntimeException('Invalid donation order bonus snapshot.');
+        }
+
+        return (int) $value;
+    }
+
     /** Display-only TTL status; no GET request may mutate financial order history. */
     public function displayStatus(): string
     {
@@ -69,6 +109,7 @@ final class DonationOrder extends Model
     {
         return [
             'user_id' => 'integer', 'coins' => 'integer', 'exponent' => 'integer',
+            'bonus_percent' => 'integer', 'bonus_coins' => 'integer',
             'unit_price_minor' => 'integer', 'total_minor' => 'integer',
             'checkout_total_minor' => 'integer',
             'expires_at' => 'immutable_datetime', 'paid_at' => 'immutable_datetime',
@@ -79,6 +120,7 @@ final class DonationOrder extends Model
     protected static function booted(): void
     {
         self::creating(static function (self $order): void {
+            $order->bonusSnapshot();
             if ($order->status !== self::DRAFT || $order->provider_code !== null
                 || $order->provider_payment_id !== null || $order->checkout_total_minor !== null
                 || $order->paid_at !== null || $order->credited_at !== null) {
@@ -86,7 +128,7 @@ final class DonationOrder extends Model
             }
         });
         self::updating(function (self $order): void {
-            foreach (['order_uuid', 'user_id', 'idempotency_key', 'coins', 'currency_code', 'exponent',
+            foreach (['order_uuid', 'user_id', 'idempotency_key', 'coins', 'bonus_percent', 'bonus_coins', 'currency_code', 'exponent',
                 'unit_price_minor', 'total_minor', 'expires_at', 'created_at', 'provider_code',
                 'provider_payment_id', 'checkout_total_minor', 'paid_at', 'credited_at'] as $column) {
                 if ($order->isDirty($column)) {

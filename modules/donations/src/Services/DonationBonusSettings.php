@@ -15,7 +15,7 @@ final class DonationBonusSettings
 {
     public const MAX_RULES = 100;
 
-    public const MAX_PERCENT = 100;
+    public const MAX_PERCENT = DonationMoney::MAX_BONUS_PERCENT;
 
     public function __construct(
         private readonly DonationCurrencyRegistry $currencies,
@@ -23,14 +23,43 @@ final class DonationBonusSettings
     ) {}
 
     /** @return array{enabled:bool,rules:list<array{currency:string,threshold_minor:int,percent:int}>,snapshot:string} */
-    public function read(): array
+    public function read(bool $lock = false): array
     {
-        $row = DB::table('module_donation_bonus_settings')->where('id', 1)->first();
+        $query = DB::table('module_donation_bonus_settings')->where('id', 1);
+        $row = $lock ? $query->lockForUpdate()->first() : $query->first();
         if ($row === null) {
             throw new RuntimeException('Donation bonus settings are missing.');
         }
 
         return $this->state($row);
+    }
+
+    /** @return list<array{currency:string,threshold_minor:int,percent:int}> */
+    public function activeRules(bool $lock = false): array
+    {
+        if (config('donation-payments.bonus_quotes_enabled') !== true) {
+            return [];
+        }
+        $state = $this->read($lock);
+
+        return $state['enabled'] ? $state['rules'] : [];
+    }
+
+    /** @return array{bonus_percent:int,bonus_coins:int,total_coins:int} */
+    public function quote(string $currency, int $totalMinor, int $coins, bool $lock = false): array
+    {
+        $percent = 0;
+        $threshold = 0;
+        foreach ($this->activeRules($lock) as $rule) {
+            if ($rule['currency'] === $currency && $rule['threshold_minor'] <= $totalMinor
+                && $rule['threshold_minor'] > $threshold) {
+                $threshold = $rule['threshold_minor'];
+                $percent = $rule['percent'];
+            }
+        }
+        $bonus = DonationMoney::bonusCoins($coins, $percent);
+
+        return ['bonus_percent' => $percent, 'bonus_coins' => $bonus, 'total_coins' => $coins + $bonus];
     }
 
     /** @param array<int|string, mixed> $rules */

@@ -5,10 +5,17 @@ namespace Tests\Feature\Modules;
 use App\Auth\AdminRole;
 use App\Models\Admin;
 use App\Models\AuditLog;
+use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
+use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationRates;
+use KaevCMS\Modules\Donations\Services\DonationSettings;
+use LogicException;
 use RuntimeException;
 use Tests\Concerns\RefreshDonationDatabase;
 use Tests\TestCase;
@@ -27,6 +34,55 @@ class DonationBonusSettingsTest extends TestCase
         app(ModuleRuntime::class)->bootModule(app(ModuleManager::class)->enable('donations'));
         $this->owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         $this->actingAs($this->owner, 'admin');
+    }
+
+    public function test_highest_currency_threshold_rounding_limits_and_immutable_order(): void
+    {
+        $settings = app(DonationBonusSettings::class);
+        $rates = app(DonationRates::class);
+        $rates->saveRate('RUB', '2.50', true, $this->owner);
+        $rates->saveRate('USD', '1', true, $this->owner);
+        app(DonationSettings::class)->updateVisibility(true, $this->owner);
+        $orders = app(DonationOrders::class);
+        $user = User::factory()->create();
+        $legacy = $orders->createDraft($user, 'RUB', 400, (string) Str::uuid());
+        $rules = [
+            ['currency' => 'RUB', 'threshold' => '500', 'percent' => '10'],
+            ['currency' => 'RUB', 'threshold' => '1000', 'percent' => '15'],
+            ['currency' => 'RUB', 'threshold' => '2000', 'percent' => '20'],
+            ['currency' => 'USD', 'threshold' => '100', 'percent' => '100'],
+        ];
+        $settings->save(true, $rules, $settings->read()['snapshot'], $this->owner);
+        $this->assertSame(0, $rates->quote('RUB', 400)['bonus_coins']); // B2 staged rollout.
+        config(['donation-payments.bonus_quotes_enabled' => true]);
+        foreach ([[199, 0, 0], [200, 10, 20], [209, 10, 20], [399, 10, 39], [400, 15, 60], [799, 15, 119], [800, 20, 160]] as [$coins, $percent, $bonus]) {
+            $quote = $rates->quote('RUB', $coins);
+            $this->assertSame($coins * 250, $quote['total_minor']);
+            $this->assertSame($percent, $quote['bonus_percent']);
+            $this->assertSame($bonus, $quote['bonus_coins']);
+            $this->assertSame($coins + $bonus, $quote['total_coins']);
+        }
+        $this->assertSame(2000000, $rates->quote('USD', 1000000)['total_coins']);
+        $this->assertSame(0, $legacy->fresh()->bonusSnapshot()['bonus_coins']);
+        $key = (string) Str::uuid();
+        $order = $orders->createDraft($user, 'RUB', 400, $key);
+        $this->assertSame(['bonus_percent' => 15, 'bonus_coins' => 60, 'total_coins' => 460], $order->fresh()->bonusSnapshot());
+        $settings->save(false, $rules, $settings->read()['snapshot'], $this->owner);
+        $this->assertSame(0, $rates->quote('RUB', 400)['bonus_coins']);
+        $this->assertSame($order->bonusSnapshot(), $orders->createDraft($user, 'RUB', 400, $key)->bonusSnapshot());
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->expectException(LogicException::class);
+        $order->forceFill(['bonus_percent' => 20, 'bonus_coins' => 80])->save();
+    }
+
+    public function test_legacy_and_invalid_snapshot_are_distinguished(): void
+    {
+        $legacy = new DonationOrder;
+        $legacy->setRawAttributes(['coins' => '12']);
+        $this->assertSame(['bonus_percent' => 0, 'bonus_coins' => 0, 'total_coins' => 12], $legacy->bonusSnapshot());
+        $legacy->setRawAttributes(['coins' => '12', 'bonus_percent' => 50, 'bonus_coins' => 7]);
+        $this->expectException(RuntimeException::class);
+        $legacy->bonusSnapshot();
     }
 
     public function test_defaults_exact_currency_thresholds_and_no_credit(): void

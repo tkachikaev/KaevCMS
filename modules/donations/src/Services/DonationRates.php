@@ -19,12 +19,14 @@ final class DonationRates
         private readonly DonationCurrencyRegistry $registry,
         private readonly DonationMoney $money,
         private readonly AuditLogger $audit,
+        private readonly DonationBonusSettings $bonuses,
     ) {}
 
     /** @return array{min_coins:int,max_coins:int} */
-    public function limits(): array
+    public function limits(bool $lock = false): array
     {
-        $settings = DonationSetting::query()->find(1);
+        $query = DonationSetting::query();
+        $settings = $lock ? $query->lockForUpdate()->find(1) : $query->find(1);
         if (! $settings instanceof DonationSetting) {
             throw new RuntimeException('Donations settings are missing.');
         }
@@ -125,24 +127,27 @@ final class DonationRates
         });
     }
 
-    /** @return array{currency_code:string,coins:int,unit_price_minor:int,total_minor:int,exponent:int} */
-    public function quote(string $code, int $coins): array
+    /** @return array{currency_code:string,coins:int,unit_price_minor:int,total_minor:int,exponent:int,bonus_percent:int,bonus_coins:int,total_coins:int} */
+    public function quote(string $code, int $coins, bool $lock = false): array
     {
-        $limits = $this->limits();
+        $limits = $this->limits($lock);
         if ($coins < $limits['min_coins'] || $coins > $limits['max_coins']) {
             throw new \InvalidArgumentException('Requested coin quantity is outside the configured bounds.');
         }
-        $rate = DonationCurrencyRate::query()->find($code);
+        $query = DonationCurrencyRate::query();
+        $rate = $lock ? $query->lockForUpdate()->find($code) : $query->find($code);
         $currency = $this->registry->find($code);
         if (! $rate instanceof DonationCurrencyRate || ! in_array($rate->getRawOriginal('enabled'), [true, 1, '1'], true)
             || $currency === null || $currency['exponent'] !== (int) $rate->getRawOriginal('exponent')) {
             throw new \InvalidArgumentException('Currency is not enabled or supported.');
         }
         $minor = (int) $rate->unit_price_minor;
+        $totalMinor = $this->money->totalMinor($minor, $coins);
 
         return [
             'currency_code' => $code, 'coins' => $coins, 'unit_price_minor' => $minor,
-            'total_minor' => $this->money->totalMinor($minor, $coins), 'exponent' => $currency['exponent'],
+            'total_minor' => $totalMinor, 'exponent' => $currency['exponent'],
+            ...$this->bonuses->quote($code, $totalMinor, $coins, $lock),
         ];
     }
 

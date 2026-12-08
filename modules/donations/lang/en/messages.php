@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'topup_terms_changed' => 'Top-up terms changed. Review the amount and bonus before paying.',
     'bonuses_title' => 'Bonuses',
     'bonuses_enabled' => 'Enable top-up bonuses',
     'bonuses_help' => 'Set payment thresholds per currency. The highest qualifying threshold applies, without stacking.',

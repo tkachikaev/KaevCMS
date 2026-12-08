@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
@@ -41,7 +42,7 @@ final class DonationYooMoneySettlementTest extends TestCase
     }
 
     /** @return array{0:User,1:DonationOrder} */
-    private function prepared(string $mode = 'live'): array
+    private function prepared(string $mode = 'live', int $bonusPercent = 0): array
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationSettings::class)->updateVisibility(true, $owner);
@@ -50,6 +51,13 @@ final class DonationYooMoneySettlementTest extends TestCase
             'receiver' => '410012345678901', 'notification_secret' => 'private-secret',
             'history_token' => str_repeat('s', 36),
         ]);
+        if ($bonusPercent > 0) {
+            config(['donation-payments.bonus_quotes_enabled' => true]);
+            $bonuses = app(DonationBonusSettings::class);
+            // Gross 120 RUB qualifies; net after commission 117.60 RUB does not.
+            $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '120', 'percent' => (string) $bonusPercent]],
+                $bonuses->read()['snapshot'], $owner);
+        }
         $player = User::factory()->create();
         $order = app(DonationOrders::class)->createDraft($player, 'RUB', 12, (string) Str::uuid());
         app(DonationPaymentPreparations::class)->prepare($player, $order->order_uuid, 'yoomoney');
@@ -155,6 +163,29 @@ final class DonationYooMoneySettlementTest extends TestCase
         $this->assertDatabaseHas('module_donation_payment_receipts', [
             'provider_payment_id' => '44099999', 'status' => 'review', 'review_reason' => 'order_not_payable',
         ]);
+        $this->assertSame('credited', $order->fresh()->status);
+    }
+
+    public function test_promised_bonus_is_settled_once_even_after_settings_and_new_quote_gate_close(): void
+    {
+        [$player, $order] = $this->prepared(bonusPercent: 50);
+        $this->assertSame(['bonus_percent' => 50, 'bonus_coins' => 6, 'total_coins' => 18], $order->bonusSnapshot());
+        config(['donation-payments.callbacks_enabled' => true]);
+        $this->notify($this->signed($order))->assertOk(); // Persist verified evidence while credits are closed.
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $settings = app(DonationBonusSettings::class);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $settings->save(false, [], $settings->read()['snapshot'], $owner);
+        config(['donation-payments.bonus_quotes_enabled' => false]);
+        $this->openCredits();
+        $this->assertSame(1, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->notify($this->signed($order))->assertOk();
+        $this->notify($this->signed($order, '44099999'))->assertOk();
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source' => 'donations', 'source_key' => 'donation:'.$order->order_uuid, 'amount' => 18]);
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 18]);
         $this->assertSame('credited', $order->fresh()->status);
     }
 

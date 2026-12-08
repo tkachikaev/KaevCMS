@@ -7,6 +7,7 @@ use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
@@ -28,14 +29,15 @@ final class DonationOrders
         private readonly AuditLogger $audit,
     ) {}
 
-    public function createDraft(User $user, string $currencyCode, int $coins, string $requestKey): DonationOrder
+    /** @param array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null $confirmed */
+    public function createDraft(User $user, string $currencyCode, int $coins, string $requestKey, ?array $confirmed = null): DonationOrder
     {
         $key = strtolower($requestKey);
         if (! Str::isUuid($key) || ! preg_match('/\A[A-Z]{3}\z/D', $currencyCode)) {
             throw new InvalidArgumentException('Invalid order request.');
         }
 
-        return DB::transaction(function () use ($user, $currencyCode, $coins, $key): DonationOrder {
+        return DB::transaction(function () use ($user, $currencyCode, $coins, $key, $confirmed): DonationOrder {
             // Same stable locking order as the core wallet: user before related rows.
             $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
             if (! $lockedUser instanceof User) {
@@ -49,6 +51,8 @@ final class DonationOrders
                 }
 
                 // Original quote wins on retry, even if rates/visibility have since changed.
+                $this->assertConfirmed($confirmed, $existing->bonusSnapshot(), $existing->total_minor);
+
                 return $existing;
             }
             // Take the same settings-row lock as visibility and tariff updates.
@@ -63,12 +67,14 @@ final class DonationOrders
                 throw new LogicException('Too many open Donations orders.');
             }
             // The locked settings row also serializes administrative tariff updates.
-            $quote = $this->rates->quote($currencyCode, $coins);
+            $quote = $this->rates->quote($currencyCode, $coins, lock: true);
+            $this->assertConfirmed($confirmed, $quote, $quote['total_minor']);
             $order = new DonationOrder;
             $order->forceFill([
                 'order_uuid' => (string) Str::uuid(),
                 'user_id' => $lockedUser->getKey(), 'idempotency_key' => $key,
                 'coins' => $quote['coins'], 'currency_code' => $quote['currency_code'],
+                'bonus_percent' => $quote['bonus_percent'], 'bonus_coins' => $quote['bonus_coins'],
                 'exponent' => $quote['exponent'], 'unit_price_minor' => $quote['unit_price_minor'],
                 'total_minor' => $quote['total_minor'], 'status' => DonationOrder::DRAFT,
                 'expires_at' => now()->addMinutes(self::DRAFT_MINUTES),
@@ -78,6 +84,19 @@ final class DonationOrders
 
             return $order;
         });
+    }
+
+    /**
+     * @param array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null $confirmed
+     * @param array{bonus_percent:int,bonus_coins:int} $actual
+     */
+    private function assertConfirmed(?array $confirmed, array $actual, int $totalMinor): void
+    {
+        if ($confirmed !== null && ($confirmed['bonus_percent'] !== $actual['bonus_percent']
+            || $confirmed['bonus_coins'] !== $actual['bonus_coins']
+            || (isset($confirmed['total_minor']) && $confirmed['total_minor'] !== (string) $totalMinor))) {
+            throw ValidationException::withMessages(['order' => __('module-donations::messages.topup_terms_changed')]);
+        }
     }
 
     /** Always scoped to the requesting CMS user; never use an unscoped order UUID in player code. */
@@ -140,7 +159,10 @@ final class DonationOrders
     private function auditOrFail(string $action, User $actor, DonationOrder $order): void
     {
         if ($this->audit->success(category: 'module', action: $action, actor: $actor,
-            target: 'donation-order', details: ['order_uuid' => $order->order_uuid, 'status' => $order->status]) === null) {
+            target: 'donation-order', details: [
+                'order_uuid' => $order->order_uuid, 'status' => $order->status,
+                'coins' => $order->coins, ...$order->bonusSnapshot(),
+            ]) === null) {
             throw new RuntimeException('Unable to audit Donations order operation.');
         }
     }

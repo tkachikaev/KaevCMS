@@ -390,6 +390,7 @@
         "modules/donations/database/migrations/2026_10_27_040000_add_paypal_admin_test_actor.php",
         "modules/donations/database/migrations/2026_10_27_050000_paypal_live_payee_and_webhook_events.php",
         "modules/donations/database/migrations/2026_12_08_150000_create_donation_bonus_settings.php",
+        "modules/donations/database/migrations/2026_12_08_160000_add_donation_order_bonus_snapshot.php",
         "modules/donations/lang/en/messages.php",
         "modules/donations/lang/ru/messages.php",
         "modules/donations/module.json",

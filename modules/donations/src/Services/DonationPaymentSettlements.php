@@ -305,8 +305,9 @@ final class DonationPaymentSettlements
             }
             // Unique per order AND wallet source-key: DB constraints plus Wallet's own
             // idempotency make the effect exactly once under concurrent deliveries.
+            $bonus = $order->bonusSnapshot();
             $entry = $this->wallets->creditFromModule(
-                WalletSource::Donations, $user, (int) $order->coins,
+                WalletSource::Donations, $user, $bonus['total_coins'],
                 'donation:'.$order->order_uuid, 'Donation order '.$order->order_uuid,
             );
             DB::table('module_donation_payment_settlements')->insert([
@@ -346,6 +347,7 @@ final class DonationPaymentSettlements
             $this->auditOrFail('donations.payment_credited', $order, [
                 'provider_code' => $providerCode, 'payment_event_id' => $id,
                 'wallet_entry_id' => $entry->id,
+                'coins' => $order->coins, ...$bonus,
             ]);
 
             return 'credited';

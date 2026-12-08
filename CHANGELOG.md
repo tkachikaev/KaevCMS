@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Donations 1.17.15: bonus settings per currency; apply the module database update. Bonus crediting is not active yet.
+- Donations 1.17.16: currency bonus settings and immutable order bonus snapshots; apply the module database update. New bonus quotes remain disabled until the player UI is ready.
 
 ## 0.63.2 - 2026-12-08
 

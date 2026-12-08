@@ -11,6 +11,17 @@ final class DonationMoney
 
     public const MAX_COINS = 1000000;
 
+    public const MAX_BONUS_PERCENT = 100;
+
+    public static function bonusCoins(int $coins, int $percent): int
+    {
+        if ($coins < 1 || $coins > self::MAX_COINS || $percent < 0 || $percent > self::MAX_BONUS_PERCENT) {
+            throw new InvalidArgumentException('Invalid donation bonus calculation.');
+        }
+
+        return intdiv($coins * $percent, 100);
+    }
+
     public function parseUnitPrice(string $value, int $exponent): int
     {
         if ($exponent < 0 || $exponent > 4 || ! preg_match('/\A[0-9]{1,12}(?:[.,][0-9]{1,4})?\z/D', $value)) {

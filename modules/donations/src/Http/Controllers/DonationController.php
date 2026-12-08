@@ -123,6 +123,8 @@ final class DonationController extends Controller
             'provider' => ['required', 'string', 'regex:/\A[a-z][a-z0-9_-]{1,39}\z/D'],
             'request_key' => ['required', 'uuid'],
             'quoted_total_minor' => ['required', 'string', 'regex:/\A[0-9]{1,16}\z/D'],
+            'quoted_bonus_percent' => ['sometimes', 'required', 'integer', 'min:0', 'max:100'],
+            'quoted_bonus_coins' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000'],
         ]);
 
         try {
@@ -138,13 +140,16 @@ final class DonationController extends Controller
                     throw new LogicException('Payment provider unavailable.');
                 }
                 $existing = DonationOrder::query()->where('user_id', $user->getKey())->where('idempotency_key', strtolower($data['request_key']))->first();
-                $quote = $existing === null ? $rates->quote($data['currency'], (int) $data['coins']) : [
+                $quote = $existing === null ? $rates->quote($data['currency'], (int) $data['coins'], lock: true) : [
                     'coins' => (int) $existing->coins, 'currency_code' => $existing->currency_code,
                     'unit_price_minor' => (int) $existing->unit_price_minor, 'total_minor' => (int) $existing->total_minor,
                     'exponent' => (int) $existing->exponent,
+                    ...$existing->bonusSnapshot(),
                 ];
-                if ((string) $quote['total_minor'] !== $data['quoted_total_minor']) {
-                    return response()->json(['message' => __('module-donations::messages.topup_price_changed'), 'quote' => $quote], 409)
+                if ((string) $quote['total_minor'] !== $data['quoted_total_minor']
+                    || $quote['bonus_percent'] !== (int) ($data['quoted_bonus_percent'] ?? 0)
+                    || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)) {
+                    return response()->json(['message' => __('module-donations::messages.topup_terms_changed'), 'quote' => $quote], 409)
                         ->header('Cache-Control', 'private, no-store');
                 }
                 $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key']);
@@ -246,9 +251,19 @@ final class DonationController extends Controller
             'coins' => ['required', 'integer', 'min:1', 'max:1000000'],
             'currency' => ['required', 'string', 'regex:/\A[A-Z]{3}\z/D'],
             'request_key' => ['required', 'uuid'],
+            'quoted_total_minor' => ['sometimes', 'required', 'string', 'regex:/\A[0-9]{1,16}\z/D'],
+            'quoted_bonus_percent' => ['sometimes', 'required', 'integer', 'min:0', 'max:100'],
+            'quoted_bonus_coins' => ['sometimes', 'required', 'integer', 'min:0', 'max:1000000'],
         ]);
         try {
-            $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key']);
+            $confirmed = [
+                'bonus_percent' => (int) ($data['quoted_bonus_percent'] ?? 0),
+                'bonus_coins' => (int) ($data['quoted_bonus_coins'] ?? 0),
+            ];
+            if (isset($data['quoted_total_minor'])) {
+                $confirmed['total_minor'] = $data['quoted_total_minor'];
+            }
+            $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key'], $confirmed);
         } catch (InvalidArgumentException|LogicException $exception) {
             return back()->withErrors(['order' => __('module-donations::messages.order_unavailable')]);
         }

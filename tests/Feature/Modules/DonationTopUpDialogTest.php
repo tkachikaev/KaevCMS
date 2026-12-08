@@ -12,6 +12,7 @@ use App\Support\Modules\ModuleRuntime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -99,6 +100,31 @@ final class DonationTopUpDialogTest extends TestCase
         $this->assertDatabaseCount('module_donation_payment_preparations', 0);
         $payload['quoted_total_minor'] = '20000';
         $this->postJson('/modules/donations/top-up', $payload)->assertOk()->assertJsonPath('fields.sum', '200.00');
+    }
+
+    public function test_changed_bonus_requires_confirmation_even_when_payment_price_is_unchanged(): void
+    {
+        config(['donation-payments.bonus_quotes_enabled' => true]);
+        $settings = app(DonationBonusSettings::class);
+        $rules = [['currency' => 'RUB', 'threshold' => '100', 'percent' => '15']];
+        $settings->save(true, $rules, $settings->read()['snapshot'], $this->owner);
+        $player = User::factory()->create();
+        $payload = $this->payload();
+        $this->actingAs($player)->postJson('/modules/donations/top-up', $payload)
+            ->assertStatus(409)->assertJsonPath('quote.total_minor', 12500)
+            ->assertJsonPath('quote.bonus_percent', 15)->assertJsonPath('quote.bonus_coins', 15);
+        $this->postJson('/modules/donations/top-up', [...$payload, 'quoted_bonus_percent' => 15, 'quoted_bonus_coins' => 99])->assertStatus(409);
+        $this->from('/modules/donations')->post('/modules/donations/orders', $payload)->assertSessionHasErrors('order');
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseCount('module_donation_payment_preparations', 0);
+        $confirmed = [...$payload, 'quoted_bonus_percent' => 15, 'quoted_bonus_coins' => 15];
+        $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');
+        $settings->save(false, $rules, $settings->read()['snapshot'], $this->owner);
+        $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');
+        $this->assertDatabaseHas('module_donation_orders', ['coins' => 100, 'total_minor' => 12500, 'bonus_percent' => 15, 'bonus_coins' => 15]);
+        $this->assertDatabaseCount('module_donation_orders', 1);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertNothingSent();
     }
 
     public function test_unknown_provider_or_closed_gate_cannot_create_an_order(): void
