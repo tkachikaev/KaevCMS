@@ -1,6 +1,21 @@
 <?php
 
 return [
+    'bonuses_title' => 'Bonuses',
+    'bonuses_enabled' => 'Enable top-up bonuses',
+    'bonuses_help' => 'Set payment thresholds per currency. The highest qualifying threshold applies, without stacking.',
+    'bonuses_setup_only' => 'Settings only: bonus crediting is not active yet.',
+    'bonuses_currency_help' => 'Rules apply only to currencies available for payment.',
+    'bonus_threshold' => 'Payment from',
+    'bonus_percent' => 'Bonus, %',
+    'bonus_add' => 'Add threshold',
+    'bonus_remove' => 'Remove',
+    'bonus_empty' => 'No thresholds configured.',
+    'bonus_saved' => 'Bonus settings saved.',
+    'bonus_invalid' => 'Enter a valid currency, positive amount and an integer bonus from 1 to 100%.',
+    'bonus_duplicate' => 'Thresholds must be unique within a currency.',
+    'bonus_stale' => 'Settings changed in another session. Reload before saving.',
+
     'provider_alpha' => 'Alpha',
     'provider_alpha_help' => 'Test payments have been checked. Full verification of real payments is not yet complete.',
     'freekassa_tests_clear' => 'Clear',

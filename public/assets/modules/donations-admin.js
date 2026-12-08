@@ -77,6 +77,46 @@
             form.removeEventListener('click', click);
         };
     };
+    const initializeBonuses = () => {
+        const form = document.querySelector('[data-donation-bonuses]');
+        if (!(form instanceof HTMLFormElement)) return;
+        const list = form.querySelector('[data-donation-bonus-list]');
+        const template = form.querySelector('[data-donation-bonus-template]');
+        const add = form.querySelector('[data-donation-bonus-add]');
+        const count = form.elements.namedItem('rule_count');
+        if (!(template instanceof HTMLTemplateElement) || !add || !count) return;
+        const rows = () => [...list.querySelectorAll('[data-donation-bonus-row]')];
+        let index = 0;
+        for (const field of list.querySelectorAll('[name]')) {
+            const match = /^rules\[(\d+)\]/.exec(field.name);
+            if (match) index = Math.max(index, Number(match[1]) + 1);
+        }
+        const refresh = () => {
+            count.value = String(rows().length);
+            add.disabled = rows().length >= Number(form.dataset.maxRules);
+            form.querySelector('[data-donation-bonus-empty]').hidden = rows().length !== 0;
+        };
+        const click = event => {
+            if (!(event.target instanceof Element)) return;
+            if (event.target.closest('[data-donation-bonus-add]') && !add.disabled) {
+                const fragment = template.content.cloneNode(true);
+                fragment.querySelectorAll('[name], [id], [for]').forEach(element => {
+                    for (const attribute of ['name', 'id', 'for']) {
+                        if (element.hasAttribute(attribute)) element.setAttribute(attribute, element.getAttribute(attribute).replaceAll('__INDEX__', String(index)));
+                    }
+                });
+                index++;
+                list.append(fragment);
+                rows().at(-1)?.querySelector('select')?.focus();
+            } else if (event.target.closest('[data-donation-bonus-remove]')) {
+                event.target.closest('[data-donation-bonus-row]')?.remove();
+            }
+            refresh();
+        };
+        form.addEventListener('click', click);
+        refresh();
+        return () => form.removeEventListener('click', click);
+    };
     const initializeActivation = () => {
         const form = document.querySelector('[data-donations-activation]');
         if (!(form instanceof HTMLFormElement)) return;
@@ -302,6 +342,7 @@
     };
     if (window.KaevCMSAdmin?.registerPage) {
         window.KaevCMSAdmin.registerPage('donations', initialize);
+        window.KaevCMSAdmin.registerPage('donations-bonuses', initializeBonuses);
         window.KaevCMSAdmin.registerPage('donations-activation', initializeActivation);
         window.KaevCMSAdmin.registerPage('donations-yoomoney-test', initializeNotificationTest);
         window.KaevCMSAdmin.registerPage('donations-copy-fields', initializeCopyFields);
@@ -310,6 +351,7 @@
         window.KaevCMSAdmin.registerPage('donations-provider-tests', initializeProviderTests);
     } else {
         initialize();
+        initializeBonuses();
         initializeActivation();
         initializeNotificationTest();
         initializeCopyFields();

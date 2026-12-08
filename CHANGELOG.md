@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Donations 1.17.15: bonus settings per currency; apply the module database update. Bonus crediting is not active yet.
+
 ## 0.63.2 - 2026-12-08
 
 - External game databases: optional CA-verified TLS for LoginServer and GameServer, including inherited connections, diagnostics and driver verification. Connections with TLS enabled reject unencrypted sessions.

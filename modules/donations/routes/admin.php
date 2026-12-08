@@ -1,12 +1,15 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationBonusController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationGameExchangeController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationProviderController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminPayPalController;
 
 Route::get('/', [AdminDonationController::class, 'index'])->name('index');
+Route::get('/bonuses', [AdminDonationBonusController::class, 'index'])->name('bonuses.index');
+Route::put('/bonuses', [AdminDonationBonusController::class, 'save'])->name('bonuses.save');
 Route::get('/exchange', [AdminDonationGameExchangeController::class, 'index'])->name('exchange.index');
 Route::put('/exchange', [AdminDonationGameExchangeController::class, 'save'])->name('exchange.save');
 Route::get('/exchange/{serverId}/items/{itemId}', [AdminDonationGameExchangeController::class, 'itemPreview'])
