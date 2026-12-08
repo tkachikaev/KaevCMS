@@ -52,11 +52,13 @@ final class DonationPlayerHistory implements WalletTopUpHistory
         $canPay = app(DonationSettings::class)->isVisibleToPlayers()
             && DonationPaymentCheckout::enabled() && DonationPaymentCheckout::allowedForUser($user);
         foreach (DonationOrder::query()->where('user_id', $user->getKey())->whereIn('id', $ids)->get() as $order) {
+            $bonus = $order->bonusSnapshot();
             $state = $order->displayStatus();
             $waiting = $state === 'draft' && $order->expires_at?->isFuture();
             $row = [
                 'key' => 'topup-'.$order->id, 'title' => __('Wallet top-up'),
-                'amount' => $appearance->label($order->coins), 'date' => $order->getAttribute('created_at'),
+                'amount' => $appearance->label($bonus['total_coins']),
+                'bonus_detail' => $this->bonusDetail($bonus, $appearance), 'date' => $order->getAttribute('created_at'),
                 'detail' => $money->format($order->total_minor, $order->exponent).' '.$order->currency_code,
                 'status' => match ($state) {
                     'draft' => __('Waiting for payment'), 'cancelled' => __('Top-up cancelled'),
@@ -98,6 +100,7 @@ final class DonationPlayerHistory implements WalletTopUpHistory
         }
         $orders = DonationOrder::query()->where('user_id', $user->getKey())->whereIn('order_uuid', $uuids)->get()->keyBy('order_uuid');
         $money = app(DonationMoney::class);
+        $appearance = app(WalletAppearanceSettings::class);
         $result = [];
         foreach ($entries as $entry) {
             if ($entry->source !== 'donations' || $entry->direction !== 'credit' || ! str_starts_with($entry->source_key, 'donation:')) {
@@ -105,12 +108,22 @@ final class DonationPlayerHistory implements WalletTopUpHistory
             }
             $order = $orders->get(substr($entry->source_key, strlen('donation:')));
             if ($order !== null) {
+                $bonus = $order->bonusSnapshot();
                 $result[$entry->id] = ['title' => __('Coins purchased'), 'status' => __('Coins added'),
+                    'bonus_detail' => $entry->amount === $bonus['total_coins'] ? $this->bonusDetail($bonus, $appearance) : null,
                     'detail' => $money->format($order->total_minor, $order->exponent).' '.$order->currency_code,
                     'url' => route('modules.donations.orders.show', ['orderUuid' => $order->order_uuid])];
             }
         }
 
         return $result;
+    }
+
+    /** @param array{bonus_percent:int,bonus_coins:int,total_coins:int} $bonus */
+    private function bonusDetail(array $bonus, WalletAppearanceSettings $appearance): ?string
+    {
+        return $bonus['bonus_coins'] > 0
+            ? __('module-donations::messages.topup_bonus_line', ['percent' => $bonus['bonus_percent'], 'bonus' => $appearance->label($bonus['bonus_coins'])])
+            : null;
     }
 }

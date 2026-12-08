@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'topup_bonus_line' => 'Бонус :percent% · +:bonus',
+    'topup_next_bonus' => 'Следующий бонус: +:percent% от :amount',
+    'order_bonus_summary' => 'Монеты: :base + :bonus (бонус :percent%) = :total',
     'topup_terms_changed' => 'Условия пополнения изменились. Проверьте сумму и бонус перед оплатой.',
     'bonuses_title' => 'Бонусы',
     'bonuses_enabled' => 'Бонусы за пополнение',

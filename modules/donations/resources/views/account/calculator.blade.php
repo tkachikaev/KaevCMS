@@ -22,7 +22,7 @@
                     <label for="donations-player-currency"><span>{{ __('module-donations::messages.currency') }}</span>
                         <div class="account-field-control"><select id="donations-player-currency" name="currency" required>
                             @foreach($currencies as $currency)
-                                <option value="{{ $currency['code'] }}" data-price-minor="{{ $currency['unit_price_minor'] }}" data-exponent="{{ $currency['exponent'] }}" @selected($currency['code'] === $selectedCurrency)>{{ $currency['code'] }} — {{ $currency['name'] }}</option>
+                                <option value="{{ $currency['code'] }}" data-price-minor="{{ $currency['unit_price_minor'] }}" data-exponent="{{ $currency['exponent'] }}" data-bonus-rules="{{ json_encode($bonusRules[$currency['code']] ?? [], JSON_THROW_ON_ERROR) }}" @selected($currency['code'] === $selectedCurrency)>{{ $currency['code'] }} — {{ $currency['name'] }}</option>
                             @endforeach
                         </select></div>
                     </label>
@@ -35,6 +35,8 @@
                 <div class="donations-topup-total" data-testid="donations-quote-result" aria-live="polite" aria-atomic="true" @if($quote === null) hidden @endif>
                     <span class="account-eyebrow">{{ __('module-donations::messages.topup_receive') }}</span>
                     <strong class="donations-topup-receive" data-donations-receive data-one="{{ $coinForms['one'] }}" data-few="{{ $coinForms['few'] }}" data-many="{{ $coinForms['many'] }}">{{ $coinsLabel }}</strong>
+                    <p class="account-field-help" data-donations-bonus data-template="{{ __('module-donations::messages.topup_bonus_line') }}" @if(($quote['bonus_coins'] ?? 0) === 0) hidden @endif><strong data-donations-bonus-text>{{ ($quote['bonus_coins'] ?? 0) > 0 ? __('module-donations::messages.topup_bonus_line', ['percent' => $quote['bonus_percent'], 'bonus' => $bonusLabel]) : '' }}</strong></p>
+                    <p class="account-field-help" data-donations-next-bonus data-template="{{ __('module-donations::messages.topup_next_bonus') }}" hidden></p>
                     <div class="donations-topup-cost"><span>{{ __('module-donations::messages.topup_due') }}</span><strong data-donations-total>{{ $quote !== null ? $money->format($quote['total_minor'], $quote['exponent']).' '.$quote['currency_code'] : '—' }}</strong></div>
                     <p class="account-field-help" data-donations-breakdown data-template="{{ __('module-donations::messages.player_price_breakdown') }}">{{ $quote !== null ? __('module-donations::messages.player_price_breakdown', ['coins' => $quote['coins'], 'price' => $money->format($quote['unit_price_minor'], $quote['exponent']), 'currency' => $quote['currency_code']]) : '' }}</p>
                 </div>
@@ -44,6 +46,9 @@
                         <input type="hidden" name="coins" value="{{ $quote['coins'] ?? '' }}">
                         <input type="hidden" name="currency" value="{{ $quote['currency_code'] ?? '' }}">
                         <input type="hidden" name="request_key" value="{{ $draftRequestKey }}">
+                        <input type="hidden" name="quoted_total_minor" value="{{ $quote['total_minor'] ?? '' }}">
+                        <input type="hidden" name="quoted_bonus_percent" value="{{ $quote['bonus_percent'] ?? 0 }}">
+                        <input type="hidden" name="quoted_bonus_coins" value="{{ $quote['bonus_coins'] ?? 0 }}">
                         <fieldset class="donations-providers"><legend>{{ __('module-donations::messages.topup_provider') }}</legend>
                             @foreach($paymentProviders as $provider)
                                 <label class="donations-provider" data-donations-provider data-currencies="{{ implode(',', $provider['currencies']) }}">

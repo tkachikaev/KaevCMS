@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'topup_bonus_line' => 'Bonus :percent% · +:bonus',
+    'topup_next_bonus' => 'Next bonus: +:percent% from :amount',
+    'order_bonus_summary' => 'Coins: :base + :bonus (:percent% bonus) = :total',
     'topup_terms_changed' => 'Top-up terms changed. Review the amount and bonus before paying.',
     'bonuses_title' => 'Bonuses',
     'bonuses_enabled' => 'Enable top-up bonuses',

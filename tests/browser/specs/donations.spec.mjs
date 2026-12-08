@@ -398,6 +398,25 @@ test('wallet top-up dialog keeps context, reviews changed prices and posts once 
         await expect(page.getByText('Настройки и валюты сохранены.', { exact: true })).toBeVisible();
     };
     await savePrice('1.25');
+    const saveBonus = async enabled => {
+        await gotoWithLocalNetworkRetry(page, '/admin/extensions/donations/bonuses');
+        const form = page.locator('[data-donation-bonuses]');
+        const rows = form.locator('[data-donation-bonus-row]');
+        while (await rows.count()) await rows.first().locator('[data-donation-bonus-remove]').click();
+        await form.locator('#donations-bonuses-enabled').setChecked(enabled);
+        if (enabled) {
+            for (const [threshold, percent] of [['200', '15'], ['500', '20']]) {
+                await form.locator('[data-donation-bonus-add]').click();
+                const row = rows.last();
+                await row.locator('select').selectOption('RUB');
+                await row.locator('[name$="[threshold]"]').fill(threshold);
+                await row.locator('[name$="[percent]"]').fill(percent);
+            }
+        }
+        await form.locator('button[type="submit"]').click();
+        await expect(page.getByText('Настройки бонусов сохранены.', { exact: true })).toBeVisible();
+    };
+    await saveBonus(false);
     await gotoWithLocalNetworkRetry(page, '/admin/extensions/donations/providers/yoomoney');
     const settings = page.getByTestId('donations-yoomoney-simple-settings');
     await settings.locator('#yoomoney-wallet-number').fill('410012345678901');
@@ -504,8 +523,25 @@ test('wallet top-up dialog keeps context, reviews changed prices and posts once 
                 await expect(dialog.getByTestId('donations-quote-result')).toContainText('200.00 RUB');
                 expectedPrice = 2;
                 expect(topups).toBe(before + 1);
+                await saveBonus(true);
+                const bonusChanged = player.waitForResponse(response => response.url().endsWith('/modules/donations/top-up') && response.status() === 409);
+                await pay.click(); await bonusChanged;
+                await expect(dialog.locator('[data-donations-submit-error]')).toContainText('Условия пополнения изменились');
+                await expect(dialog.locator('[data-donations-receive]')).toHaveText('115 монет');
+                await expect(dialog.locator('[data-donations-bonus]')).toContainText('Бонус 15%');
+                await coins.fill('99');
+                await expect(dialog.locator('[data-donations-bonus]')).toBeHidden();
+                await expect(dialog.locator('[data-donations-next-bonus]')).toContainText('200.00 RUB');
+                await coins.fill('250');
+                await expect(dialog.locator('[data-donations-receive]')).toHaveText('300 монет');
+                await expect(dialog.locator('[data-donations-bonus]')).toContainText('20%');
             }
+            const withBonus = theme === 'kaev-aurelia' && width === 1440;
             await coins.fill('237');
+            if (withBonus) {
+                await expect(dialog.locator('[data-donations-receive]')).toHaveText('272 монеты');
+                await expect(dialog.locator('[data-donations-next-bonus]')).toContainText('500.00 RUB');
+            }
             await expect(dialog.locator('#donations-player-range')).toHaveValue('237');
             await expect(dialog.getByTestId('donations-quote-result')).toContainText(`${(237 * expectedPrice).toFixed(2)} RUB`);
             expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
@@ -526,7 +562,8 @@ test('wallet top-up dialog keeps context, reviews changed prices and posts once 
             await expect(player.locator('.account-topbar-wallet-amount')).toHaveText('0');
             // One history shows actionable unpaid orders without opening their details.
             await gotoWithLocalNetworkRetry(player, '/account/wallet');
-            const pendingRow = player.locator('[data-history-key^="topup-"]').filter({ hasText: '237' });
+            const pendingRow = player.locator('[data-history-key^="topup-"]').filter({ hasText: withBonus ? '272 монеты' : '237' });
+            if (withBonus) await expect(pendingRow).toContainText('Бонус 15%');
             await expect(pendingRow).toHaveCount(1);
             await expect(pendingRow).toContainText('Ожидает оплаты');
             await expect(pendingRow.locator('[data-wallet-time]')).toContainText('Осталось');
@@ -549,11 +586,12 @@ test('wallet top-up dialog keeps context, reviews changed prices and posts once 
             await expect(player).toHaveURL(/\/account\/wallet$/);
             await expect(pendingRow).toHaveCount(0);
             await player.getByRole('link', { name: 'Показать отменённые и просроченные пополнения', exact: true }).click();
-            const closedRow = player.locator('[data-history-key^="topup-"]').filter({ hasText: '237' });
+            const closedRow = player.locator('[data-history-key^="topup-"]').filter({ hasText: withBonus ? '272 монеты' : '237' });
             await expect(closedRow.last()).toContainText('Пополнение отменено');
             await expect(closedRow.getByRole('button', { name: 'Отменить', exact: true })).toHaveCount(0);
             await player.getByRole('link', { name: 'Скрыть отменённые и просроченные пополнения', exact: true }).click();
             await expect(player.locator('.account-topbar-wallet-amount')).toHaveText('0');
+            if (withBonus) await saveBonus(false);
         }
     }
     expect(errors).toEqual([]);

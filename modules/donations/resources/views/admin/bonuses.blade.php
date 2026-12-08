@@ -16,7 +16,9 @@
     <input type="hidden" name="snapshot" value="{{ is_string($snapshot) ? $snapshot : '' }}">
     <x-admin.card>
         <x-admin.card-heading :title="__('module-donations::messages.bonuses_title')" :description="__('module-donations::messages.bonuses_help')" />
-        <p class="admin-field-help">{{ __('module-donations::messages.bonuses_setup_only') }}</p>
+        @if(config('donation-payments.bonus_quotes_enabled') !== true)
+            <p class="admin-field-help">{{ __('module-donations::messages.bonuses_setup_only') }}</p>
+        @endif
         <x-admin.toggle id="donations-bonuses-enabled" name="enabled" :label="__('module-donations::messages.bonuses_enabled')" :checked="(bool) old('enabled', $state['enabled'])" :disabled="$readOnly" />
         <p class="admin-field-help">{{ __('module-donations::messages.bonuses_currency_help') }}</p>
         @foreach($errors->all() as $error)<p class="admin-field-error" role="alert">{{ $error }}</p>@endforeach

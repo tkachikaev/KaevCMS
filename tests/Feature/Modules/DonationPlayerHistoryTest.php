@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
@@ -78,6 +79,26 @@ final class DonationPlayerHistoryTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 3);
         $this->assertDatabaseHas('wallets', ['user_id' => $this->player->id, 'balance' => 107]);
         Http::assertNothingSent();
+    }
+
+    public function test_bonus_history_uses_saved_total_and_one_ledger_credit(): void
+    {
+        $settings = app(DonationBonusSettings::class);
+        $settings->save(true, [['currency' => 'RUB', 'threshold' => '100', 'percent' => '15']], $settings->read()['snapshot'], $this->owner);
+        $paid = $this->order();
+        $pending = $this->order(200);
+        $entry = app(WalletTransactionService::class)->credit($this->player, 115, 'donations', 'donation:'.$paid->order_uuid);
+        $settings->save(false, [], $settings->read()['snapshot'], $this->owner);
+        foreach (['kaev-aurelia', 'luxury', 'kaev-classic'] as $theme) {
+            app(AccountThemeManager::class)->activate($theme);
+            $response = $this->actingAs($this->player)->get('/account/wallet')->assertOk()
+                ->assertSee('+115 монет')->assertSee('230 монет')->assertSee('Бонус 15%');
+            $rows = collect($response->viewData('entries')->items())->keyBy('key');
+            $this->assertCount(2, $rows);
+            $this->assertStringContainsString('+15 монет', $rows['wallet-'.$entry->id]['bonus_detail']);
+            $this->assertStringContainsString('+30 монет', $rows['topup-'.$pending->id]['bonus_detail']);
+        }
+        $this->assertDatabaseCount('wallet_entries', 1);
     }
 
     public function test_inactive_orders_are_optional_and_expiry_reads_do_not_mutate_orders(): void

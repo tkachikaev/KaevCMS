@@ -19,6 +19,7 @@ use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Exceptions\PayPalApiException;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Services\DonationMoney;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
@@ -37,6 +38,7 @@ final class DonationController extends Controller
         DonationMoney $money,
         DonationPaymentPreparations $payments,
         WalletAppearanceSettings $appearance,
+        DonationBonusSettings $bonuses,
     ): View {
         // Module enabled is not enough: owner must opt in to showing the player page.
         abort_unless($settings->isVisibleToPlayers(), 404);
@@ -60,6 +62,10 @@ final class DonationController extends Controller
 
                 return $available;
             }));
+        }
+        $bonusRules = [];
+        foreach ($bonuses->activeRules() as $rule) {
+            $bonusRules[$rule['currency']][] = ['threshold_minor' => $rule['threshold_minor'], 'percent' => $rule['percent']];
         }
         $firstCurrency = $currencies[0]['code'] ?? '';
         $defaultCoins = min($limits['max_coins'], max($limits['min_coins'], 100));
@@ -97,6 +103,7 @@ final class DonationController extends Controller
             'user' => $user,
             'walletView' => $wallets->forUser($user),
             'currencies' => $currencies,
+            'bonusRules' => $bonusRules,
             'limits' => $limits,
             'selectedCurrency' => $code,
             'coinsInput' => $coins === null ? '' : (string) $coins,
@@ -108,12 +115,13 @@ final class DonationController extends Controller
             'paymentProviders' => array_values($paymentProviders),
             'isDialog' => $request->boolean('dialog'),
             'coinForms' => $appearance->forms(),
-            'coinsLabel' => $quote !== null ? $appearance->label($quote['coins']) : '—',
+            'coinsLabel' => $quote !== null ? $appearance->label($quote['total_coins']) : '—',
+            'bonusLabel' => $quote !== null ? $appearance->label($quote['bonus_coins']) : '',
         ]);
     }
 
     /** A deliberate top-up action creates immutable terms, never a transfer or Wallet credit. */
-    public function topUp(Request $request, DonationOrders $orders, DonationPaymentPreparations $payments, DonationPaymentCheckout $checkout, DonationRates $rates): JsonResponse
+    public function topUp(Request $request, DonationOrders $orders, DonationPaymentPreparations $payments, DonationPaymentCheckout $checkout, DonationRates $rates, DonationBonusSettings $bonuses): JsonResponse
     {
         $user = $request->user();
         abort_unless($user instanceof User, 401);
@@ -130,7 +138,7 @@ final class DonationController extends Controller
         try {
             // Only local pricing, audit and preparation belong in this transaction.
             // REST provider Create Order must run AFTER the commit.
-            $prepared = DB::transaction(function () use ($user, $data, $orders, $payments, $rates): DonationOrder|JsonResponse {
+            $prepared = DB::transaction(function () use ($user, $data, $orders, $payments, $rates, $bonuses): DonationOrder|JsonResponse {
                 // Match the existing user -> settings locking order. Price updates take this settings lock too.
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 DB::table('module_donation_settings')->where('id', 1)->lockForUpdate()->first();
@@ -140,6 +148,9 @@ final class DonationController extends Controller
                     throw new LogicException('Payment provider unavailable.');
                 }
                 $existing = DonationOrder::query()->where('user_id', $user->getKey())->where('idempotency_key', strtolower($data['request_key']))->first();
+                if ($existing !== null && ($existing->currency_code !== $data['currency'] || $existing->coins !== (int) $data['coins'])) {
+                    throw new InvalidArgumentException('Order request key was reused with different contents.');
+                }
                 $quote = $existing === null ? $rates->quote($data['currency'], (int) $data['coins'], lock: true) : [
                     'coins' => (int) $existing->coins, 'currency_code' => $existing->currency_code,
                     'unit_price_minor' => (int) $existing->unit_price_minor, 'total_minor' => (int) $existing->total_minor,
@@ -149,7 +160,17 @@ final class DonationController extends Controller
                 if ((string) $quote['total_minor'] !== $data['quoted_total_minor']
                     || $quote['bonus_percent'] !== (int) ($data['quoted_bonus_percent'] ?? 0)
                     || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)) {
-                    return response()->json(['message' => __('module-donations::messages.topup_terms_changed'), 'quote' => $quote], 409)
+                    $rules = [];
+                    foreach ($bonuses->activeRules(lock: true) as $rule) {
+                        if ($rule['currency'] === $data['currency']) {
+                            $rules[] = ['threshold_minor' => $rule['threshold_minor'], 'percent' => $rule['percent']];
+                        }
+                    }
+                    $message = $quote['bonus_percent'] !== (int) ($data['quoted_bonus_percent'] ?? 0)
+                        || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)
+                        ? 'topup_terms_changed' : 'topup_price_changed';
+
+                    return response()->json(['message' => __('module-donations::messages.'.$message), 'quote' => $quote, 'bonus_rules' => $rules], 409)
                         ->header('Cache-Control', 'private, no-store');
                 }
                 $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key']);

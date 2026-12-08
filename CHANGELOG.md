@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Donations 1.17.16: currency bonus settings and immutable order bonus snapshots; apply the module database update. New bonus quotes remain disabled until the player UI is ready.
+- Donations 1.17.17: optional currency-based top-up bonuses with immutable order terms and unified wallet credit; apply the module database update.
 
 ## 0.63.2 - 2026-12-08
 

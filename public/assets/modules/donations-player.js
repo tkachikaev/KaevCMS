@@ -5,6 +5,15 @@
         const factor = 10n ** BigInt(exponent);
         return `${minor / factor}${exponent ? `.${String(minor % factor).padStart(exponent, '0')}` : ''}`;
     };
+    const readBonusRules = option => {
+        try {
+            const rules = JSON.parse(option?.dataset.bonusRules ?? '[]');
+            if (!Array.isArray(rules) || rules.length > 100) return [];
+            return rules.filter(rule => rule && Number.isSafeInteger(rule.threshold_minor) && rule.threshold_minor > 0
+                && Number.isInteger(rule.percent) && rule.percent >= 1 && rule.percent <= 100)
+                .sort((a, b) => a.threshold_minor - b.threshold_minor);
+        } catch { return []; }
+    };
     const initializeCalculator = root => {
         const form = root.querySelector('[data-testid="donations-quote-form"]');
         if (!form || initialized.has(root) || typeof BigInt !== 'function') return;
@@ -16,6 +25,9 @@
         const total = result.querySelector('[data-donations-total]');
         const receive = result.querySelector('[data-donations-receive]');
         const breakdown = result.querySelector('[data-donations-breakdown]');
+        const bonusLine = result.querySelector('[data-donations-bonus]');
+        const bonusText = result.querySelector('[data-donations-bonus-text]');
+        const nextBonus = result.querySelector('[data-donations-next-bonus]');
         const order = root.querySelector('[data-testid="donations-create-order"]');
         const orderButton = order?.querySelector('[type="submit"]');
         const submitError = order?.querySelector('[data-donations-submit-error]');
@@ -23,9 +35,19 @@
         const label = orderButton?.textContent;
         let busy = false;
         let quotedTotal = '';
+        let quotedPercent = 0;
+        let quotedBonus = 0;
+        let revisedQuote = null;
         let submittedSelection = '';
         let submission = 0;
         let activeRequest;
+        const selectionKey = () => [coins.value, currency.value, order?.elements.namedItem('provider')?.value ?? ''].join('|');
+        const coinLabel = amount => {
+            const russian = document.documentElement.lang.startsWith('ru');
+            const plural = russian ? (amount % 100 >= 11 && amount % 100 <= 14 ? 'many' : (amount % 10 === 1 ? 'one' : (amount % 10 >= 2 && amount % 10 <= 4 ? 'few' : 'many'))) : (amount === 1 ? 'one' : 'many');
+            const name = receive.dataset[plural] || (russian ? { one: 'монета', few: 'монеты', many: 'монет' }[plural] : (amount === 1 ? 'coin' : 'coins'));
+            return new Intl.NumberFormat(document.documentElement.lang).format(amount) + ' ' + name;
+        };
         const refresh = () => {
             const option = currency.selectedOptions[0];
             const count = coins.value;
@@ -55,6 +77,11 @@
             }
             result.hidden = false;
             quotedTotal = '';
+            quotedPercent = 0;
+            quotedBonus = 0;
+            if (bonusLine) bonusLine.hidden = true;
+            if (nextBonus) nextBonus.hidden = true;
+            if (revisedQuote && revisedQuote.selection !== selectionKey()) revisedQuote = null;
             if (!valid) {
                 total.textContent = '—';
                 receive.textContent = '—';
@@ -67,10 +94,43 @@
             quotedTotal = String(BigInt(price) * BigInt(count));
             total.textContent = `${format(BigInt(quotedTotal), exponent)} ${option.value}`;
             const amount = Number(count);
-            const russian = document.documentElement.lang.startsWith('ru');
-            const plural = russian ? (amount % 100 >= 11 && amount % 100 <= 14 ? 'many' : (amount % 10 === 1 ? 'one' : (amount % 10 >= 2 && amount % 10 <= 4 ? 'few' : 'many'))) : (amount === 1 ? 'one' : 'many');
-            const coinName = receive.dataset[plural] || (russian ? { one: 'монета', few: 'монеты', many: 'монет' }[plural] : (amount === 1 ? 'coin' : 'coins'));
-            receive.textContent = `${new Intl.NumberFormat(document.documentElement.lang).format(amount)} ${coinName}`;
+            const rules = readBonusRules(option);
+            const achieved = rules.filter(rule => BigInt(rule.threshold_minor) <= BigInt(quotedTotal)).at(-1);
+            quotedPercent = achieved?.percent ?? 0;
+            quotedBonus = Number(BigInt(count) * BigInt(quotedPercent) / 100n);
+            // Existing orders can retain older terms; use the exact server quote
+            // only for the selection that received the conflict response.
+            if (revisedQuote) {
+                quotedPercent = revisedQuote.percent;
+                quotedBonus = revisedQuote.bonus;
+            }
+            receive.textContent = coinLabel(amount + quotedBonus);
+            if (bonusLine && bonusText && quotedBonus > 0) {
+                bonusText.textContent = bonusLine.dataset.template.replace(/:percent|:bonus/g, field => field === ':percent' ? String(quotedPercent) : coinLabel(quotedBonus));
+                bonusLine.hidden = false;
+            }
+            let next = null;
+            for (const rule of rules) {
+                if (BigInt(rule.threshold_minor) <= BigInt(quotedTotal)) continue;
+                const countAtThreshold = (BigInt(rule.threshold_minor) + BigInt(price) - 1n) / BigInt(price);
+                if (countAtThreshold > BigInt(coins.max)) break;
+                const payment = countAtThreshold * BigInt(price);
+                const reached = rules.filter(candidate => BigInt(candidate.threshold_minor) <= payment).at(-1);
+                if (reached && reached.percent > quotedPercent && countAtThreshold * BigInt(reached.percent) / 100n > 0n) {
+                    next = { payment, percent: reached.percent };
+                    break;
+                }
+            }
+            if (nextBonus && next && !revisedQuote) {
+                nextBonus.textContent = nextBonus.dataset.template.replace(/:percent|:amount/g, field => field === ':percent' ? String(next.percent) : format(next.payment, exponent) + ' ' + option.value);
+                nextBonus.hidden = false;
+            }
+            if (order) {
+                for (const [name, value] of Object.entries({quoted_total_minor: quotedTotal, quoted_bonus_percent: quotedPercent, quoted_bonus_coins: quotedBonus})) {
+                    const field = order.elements.namedItem(name);
+                    if (field) field.value = String(value);
+                }
+            }
             breakdown.textContent = breakdown.dataset.template.replace(/:coins|:price|:currency/g, key => ({
                 ':coins': count, ':price': format(BigInt(price), exponent), ':currency': option.value,
             })[key]);
@@ -101,13 +161,15 @@
             if (busy) return;
             if (!refresh()) { coins.focus(); return; }
             if (orderButton.disabled) return;
-            const selection = `${coins.value}|${currency.value}|${order.elements.namedItem('provider').value}`;
+            const selection = selectionKey();
             if (submittedSelection && submittedSelection !== selection) {
                 order.elements.namedItem('request_key').value = crypto.randomUUID();
             }
             submittedSelection = selection;
             const data = new FormData(order);
             data.set('quoted_total_minor', quotedTotal);
+            data.set('quoted_bonus_percent', String(quotedPercent));
+            data.set('quoted_bonus_coins', String(quotedBonus));
             submitError.hidden = true;
             setBusy(true);
             const currentSubmission = ++submission;
@@ -126,10 +188,18 @@
                 if (!root.isConnected || currentSubmission !== submission) return;
                 if (response.status === 409 && payload.quote) {
                     const option = currency.selectedOptions[0];
-                    if (payload.quote.currency_code === option.value) {
-                        option.dataset.priceMinor = String(payload.quote.unit_price_minor);
-                        option.dataset.exponent = String(payload.quote.exponent);
-                    }
+                    const quote = payload.quote;
+                    if (quote.currency_code !== option.value || quote.coins !== Number(coins.value)
+                        || !Number.isSafeInteger(quote.unit_price_minor) || quote.unit_price_minor < 1 || quote.unit_price_minor > 999999999
+                        || !Number.isInteger(quote.exponent) || quote.exponent < 0 || quote.exponent > 4
+                        || !Number.isInteger(quote.bonus_percent) || quote.bonus_percent < 0 || quote.bonus_percent > 100
+                        || !Number.isInteger(quote.bonus_coins) || quote.bonus_coins !== Number(BigInt(coins.value) * BigInt(quote.bonus_percent) / 100n)
+                        || quote.total_minor !== quote.unit_price_minor * Number(coins.value)
+                        || quote.total_coins !== Number(coins.value) + quote.bonus_coins) throw new Error(order.dataset.failed);
+                    option.dataset.priceMinor = String(quote.unit_price_minor);
+                    option.dataset.exponent = String(quote.exponent);
+                    if (Array.isArray(payload.bonus_rules)) option.dataset.bonusRules = JSON.stringify(payload.bonus_rules);
+                    revisedQuote = { selection, percent: quote.bonus_percent, bonus: quote.bonus_coins };
                     throw new Error(payload.message);
                 }
                 if (!response.ok) throw new Error(Object.values(payload.errors ?? {}).flat()[0] || payload.message || order.dataset.failed);

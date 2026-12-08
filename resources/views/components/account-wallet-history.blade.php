@@ -13,6 +13,7 @@
                         <div class="account-wallet-entry-details">
                             <strong @class(['account-wallet-credit' => $item['tone'] === 'success'])>{{ $item['amount'] }}</strong>
                             <span>{{ $item['title'] }}</span>
+                            @if(! empty($item['bonus_detail']))<small>{{ $item['bonus_detail'] }}</small>@endif
                             <small>{{ $item['date']?->format('d.m.Y H:i') }}</small>
                         </div>
                         <div class="wallet-history-state">

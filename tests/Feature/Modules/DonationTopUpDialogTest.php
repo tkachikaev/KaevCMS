@@ -110,8 +110,11 @@ final class DonationTopUpDialogTest extends TestCase
         $settings->save(true, $rules, $settings->read()['snapshot'], $this->owner);
         $player = User::factory()->create();
         $payload = $this->payload();
-        $this->actingAs($player)->postJson('/modules/donations/top-up', $payload)
-            ->assertStatus(409)->assertJsonPath('quote.total_minor', 12500)
+        $this->actingAs($player)->get('/modules/donations?dialog=1&coins=100&currency=RUB')->assertOk()
+            ->assertSee('115 монет')->assertSee('Бонус 15%')->assertSee('125.00 RUB')
+            ->assertSee('name="quoted_bonus_coins" value="15"', false);
+        $this->postJson('/modules/donations/top-up', $payload)
+            ->assertStatus(409)->assertJsonPath('bonus_rules.0.percent', 15)->assertJsonPath('quote.total_minor', 12500)
             ->assertJsonPath('quote.bonus_percent', 15)->assertJsonPath('quote.bonus_coins', 15);
         $this->postJson('/modules/donations/top-up', [...$payload, 'quoted_bonus_percent' => 15, 'quoted_bonus_coins' => 99])->assertStatus(409);
         $this->from('/modules/donations')->post('/modules/donations/orders', $payload)->assertSessionHasErrors('order');

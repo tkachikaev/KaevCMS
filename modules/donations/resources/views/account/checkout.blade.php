@@ -10,7 +10,11 @@
     <p>{{ __('module-donations::messages.order_reference') }}: {{ $order->order_uuid }}</p>
     <p>{{ __('module-donations::messages.checkout_description') }}</p>
     <h2>{{ $money->format((int) $order->total_minor, (int) $order->exponent) }} {{ $order->currency_code }}</h2>
-    <p>{{ __('module-donations::messages.checkout_coins', ['coins' => $order->coins]) }}</p>
+    @php($bonus = $order->bonusSnapshot())
+    <p>{{ __('module-donations::messages.checkout_coins', ['coins' => $bonus['total_coins']]) }}</p>
+    @if($bonus['bonus_coins'] > 0)
+        <p class="account-field-help">{{ __('module-donations::messages.order_bonus_summary', ['base' => $order->coins, 'percent' => $bonus['bonus_percent'], 'bonus' => $bonus['bonus_coins'], 'total' => $bonus['total_coins']]) }}</p>
+    @endif
     <p class="account-field-help">{{ __('module-donations::messages.checkout_return_warning') }}</p>
     {{-- Checkout parameters come only from the trusted provider driver. No browser value is proof of payment. --}}
     @if($form->method === 'GET')

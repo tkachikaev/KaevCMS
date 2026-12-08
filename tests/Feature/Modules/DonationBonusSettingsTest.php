@@ -53,7 +53,8 @@ class DonationBonusSettingsTest extends TestCase
             ['currency' => 'USD', 'threshold' => '100', 'percent' => '100'],
         ];
         $settings->save(true, $rules, $settings->read()['snapshot'], $this->owner);
-        $this->assertSame(0, $rates->quote('RUB', 400)['bonus_coins']); // B2 staged rollout.
+        config(['donation-payments.bonus_quotes_enabled' => false]);
+        $this->assertSame(0, $rates->quote('RUB', 400)['bonus_coins']); // Emergency guard.
         config(['donation-payments.bonus_quotes_enabled' => true]);
         foreach ([[199, 0, 0], [200, 10, 20], [209, 10, 20], [399, 10, 39], [400, 15, 60], [799, 15, 119], [800, 20, 160]] as [$coins, $percent, $bonus]) {
             $quote = $rates->quote('RUB', $coins);
