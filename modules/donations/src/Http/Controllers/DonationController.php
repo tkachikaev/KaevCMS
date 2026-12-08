@@ -18,8 +18,8 @@ use Illuminate\View\View;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Exceptions\PayPalApiException;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
-use KaevCMS\Modules\Donations\Services\DonationMoney;
 use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationMoney;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
@@ -84,7 +84,7 @@ final class DonationController extends Controller
         if ($currencies !== []) {
             if ($coins === null || $coins < $limits['min_coins'] || $coins > $limits['max_coins']) {
                 $error = __('module-donations::messages.player_invalid_coins');
-            } elseif (! in_array($code, $availableCodes, true)) {
+            } elseif (in_array($code, $availableCodes, true) === false) {
                 $error = __('module-donations::messages.player_invalid_currency');
             } else {
                 try {
@@ -142,9 +142,11 @@ final class DonationController extends Controller
                 // Match the existing user -> settings locking order. Price updates take this settings lock too.
                 User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 DB::table('module_donation_settings')->where('id', 1)->lockForUpdate()->first();
-                if (! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
-                    || ! app(DonationSettings::class)->isVisibleToPlayers()
-                    || ! collect($payments->available($data['currency']))->contains(fn (array $provider): bool => $provider['code'] === $data['provider'] && $provider['mode'] === 'live')) {
+                if (
+                    DonationPaymentCheckout::enabled() === false || DonationPaymentCheckout::allowedForUser($user) === false
+                    || app(DonationSettings::class)->isVisibleToPlayers() === false
+                    || collect($payments->available($data['currency']))->contains(fn (array $provider): bool => $provider['code'] === $data['provider'] && $provider['mode'] === 'live') === false
+                ) {
                     throw new LogicException('Payment provider unavailable.');
                 }
                 $existing = DonationOrder::query()->where('user_id', $user->getKey())->where('idempotency_key', strtolower($data['request_key']))->first();
@@ -157,9 +159,11 @@ final class DonationController extends Controller
                     'exponent' => (int) $existing->exponent,
                     ...$existing->bonusSnapshot(),
                 ];
-                if ((string) $quote['total_minor'] !== $data['quoted_total_minor']
+                if (
+                    (string) $quote['total_minor'] !== $data['quoted_total_minor']
                     || $quote['bonus_percent'] !== (int) ($data['quoted_bonus_percent'] ?? 0)
-                    || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)) {
+                    || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)
+                ) {
                     $rules = [];
                     foreach ($bonuses->activeRules(lock: true) as $rule) {
                         if ($rule['currency'] === $data['currency']) {

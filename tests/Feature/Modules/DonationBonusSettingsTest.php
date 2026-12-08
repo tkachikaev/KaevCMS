@@ -155,7 +155,7 @@ class DonationBonusSettingsTest extends TestCase
     }
 
     /**
-     * @param list<array{currency:string,threshold:string,percent:string}> $rules
+     * @param  list<array{currency:string,threshold:string,percent:string}>  $rules
      * @return array{enabled:string,snapshot:string,rule_count:int,rules:list<array{currency:string,threshold:string,percent:string}>}
      */
     private function payload(array $rules): array

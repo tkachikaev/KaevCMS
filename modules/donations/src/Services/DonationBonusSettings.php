@@ -51,8 +51,10 @@ final class DonationBonusSettings
         $percent = 0;
         $threshold = 0;
         foreach ($this->activeRules($lock) as $rule) {
-            if ($rule['currency'] === $currency && $rule['threshold_minor'] <= $totalMinor
-                && $rule['threshold_minor'] > $threshold) {
+            if (
+                $rule['currency'] === $currency && $rule['threshold_minor'] <= $totalMinor
+                && $rule['threshold_minor'] > $threshold
+            ) {
                 $threshold = $rule['threshold_minor'];
                 $percent = $rule['percent'];
             }
@@ -62,10 +64,10 @@ final class DonationBonusSettings
         return ['bonus_percent' => $percent, 'bonus_coins' => $bonus, 'total_coins' => $coins + $bonus];
     }
 
-    /** @param array<int|string, mixed> $rules */
+    /** @param  array<int|string, mixed>  $rules */
     public function save(bool $enabled, array $rules, string $snapshot, Admin $admin): void
     {
-        if (! $admin->exists || ! $admin->is_active || ! in_array($admin->role, [AdminRole::Owner, AdminRole::Administrator], true)) {
+        if ($admin->exists === false || $admin->is_active === false || in_array($admin->role, [AdminRole::Owner, AdminRole::Administrator], true) === false) {
             throw new AuthorizationException;
         }
         $normalized = $this->normalize($rules);
@@ -78,7 +80,7 @@ final class DonationBonusSettings
                 throw new RuntimeException('Donation bonus settings are missing.');
             }
             $before = $this->state($row);
-            if (! hash_equals($before['snapshot'], $snapshot)) {
+            if (hash_equals($before['snapshot'], $snapshot) === false) {
                 throw ValidationException::withMessages(['snapshot' => __('module-donations::messages.bonus_stale')]);
             }
             if ($before['enabled'] === $enabled && $before['rules'] === $normalized) {
@@ -102,7 +104,7 @@ final class DonationBonusSettings
     }
 
     /**
-     * @param array<int|string, mixed> $rules
+     * @param  array<int|string, mixed>  $rules
      * @return list<array{currency:string,threshold_minor:int,percent:int}>
      */
     private function normalize(array $rules): array
@@ -113,9 +115,11 @@ final class DonationBonusSettings
         $result = [];
         $seen = [];
         foreach ($rules as $key => $rule) {
-            if (! is_array($rule) || ! is_string($rule['currency'] ?? null)
-                || ! is_string($rule['threshold'] ?? null)
-                || (! is_string($rule['percent'] ?? null) && ! is_int($rule['percent'] ?? null))) {
+            if (
+                is_array($rule) === false || is_string($rule['currency'] ?? null) === false
+                || is_string($rule['threshold'] ?? null) === false
+                || (is_string($rule['percent'] ?? null) === false && is_int($rule['percent'] ?? null) === false)
+            ) {
                 $this->invalid((string) $key);
             }
             $currency = $this->currencies->find($rule['currency']);
@@ -148,8 +152,10 @@ final class DonationBonusSettings
         }
         $digits = ltrim($parts[0].str_pad($fraction, $exponent, '0'), '0');
         $maximum = (string) (DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS);
-        if ($digits === '' || strlen($digits) > strlen($maximum)
-            || (strlen($digits) === strlen($maximum) && strcmp($digits, $maximum) > 0)) {
+        if (
+            $digits === '' || strlen($digits) > strlen($maximum)
+            || (strlen($digits) === strlen($maximum) && strcmp($digits, $maximum) > 0)
+        ) {
             $this->invalid($key);
         }
 
@@ -161,16 +167,18 @@ final class DonationBonusSettings
     {
         $enabled = in_array($row->enabled, [true, 1, '1'], true);
         $rules = json_decode((string) $row->rules, true, flags: JSON_THROW_ON_ERROR);
-        if (! is_array($rules) || ! array_is_list($rules) || count($rules) > self::MAX_RULES) {
+        if (is_array($rules) === false || array_is_list($rules) === false || count($rules) > self::MAX_RULES) {
             throw new RuntimeException('Invalid stored donation bonus settings.');
         }
         $normalized = [];
         $seen = [];
         foreach ($rules as $rule) {
-            if (! is_array($rule) || ! is_string($rule['currency'] ?? null) || $this->currencies->find($rule['currency']) === null
-                || ! is_int($rule['threshold_minor'] ?? null) || $rule['threshold_minor'] < 1
+            if (
+                is_array($rule) === false || is_string($rule['currency'] ?? null) === false || $this->currencies->find($rule['currency']) === null
+                || is_int($rule['threshold_minor'] ?? null) === false || $rule['threshold_minor'] < 1
                 || $rule['threshold_minor'] > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
-                || ! is_int($rule['percent'] ?? null) || $rule['percent'] < 1 || $rule['percent'] > self::MAX_PERCENT) {
+                || is_int($rule['percent'] ?? null) === false || $rule['percent'] < 1 || $rule['percent'] > self::MAX_PERCENT
+            ) {
                 throw new RuntimeException('Invalid stored donation bonus threshold.');
             }
             $identity = $rule['currency'].':'.$rule['threshold_minor'];

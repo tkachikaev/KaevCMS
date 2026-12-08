@@ -29,18 +29,18 @@ final class DonationOrders
         private readonly AuditLogger $audit,
     ) {}
 
-    /** @param array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null $confirmed */
+    /** @param  array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null  $confirmed */
     public function createDraft(User $user, string $currencyCode, int $coins, string $requestKey, ?array $confirmed = null): DonationOrder
     {
         $key = strtolower($requestKey);
-        if (! Str::isUuid($key) || ! preg_match('/\A[A-Z]{3}\z/D', $currencyCode)) {
+        if (Str::isUuid($key) === false || preg_match('/\A[A-Z]{3}\z/D', $currencyCode) !== 1) {
             throw new InvalidArgumentException('Invalid order request.');
         }
 
         return DB::transaction(function () use ($user, $currencyCode, $coins, $key, $confirmed): DonationOrder {
             // Same stable locking order as the core wallet: user before related rows.
             $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
-            if (! $lockedUser instanceof User) {
+            if (($lockedUser instanceof User) === false) {
                 throw new ModelNotFoundException;
             }
             $existing = DonationOrder::query()->where('user_id', $lockedUser->getKey())
@@ -58,8 +58,10 @@ final class DonationOrders
             // Take the same settings-row lock as visibility and tariff updates.
             // A concurrent disable must win before any later draft is admitted.
             $settings = DonationSetting::query()->whereKey(1)->lockForUpdate()->first();
-            if (! $settings instanceof DonationSetting
-                || ! in_array($settings->getRawOriginal('show_in_account'), [true, 1, '1'], true)) {
+            if (
+                ($settings instanceof DonationSetting) === false
+                || in_array($settings->getRawOriginal('show_in_account'), [true, 1, '1'], true) === false
+            ) {
                 throw new LogicException('New Donations orders are disabled.');
             }
             if (DonationOrder::query()->where('user_id', $lockedUser->getKey())
@@ -87,15 +89,17 @@ final class DonationOrders
     }
 
     /**
-     * @param array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null $confirmed
-     * @param array{bonus_percent:int,bonus_coins:int} $actual
+     * @param  array{bonus_percent:int,bonus_coins:int,total_minor?:string}|null  $confirmed
+     * @param  array{bonus_percent:int,bonus_coins:int}  $actual
      */
     private function assertConfirmed(?array $confirmed, array $actual, int $totalMinor): void
     {
-        if ($confirmed !== null && ($confirmed['bonus_percent'] !== $actual['bonus_percent']
+        if (
+            $confirmed !== null && ($confirmed['bonus_percent'] !== $actual['bonus_percent']
             || $confirmed['bonus_coins'] !== $actual['bonus_coins']
-            || ($actual['bonus_percent'] > 0 && ! isset($confirmed['total_minor']))
-            || (isset($confirmed['total_minor']) && $confirmed['total_minor'] !== (string) $totalMinor))) {
+            || ($actual['bonus_percent'] > 0 && isset($confirmed['total_minor']) === false)
+            || (isset($confirmed['total_minor']) && $confirmed['total_minor'] !== (string) $totalMinor))
+        ) {
             throw ValidationException::withMessages(['order' => __('module-donations::messages.topup_terms_changed')]);
         }
     }
@@ -103,7 +107,7 @@ final class DonationOrders
     /** Always scoped to the requesting CMS user; never use an unscoped order UUID in player code. */
     public function forUser(User $user, string $orderUuid): ?DonationOrder
     {
-        if (! Str::isUuid($orderUuid)) {
+        if (Str::isUuid($orderUuid) === false) {
             return null;
         }
 
@@ -114,18 +118,18 @@ final class DonationOrders
     /** Cancellation is available after disabling new orders; it never changes a wallet. */
     public function cancelDraft(User $user, string $orderUuid): DonationOrder
     {
-        if (! Str::isUuid($orderUuid)) {
+        if (Str::isUuid($orderUuid) === false) {
             throw new InvalidArgumentException('Invalid order reference.');
         }
 
         return DB::transaction(function () use ($user, $orderUuid): DonationOrder {
             $lockedUser = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
-            if (! $lockedUser instanceof User) {
+            if (($lockedUser instanceof User) === false) {
                 throw new ModelNotFoundException;
             }
             $order = DonationOrder::query()->where('user_id', $lockedUser->getKey())
                 ->where('order_uuid', strtolower($orderUuid))->lockForUpdate()->first();
-            if (! $order instanceof DonationOrder) {
+            if (($order instanceof DonationOrder) === false) {
                 throw new ModelNotFoundException;
             }
             if (in_array($order->status, [DonationOrder::CANCELLED, DonationOrder::EXPIRED], true)) {
