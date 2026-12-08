@@ -10,6 +10,27 @@
 .donations-layout .form-card { margin:0; width:100%; max-width:none; }
 .donations-side { display:grid; gap:20px; }
 .donations-layout .admin-card-heading { margin-bottom:20px; }
+
+/* Bonus thresholds use the existing field and button kit with one compact row per tier. */
+.donations-bonus-list { container-type:inline-size; }
+.donations-bonus-head, .donations-bonus-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,.7fr) 108px; gap:12px; align-items:start; }
+.donations-bonus-head { padding:0 12px 8px; color:var(--admin-text-muted); font-weight:600; }
+.donations-bonus-row { padding:12px; border-top:1px solid var(--admin-border); }
+.donations-bonus-row .admin-field { margin:0; min-width:0; }
+.donations-bonus-row input, .donations-bonus-row select { width:100%; min-width:0; }
+.donations-bonus-row [data-donation-bonus-remove] { margin:0; align-self:start; justify-self:end; color:var(--admin-danger); }
+.donations-bonus-row > .admin-field-error { grid-column:1/-1; }
+.donations-bonus-row .admin-field-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.donations-bonus-head[hidden], [data-donation-bonus-empty][hidden] { display:none; }
+[data-donation-bonuses] .donations-side .admin-toggle-row { padding:0; }
+@container (max-width:640px) {
+    .donations-bonus-head { display:none; }
+    .donations-bonus-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:end; }
+    .donations-bonus-row .admin-field:first-child { grid-column:1/-1; }
+    .donations-bonus-row .admin-field-label { position:static; width:auto; height:auto; padding:0; margin:0 0 6px; overflow:visible; clip-path:none; white-space:normal; }
+    .donations-bonus-row [data-donation-bonus-remove] { grid-column:1/-1; }
+}
+
 /* A currency row: the name on its own line, then price, availability and removal. Only a
    card wide enough for all four keeps them on one line, so the name never breaks apart. */
 .donations-rate-list { display:grid; gap:14px; container-type:inline-size; }

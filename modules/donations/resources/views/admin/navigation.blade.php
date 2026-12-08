@@ -1,5 +1,5 @@
 @push('head')
-    <link rel="stylesheet" href="{{ asset('assets/modules/donations-admin.css') }}?v={{ cms_version() }}" data-navigate-track>
+    <link rel="stylesheet" href="{{ asset('assets/modules/donations-admin.css') }}?v={{ cms_version() }}&amp;ui=bonus-list" data-navigate-track>
 @endpush
 <x-admin.tabs :label="__('module-donations::messages.admin_sections')" class="settings-section-tabs donations-section-tabs" data-testid="donations-section-tabs">
     @foreach([

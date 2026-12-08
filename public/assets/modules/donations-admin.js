@@ -84,7 +84,15 @@
         const template = form.querySelector('[data-donation-bonus-template]');
         const add = form.querySelector('[data-donation-bonus-add]');
         const count = form.elements.namedItem('rule_count');
+        const status = form.querySelector('[data-donations-save-status]');
+        const head = form.querySelector('[data-donation-bonus-head]');
         if (!(template instanceof HTMLTemplateElement) || !add || !count) return;
+        const dirty = () => {
+            if (status) {
+                status.textContent = status.dataset.dirty;
+                status.hidden = false;
+            }
+        };
         const rows = () => [...list.querySelectorAll('[data-donation-bonus-row]')];
         let index = 0;
         for (const field of list.querySelectorAll('[name]')) {
@@ -95,6 +103,7 @@
             count.value = String(rows().length);
             add.disabled = rows().length >= Number(form.dataset.maxRules);
             form.querySelector('[data-donation-bonus-empty]').hidden = rows().length !== 0;
+            if (head) head.hidden = rows().length === 0;
         };
         const click = event => {
             if (!(event.target instanceof Element)) return;
@@ -106,16 +115,28 @@
                     }
                 });
                 index++;
+                const previousCurrency = rows().at(-1)?.querySelector('select')?.value;
+                const selector = fragment.querySelector('select');
+                if (previousCurrency && selector) selector.value = previousCurrency;
                 list.append(fragment);
-                rows().at(-1)?.querySelector('select')?.focus();
+                const row = rows().at(-1);
+                (previousCurrency ? row?.querySelector('[inputmode="decimal"]') : row?.querySelector('select'))?.focus();
+                dirty();
             } else if (event.target.closest('[data-donation-bonus-remove]')) {
                 event.target.closest('[data-donation-bonus-row]')?.remove();
+                dirty();
             }
             refresh();
         };
         form.addEventListener('click', click);
+        form.addEventListener('input', dirty);
+        form.addEventListener('change', dirty);
         refresh();
-        return () => form.removeEventListener('click', click);
+        return () => {
+            form.removeEventListener('click', click);
+            form.removeEventListener('input', dirty);
+            form.removeEventListener('change', dirty);
+        };
     };
     const initializeActivation = () => {
         const form = document.querySelector('[data-donations-activation]');
