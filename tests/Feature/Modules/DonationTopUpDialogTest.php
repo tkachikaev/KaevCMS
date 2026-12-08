@@ -121,6 +121,10 @@ final class DonationTopUpDialogTest extends TestCase
         $this->assertDatabaseCount('module_donation_orders', 0);
         $this->assertDatabaseCount('module_donation_payment_preparations', 0);
         $confirmed = [...$payload, 'quoted_bonus_percent' => 15, 'quoted_bonus_coins' => 15];
+        $withoutPrice = $confirmed;
+        unset($withoutPrice['quoted_total_minor']);
+        $this->post('/modules/donations/orders', $withoutPrice)->assertSessionHasErrors('order');
+        $this->assertDatabaseCount('module_donation_orders', 0);
         $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');
         $settings->save(false, $rules, $settings->read()['snapshot'], $this->owner);
         $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');

@@ -10,6 +10,7 @@ use App\Support\Modules\ModuleRuntime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
@@ -34,7 +35,7 @@ final class DonationFreeKassaLivePaymentTest extends TestCase
         config()->set('wallet.enabled_sources.donations', true);
     }
 
-    private function prepared(): array
+    private function prepared(bool $bonus = false): array
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationSettings::class)->updateVisibility(true, $owner);
@@ -43,6 +44,10 @@ final class DonationFreeKassaLivePaymentTest extends TestCase
             'merchant_id' => '7012', 'secret_1' => 'checkout-provider-secret',
             'secret_2' => 'signed-callback-secret', 'api_key' => 'merchant-orders-api-key',
         ], ['198.51.100.19'], []);
+        if ($bonus) {
+            $settings = app(DonationBonusSettings::class);
+            $settings->save(true, [['currency' => 'RUB', 'threshold' => '120', 'percent' => '50']], $settings->read()['snapshot'], $owner);
+        }
         $player = User::factory()->create();
         DB::table('module_donation_live_settings')->where('id', 1)->update(['mode' => 'live', 'pilot_user_id' => null]);
         $order = app(DonationOrders::class)->createDraft($player, 'RUB', 12, (string) Str::uuid());
@@ -149,7 +154,9 @@ final class DonationFreeKassaLivePaymentTest extends TestCase
 
     public function test_admin_can_reconcile_lost_callback_using_merchant_api_and_cannot_credit_twice(): void
     {
-        [$owner, , $order] = $this->prepared();
+        [$owner, $player, $order] = $this->prepared(bonus: true);
+        $settings = app(DonationBonusSettings::class);
+        $settings->save(false, [], $settings->read()['snapshot'], $owner);
         $this->fakePaid($order->order_uuid, operation: '555777');
         $url = '/admin/extensions/donations/orders/'.$order->order_uuid.'/freekassa-recovery';
         $this->actingAs($owner, 'admin')->post($url)->assertRedirect();
@@ -157,6 +164,8 @@ final class DonationFreeKassaLivePaymentTest extends TestCase
             'provider_code' => 'freekassa', 'provider_payment_id' => '555777', 'status' => 'credited',
         ]);
         $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 18]);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 18]);
         // Late signed notifications use the same API canonical ID; the previous
         // reconciliation cannot be exploited for a second coin credit.
         [$body, $server] = $this->signedCallback($order->order_uuid, operation: '888999');

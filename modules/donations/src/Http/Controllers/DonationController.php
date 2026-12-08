@@ -173,7 +173,11 @@ final class DonationController extends Controller
                     return response()->json(['message' => __('module-donations::messages.'.$message), 'quote' => $quote, 'bonus_rules' => $rules], 409)
                         ->header('Cache-Control', 'private, no-store');
                 }
-                $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key']);
+                $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key'], [
+                    'bonus_percent' => (int) ($data['quoted_bonus_percent'] ?? 0),
+                    'bonus_coins' => (int) ($data['quoted_bonus_coins'] ?? 0),
+                    'total_minor' => $data['quoted_total_minor'],
+                ]);
                 $payments->prepare($user, $order->order_uuid, $data['provider']);
 
                 return $order;

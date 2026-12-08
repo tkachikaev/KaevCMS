@@ -94,6 +94,7 @@ final class DonationOrders
     {
         if ($confirmed !== null && ($confirmed['bonus_percent'] !== $actual['bonus_percent']
             || $confirmed['bonus_coins'] !== $actual['bonus_coins']
+            || ($actual['bonus_percent'] > 0 && ! isset($confirmed['total_minor']))
             || (isset($confirmed['total_minor']) && $confirmed['total_minor'] !== (string) $totalMinor))) {
             throw ValidationException::withMessages(['order' => __('module-donations::messages.topup_terms_changed')]);
         }

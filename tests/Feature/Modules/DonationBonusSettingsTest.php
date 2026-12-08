@@ -136,6 +136,9 @@ class DonationBonusSettingsTest extends TestCase
         $settings = app(DonationBonusSettings::class);
         $before = $settings->read();
         $payload = $this->payload([['currency' => 'RUB', 'threshold' => '500', 'percent' => '10']]);
+        $editor = Admin::factory()->create(['role' => AdminRole::Editor]);
+        $this->actingAs($editor, 'admin')->get(self::URL)->assertForbidden();
+        $this->put(self::URL, $payload)->assertForbidden();
         $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
         $this->actingAs($auditor, 'admin')->get(self::URL)->assertOk();
         $this->put(self::URL, $payload)->assertForbidden();

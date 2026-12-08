@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Models\PayPalAttempt;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -185,7 +186,8 @@ function assertPayPalCredit(PayPalAttempt $attempt): void
     if (DB::table('wallet_entries')->where('source_key', 'donation:'.$order->order_uuid)->count() !== 1
         || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->count() !== 1
         || DB::table('module_donation_payment_settlements')->where('order_id', $order->id)->count() !== 1
-        || (int) DB::table('wallets')->where('user_id', $order->user_id)->value('balance') !== 10
+        || (int) DB::table('wallets')->where('user_id', $order->user_id)->value('balance') !== 15
+        || (int) DB::table('wallet_entries')->where('source_key', 'donation:'.$order->order_uuid)->value('amount') !== 15
         || DB::table('module_donation_paypal_attempts')->where('id', $attempt->id)->value('status') !== 'settled'
         || (int) DB::table('qa_paypal_remote')->where('id', $attempt->id)->value('capture_posts') !== 1) {
         throw new RuntimeException('PayPal exactly-once invariant failed.');
@@ -201,6 +203,8 @@ Schema::create('qa_paypal_remote', static function ($table): void {
 $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
 app(DonationSettings::class)->updateVisibility(true, $owner);
 app(DonationRates::class)->saveRate('USD', '1.00', true, $owner);
+$bonuses = app(DonationBonusSettings::class);
+$bonuses->save(true, [['currency' => 'USD', 'threshold' => '10', 'percent' => '50']], $bonuses->read()['snapshot'], $owner);
 app(PayPalAdminSettings::class)->save($owner, ['USD'], [
     'live_client_id' => 'QaClient', 'live_client_secret' => 'QaSecret',
     'live_merchant_id' => 'MERCHANTABC123', 'live_webhook_id' => 'QAHOOK',

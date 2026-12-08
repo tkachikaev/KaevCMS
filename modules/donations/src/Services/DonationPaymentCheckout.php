@@ -97,6 +97,8 @@ class DonationPaymentCheckout
             || $order->expires_at->isPast()) {
             throw new LogicException('Live checkout is not available.');
         }
+        // Reject corrupt promised coin totals before exposing a payable checkout.
+        $order->bonusSnapshot();
         if (DB::table('module_donation_payment_receipts')->where('order_id', $order->getKey())->exists()) {
             throw new LogicException('This order already has payment evidence.');
         }

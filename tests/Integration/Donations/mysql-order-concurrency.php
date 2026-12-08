@@ -15,6 +15,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -56,6 +57,10 @@ if (isset($args['worker'])) {
             $orders->createDraft($user, 'RUB', 100, (string) $args['key']);
         } elseif ($args['mode'] === 'cancel') {
             $orders->cancelDraft($user, (string) $args['order']);
+        } elseif ($args['mode'] === 'bonus') {
+            $admin = Admin::query()->findOrFail((int) ($args['admin'] ?? 0));
+            $bonuses = app(DonationBonusSettings::class);
+            $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '1000', 'percent' => '20']], $bonuses->read()['snapshot'], $admin);
         } elseif ($args['mode'] === 'rate') {
             $admin = Admin::query()->findOrFail((int) ($args['admin'] ?? 0));
             app(DonationRates::class)->saveRate('RUB', '20', true, $admin);
@@ -108,12 +113,15 @@ $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
 $user = User::factory()->create();
 app(DonationSettings::class)->updateVisibility(true, $owner);
 app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+$bonuses = app(DonationBonusSettings::class);
+$bonuses->save(true, [['currency' => 'RUB', 'threshold' => '1000', 'percent' => '10']], $bonuses->read()['snapshot'], $owner);
 $key = (string) Str::uuid();
 
 $create = array_fill(0, 10, ['mode' => 'create', 'user' => (string) $user->id, 'key' => $key]);
 workers($create);
 $created = DonationOrder::query()->where('user_id', $user->id)->where('idempotency_key', $key)->get();
-if ($created->count() !== 1 || (int) $created->first()->total_minor !== 100000) {
+if ($created->count() !== 1 || (int) $created->first()->total_minor !== 100000
+    || $created->first()->bonusSnapshot() !== ['bonus_percent' => 10, 'bonus_coins' => 10, 'total_coins' => 110]) {
     throw new RuntimeException('Concurrent creation was not idempotent.');
 }
 $order = $created->first();
@@ -132,7 +140,20 @@ $quoted = DonationOrder::query()->where('user_id', $user->id)->where('idempotenc
 if (! in_array((int) $quoted->total_minor, [100000, 200000], true)) {
     throw new RuntimeException('Concurrent rate change caused inconsistent order price.');
 }
+// Race a settings change against a new order. Each quote must be wholly old or wholly new.
+$key = (string) Str::uuid();
+workers([
+    ['mode' => 'create', 'user' => (string) $user->id, 'key' => $key],
+    ['mode' => 'bonus', 'user' => (string) $user->id, 'admin' => (string) $owner->id],
+]);
+$quoted = DonationOrder::query()->where('user_id', $user->id)->where('idempotency_key', $key)->firstOrFail();
+if (! in_array($quoted->bonusSnapshot(), [
+    ['bonus_percent' => 10, 'bonus_coins' => 10, 'total_coins' => 110],
+    ['bonus_percent' => 20, 'bonus_coins' => 20, 'total_coins' => 120],
+], true)) {
+    throw new RuntimeException('Concurrent bonus change caused inconsistent immutable terms.');
+}
 if (DB::table('wallet_entries')->where('wallet_id', $user->wallet()->value('id'))->exists()) {
     throw new RuntimeException('Test drafts must never credit coins.');
 }
-echo "PASS: concurrent create, cancellation, and rate snapshot.\n";
+echo "PASS: concurrent create, cancellation, rate and bonus snapshots.\n";

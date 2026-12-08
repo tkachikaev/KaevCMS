@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -98,12 +99,17 @@ final class DonationPayPalLiveSettlementTest extends TestCase
         });
     }
 
-    private function createPlayerAttempt(): array
+    private function createPlayerAttempt(bool $bonus = false): array
     {
+        if ($bonus) {
+            $settings = app(DonationBonusSettings::class);
+            $settings->save(true, [['currency' => 'USD', 'threshold' => '100', 'percent' => '15']], $settings->read()['snapshot'], $this->owner);
+        }
         $player = User::factory()->create();
         $this->actingAs($player)->postJson('/modules/donations/top-up', [
             'coins' => 100, 'currency' => 'USD', 'provider' => 'paypal',
             'request_key' => (string) Str::uuid(), 'quoted_total_minor' => '10000',
+            'quoted_bonus_percent' => $bonus ? 15 : 0, 'quoted_bonus_coins' => $bonus ? 15 : 0,
         ])->assertOk()->assertJsonPath('method', 'GET')
             ->assertJsonPath('action', 'https://www.paypal.com/checkoutnow?token=LIVEORDER123');
         $order = DB::table('module_donation_orders')->sole();
@@ -127,7 +133,7 @@ final class DonationPayPalLiveSettlementTest extends TestCase
         $capturePosts = 0;
         $signed = true;
         $this->mockPaypal($capturePosts, $signed);
-        [, $order] = $this->createPlayerAttempt();
+        [, $order] = $this->createPlayerAttempt(bonus: true);
         $attempt = DB::table('module_donation_paypal_attempts')->sole();
         app(PayPalOrderOperations::class)
             ->capture($attempt->id, app(PayPalAdminSettings::class)->credentials('live'));
@@ -159,7 +165,9 @@ final class DonationPayPalLiveSettlementTest extends TestCase
         $capturePosts = 0;
         $signed = true;
         $this->mockPaypal($capturePosts, $signed);
-        [$player, $order] = $this->createPlayerAttempt();
+        [$player, $order] = $this->createPlayerAttempt(bonus: true);
+        $settings = app(DonationBonusSettings::class);
+        $settings->save(false, [], $settings->read()['snapshot'], $this->owner);
         $this->assertDatabaseCount('wallet_entries', 0);
         $this->actingAs($player)->get('/modules/donations/orders/'.$order->order_uuid.'/paypal-return?token=WRONG')->assertNotFound();
         $this->assertDatabaseCount('wallet_entries', 0);
@@ -172,6 +180,8 @@ final class DonationPayPalLiveSettlementTest extends TestCase
         $this->assertSame(1, $capturePosts);
         $this->assertDatabaseCount('wallet_entries', 1);
         $this->assertDatabaseCount('module_donation_payment_receipts', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 115]);
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 115]);
     }
 
     public function test_wrong_merchant_cannot_credit_wallet_even_when_capture_is_completed(): void

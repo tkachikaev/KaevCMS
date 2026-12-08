@@ -7,11 +7,13 @@ use App\Contracts\WalletGateway;
 use App\Models\Admin;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Wallet\WalletStatusService;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
@@ -189,6 +191,52 @@ final class DonationYooMoneySettlementTest extends TestCase
         $this->assertSame('credited', $order->fresh()->status);
     }
 
+    public function test_bonus_payment_to_blocked_wallet_is_credited_but_does_not_unblock_it(): void
+    {
+        [$player, $order] = $this->prepared(bonusPercent: 50);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(WalletStatusService::class)->change($owner, $player, true, (string) Str::uuid(), 'Payment review');
+        $this->openCredits();
+        $this->notify($this->signed($order))->assertOk();
+        $this->notify($this->signed($order))->assertOk();
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 18, 'is_blocked' => true]);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_pre_bonus_schema_callback_remains_payable_before_module_migration(): void
+    {
+        // SQLite DDL is transactional; do not drop columns inside MySQL's test transaction.
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('Legacy schema is covered by the isolated MySQL concurrency script.');
+        }
+        [$player, $order] = $this->prepared();
+        Schema::table('module_donation_orders', function ($table): void {
+            $table->dropColumn(['bonus_percent', 'bonus_coins']);
+        });
+        $this->openCredits();
+        $this->notify($this->signed($order))->assertOk();
+        $this->notify($this->signed($order))->assertOk();
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 12]);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_invalid_snapshot_cannot_be_paid_or_credited(): void
+    {
+        [$player, $order] = $this->prepared(bonusPercent: 50);
+        DB::table('module_donation_orders')->where('id', $order->id)->update(['bonus_coins' => 999]);
+        try {
+            app(DonationPaymentPreparations::class)->prepare($player, $order->order_uuid, 'yoomoney');
+            $this->fail('Invalid promised bonus must prevent a payable preparation.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Invalid donation order bonus snapshot.', $exception->getMessage());
+        }
+        $this->openCredits();
+        $this->notify($this->signed($order))->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 0);
+        $this->assertSame('draft', $order->fresh()->status);
+    }
+
     public function test_fake_signature_duplicate_keys_query_string_and_browser_checkout_are_rejected(): void
     {
         [, $order] = $this->prepared();
@@ -268,7 +316,7 @@ final class DonationYooMoneySettlementTest extends TestCase
 
     public function test_db_and_wallet_failures_must_not_acknowledge_a_payment(): void
     {
-        [, $order] = $this->prepared();
+        [, $order] = $this->prepared(bonusPercent: 50);
         $this->openCredits();
         $gateway = $this->mock(WalletGateway::class);
         $gateway->shouldReceive('creditFromModule')->once()->andThrow(new RuntimeException('wallet refused'));

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
@@ -136,17 +137,21 @@ $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
 $user = User::factory()->create();
 app(DonationSettings::class)->updateVisibility(true, $owner);
 app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+$bonuses = app(DonationBonusSettings::class);
+$bonuses->save(true, [['currency' => 'RUB', 'threshold' => '100', 'percent' => '50']], $bonuses->read()['snapshot'], $owner);
 app(DonationProviderSettings::class)->save($owner, 'freekassa', true, 'live', ['RUB'], [
     'merchant_id' => '7012', 'secret_1' => 'qa-checkout-secret',
     'secret_2' => 'qa-callback-secret', 'api_key' => 'qa-merchant-api-key',
 ], ['198.51.100.19'], []);
 $order = app(DonationOrders::class)->createDraft($user, 'RUB', 10, (string) Str::uuid());
 app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'freekassa');
-concurrentFreeKassa($order->order_uuid);
+$bonuses->save(false, [], $bonuses->read()['snapshot'], $owner);
+concurrentFreeKassa($order->order_uuid, mixed: true);
 if (DB::table('wallet_entries')->where('source_key', 'donation:'.$order->order_uuid)->count() !== 1
     || DB::table('module_donation_payment_settlements')->where('order_id', $order->id)->count() !== 1
     || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->count() !== 1
-    || (int) DB::table('wallets')->where('user_id', $user->id)->value('balance') !== 10) {
+    || (int) DB::table('wallets')->where('user_id', $user->id)->value('balance') !== 15
+    || (int) DB::table('wallet_entries')->where('source_key', 'donation:'.$order->order_uuid)->value('amount') !== 15) {
     throw new RuntimeException('Duplicate FreeKassa callback violated exactly-once settlement.');
 }
-echo "FreeKassa: 10 simultaneous callbacks, strict API nonce order, exactly one credit: PASS\n";
+echo "FreeKassa: 10 concurrent callbacks/recovery requests, strict API nonce order, exactly one bonus credit: PASS\n";

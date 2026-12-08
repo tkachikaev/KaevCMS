@@ -90,6 +90,7 @@ final class DonationPaymentPreparations
             if (! $order instanceof DonationOrder) {
                 throw new ModelNotFoundException;
             }
+            $order->bonusSnapshot();
             $existing = $this->forOrder($order);
             if ($existing !== null) {
                 if ($existing->provider_code !== $providerCode) {
