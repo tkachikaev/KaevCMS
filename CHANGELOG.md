@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Donations 1.17.18: optional currency-based top-up bonuses with immutable order terms and a database guard against incomplete credits after a code rollback. Apply the module database update. A retried order keeps its saved quote for that selection.
+- Donations 1.17.19: optional currency-based top-up bonuses with immutable order terms, transactional credit verification and retry-safe quotes. Apply the module database update.
 
 ## 0.63.2 - 2026-12-08
 

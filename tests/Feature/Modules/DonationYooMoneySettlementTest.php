@@ -212,8 +212,6 @@ final class DonationYooMoneySettlementTest extends TestCase
             $this->markTestSkipped('Legacy schema is covered by the isolated MySQL concurrency script.');
         }
         [$player, $order] = $this->prepared();
-        $guard = require base_path('modules/donations/database/migrations/2026_12_08_170000_guard_donation_bonus_settlement.php');
-        $guard->down();
         Schema::table('module_donation_orders', function ($table): void {
             $table->dropColumn(['bonus_percent', 'bonus_coins']);
         });
@@ -228,9 +226,27 @@ final class DonationYooMoneySettlementTest extends TestCase
         });
         $snapshot = require base_path('modules/donations/database/migrations/2026_12_08_160000_add_donation_order_bonus_snapshot.php');
         $snapshot->up();
-        $guard->up();
 
         $this->assertDatabaseHas('module_donation_orders', ['id' => $order->id, 'bonus_percent' => 0, 'bonus_coins' => 0]);
+    }
+
+    public function test_qa_trigger_cleanup_preserves_promised_bonuses(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('SQLite trigger cleanup fixture.');
+        }
+        [, $order] = $this->prepared(bonusPercent: 50);
+        $trigger = DB::table('sqlite_master')->where('type', 'trigger')
+            ->where('name', 'donation_bonus_settlement_amount');
+        $this->assertFalse($trigger->exists());
+        DB::unprepared("CREATE TRIGGER donation_bonus_settlement_amount BEFORE INSERT ON module_donation_payment_settlements BEGIN SELECT RAISE(ABORT, 'QA fixture'); END");
+        $this->assertTrue($trigger->exists());
+        $cleanup = require base_path('modules/donations/database/migrations/2026_12_08_180000_remove_donation_bonus_settlement_trigger.php');
+        $cleanup->up();
+        $cleanup->up();
+        $cleanup->down();
+        $this->assertFalse($trigger->exists());
+        $this->assertSame(6, $order->fresh()->bonusSnapshot()['bonus_coins']);
     }
 
     public function test_bonus_settlement_rejects_an_incomplete_wallet_credit(): void

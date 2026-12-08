@@ -310,6 +310,15 @@ final class DonationPaymentSettlements
                 WalletSource::Donations, $user, $bonus['total_coins'],
                 'donation:'.$order->order_uuid, 'Donation order '.$order->order_uuid,
             );
+            // Verify the actual persisted credit before marking the payment settled.
+            // Any mismatch rolls back the wallet and receipt in this transaction.
+            $entry = $entry->fresh();
+            if ($entry === null || $entry->amount !== $bonus['total_coins']
+                || $entry->direction !== 'credit' || $entry->source !== WalletSource::Donations->value
+                || $entry->source_key !== 'donation:'.$order->order_uuid
+                || ! $entry->wallet()->where('user_id', $user->id)->exists()) {
+                throw new RuntimeException('Donation settlement wallet credit mismatch.');
+            }
             DB::table('module_donation_payment_settlements')->insert([
                 'order_id' => $order->id, 'receipt_id' => $id,
                 'wallet_entry_id' => $entry->id, 'created_at' => now(),

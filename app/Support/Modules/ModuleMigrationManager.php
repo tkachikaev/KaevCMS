@@ -341,6 +341,20 @@ final class ModuleMigrationManager
             return true;
         }
 
+        // Accept only the reviewed replacement of the unpublished QA trigger migration.
+        // The following migration removes the old trigger if it was installed.
+        if ($record->module_id === 'donations'
+            && $record->migration === '2026_12_08_170000_guard_donation_bonus_settlement.php') {
+            return in_array($record->checksum, [
+                '09ac8f12a0132145a8c156a1663c186d993382ea0185dd5aaca357e288722623',
+                '175bd4988a3b9fc10eead8cdc6806511c62305b687044b35c30a3e4a841807f0',
+            ], true)
+                && in_array($checksum, [
+                    '1923b9e12a88b84cfa237316bd3fe2e5d6be94b7ec8646a269d38a4c67a4ab09',
+                    'cd7e097c2b1cf81c85b93c7f34d3c7fd23b2327f9e034d804f902945cd869708',
+                ], true);
+        }
+
         // The pre-release Donations migration added identical columns using two DDL
         // statements. Accept only the reviewed atomic revision of that exact file.
         return $record->module_id === 'donations'

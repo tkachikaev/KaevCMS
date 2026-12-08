@@ -393,6 +393,7 @@
         "modules/donations/database/migrations/2026_12_08_150000_create_donation_bonus_settings.php",
         "modules/donations/database/migrations/2026_12_08_160000_add_donation_order_bonus_snapshot.php",
         "modules/donations/database/migrations/2026_12_08_170000_guard_donation_bonus_settlement.php",
+        "modules/donations/database/migrations/2026_12_08_180000_remove_donation_bonus_settlement_trigger.php",
         "modules/donations/lang/en/messages.php",
         "modules/donations/lang/ru/messages.php",
         "modules/donations/module.json",

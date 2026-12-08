@@ -100,6 +100,16 @@ class UpdatePackageInspectorTest extends TestCase
         }
     }
 
+    public function test_update_cannot_install_an_older_version(): void
+    {
+        $archive = $this->package();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(__('The update target must be newer than the installed version.'));
+
+        $this->inspector()->inspect($archive, '0.34.0');
+    }
+
     public function test_package_with_an_undeclared_file_is_rejected(): void
     {
         $archive = $this->package(extraEntries: ['payload/core/hidden.php' => '<?php']);

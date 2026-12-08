@@ -54,9 +54,20 @@ class DonationOrdersTest extends TestCase
         $this->assertSame([$record->migration], app(ModuleManager::class)->inspect('donations')['modified_migrations']);
     }
 
+    public function test_only_the_known_qa_trigger_migration_is_compatible(): void
+    {
+        $record = ModuleMigration::query()->where('module_id', 'donations')
+            ->where('migration', '2026_12_08_170000_guard_donation_bonus_settlement.php')->firstOrFail();
+        $record->update(['checksum' => '09ac8f12a0132145a8c156a1663c186d993382ea0185dd5aaca357e288722623']);
+        $this->assertSame([], app(ModuleManager::class)->inspect('donations')['modified_migrations']);
+
+        $record->update(['checksum' => str_repeat('a', 64)]);
+        $this->assertSame([$record->migration], app(ModuleManager::class)->inspect('donations')['modified_migrations']);
+    }
+
     public function test_schema_contains_provenance_and_starts_empty(): void
     {
-        $this->assertSame('1.17.18', app(ModuleManager::class)->inspect('donations')['version']);
+        $this->assertSame('1.17.19', app(ModuleManager::class)->inspect('donations')['version']);
         $this->assertTrue(Schema::hasColumns('module_donation_orders', [
             'order_uuid', 'user_id', 'idempotency_key', 'coins', 'bonus_percent', 'bonus_coins', 'currency_code',
             'exponent', 'unit_price_minor', 'total_minor', 'provider_code',
