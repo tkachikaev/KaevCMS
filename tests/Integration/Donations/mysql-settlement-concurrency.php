@@ -143,12 +143,15 @@ app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'yoo
 // The legacy-schema phase requires a fresh disposable database: the real down()
 // migration refuses to discard any existing promised bonuses.
 $migration = require $root.'/modules/donations/database/migrations/2026_12_08_160000_add_donation_order_bonus_snapshot.php';
+$guard = require $root.'/modules/donations/database/migrations/2026_12_08_170000_guard_donation_bonus_settlement.php';
+$guard->down();
 $migration->down();
 try {
     // All workers run the new code against the old order table.
     runConcurrent($order->order_uuid, array_fill(0, 10, '440010001'));
 } finally {
     $migration->up();
+    $guard->up();
 }
 if ($order->fresh()->bonusSnapshot() !== ['bonus_percent' => 0, 'bonus_coins' => 0, 'total_coins' => 10]) {
     throw new RuntimeException('Legacy settled order did not retain its original coin amount.');

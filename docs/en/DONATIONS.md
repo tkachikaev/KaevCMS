@@ -18,6 +18,8 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 In **Donations → Bonuses**, enable bonuses and set currency-specific thresholds (e.g. 500 RUB — 10%, 1000 RUB — 15%). The highest qualifying gross order amount before fees applies, without stacking. Bonus coins are rounded down and fixed at order creation. Settings changes do not affect existing orders. Bonuses are disabled by default.
 
+Apply the Donations database update before opening bonuses. On MySQL/MariaDB the database account needs permission to create the settlement trigger. The trigger prevents an older handler restored during a code rollback from settling an order with an incomplete credit. Restore the bonus-aware version to resume those payments.
+
 ## Payment modes
 
 Payment acceptance has three states. The current state is shown on the Donations overview:

@@ -4,6 +4,7 @@ namespace Tests\Feature\Modules;
 
 use App\Auth\AdminRole;
 use App\Models\Admin;
+use App\Models\ModuleMigration;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Modules\ModuleContext;
@@ -42,9 +43,20 @@ class DonationOrdersTest extends TestCase
         return $owner;
     }
 
+    public function test_only_the_known_pre_release_snapshot_migration_is_compatible(): void
+    {
+        $record = ModuleMigration::query()->where('module_id', 'donations')
+            ->where('migration', '2026_12_08_160000_add_donation_order_bonus_snapshot.php')->firstOrFail();
+        $record->update(['checksum' => '95bc26b31fd17326036f498b57d096233ffe872d053ee7e31a97b3816a21a054']);
+        $this->assertSame([], app(ModuleManager::class)->inspect('donations')['modified_migrations']);
+
+        $record->update(['checksum' => str_repeat('a', 64)]);
+        $this->assertSame([$record->migration], app(ModuleManager::class)->inspect('donations')['modified_migrations']);
+    }
+
     public function test_schema_contains_provenance_and_starts_empty(): void
     {
-        $this->assertSame('1.17.17', app(ModuleManager::class)->inspect('donations')['version']);
+        $this->assertSame('1.17.18', app(ModuleManager::class)->inspect('donations')['version']);
         $this->assertTrue(Schema::hasColumns('module_donation_orders', [
             'order_uuid', 'user_id', 'idempotency_key', 'coins', 'bonus_percent', 'bonus_coins', 'currency_code',
             'exponent', 'unit_price_minor', 'total_minor', 'provider_code',

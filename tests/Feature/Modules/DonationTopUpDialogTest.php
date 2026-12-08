@@ -114,7 +114,8 @@ final class DonationTopUpDialogTest extends TestCase
             ->assertSee('115 монет')->assertSee('Бонус 15%')->assertSee('125.00 RUB')
             ->assertSee('name="quoted_bonus_coins" value="15"', false);
         $this->postJson('/modules/donations/top-up', $payload)
-            ->assertStatus(409)->assertJsonPath('bonus_rules.0.percent', 15)->assertJsonPath('quote.total_minor', 12500)
+            ->assertStatus(409)->assertJsonPath('existing_order', false)
+            ->assertJsonPath('bonus_rules.0.percent', 15)->assertJsonPath('quote.total_minor', 12500)
             ->assertJsonPath('quote.bonus_percent', 15)->assertJsonPath('quote.bonus_coins', 15);
         $this->postJson('/modules/donations/top-up', [...$payload, 'quoted_bonus_percent' => 15, 'quoted_bonus_coins' => 99])->assertStatus(409);
         $this->from('/modules/donations')->post('/modules/donations/orders', $payload)->assertSessionHasErrors('order');
@@ -127,6 +128,10 @@ final class DonationTopUpDialogTest extends TestCase
         $this->assertDatabaseCount('module_donation_orders', 0);
         $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');
         $settings->save(false, $rules, $settings->read()['snapshot'], $this->owner);
+        app(DonationRates::class)->saveRate('RUB', '2.00', true, $this->owner);
+        $this->postJson('/modules/donations/top-up', [...$payload, 'quoted_total_minor' => '20000'])
+            ->assertStatus(409)->assertJsonPath('existing_order', true)
+            ->assertJsonPath('quote.total_minor', 12500)->assertJsonPath('quote.bonus_coins', 15);
         $this->postJson('/modules/donations/top-up', $confirmed)->assertOk()->assertJsonPath('fields.sum', '125.00');
         $this->assertDatabaseHas('module_donation_orders', ['coins' => 100, 'total_minor' => 12500, 'bonus_percent' => 15, 'bonus_coins' => 15]);
         $this->assertDatabaseCount('module_donation_orders', 1);

@@ -174,7 +174,12 @@ final class DonationController extends Controller
                         || $quote['bonus_coins'] !== (int) ($data['quoted_bonus_coins'] ?? 0)
                         ? 'topup_terms_changed' : 'topup_price_changed';
 
-                    return response()->json(['message' => __('module-donations::messages.'.$message), 'quote' => $quote, 'bonus_rules' => $rules], 409)
+                    return response()->json([
+                        'message' => __('module-donations::messages.'.$message),
+                        'quote' => $quote,
+                        'existing_order' => $existing !== null,
+                        'bonus_rules' => $rules,
+                    ], 409)
                         ->header('Cache-Control', 'private, no-store');
                 }
                 $order = $orders->createDraft($user, $data['currency'], (int) $data['coins'], $data['request_key'], [

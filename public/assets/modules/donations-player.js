@@ -91,8 +91,10 @@
             slider.value = count;
             const span = Number(slider.max) - Number(slider.min);
             slider.style.setProperty('--donations-progress', `${span ? (Number(count) - Number(slider.min)) / span * 100 : 100}%`);
-            quotedTotal = String(BigInt(price) * BigInt(count));
-            total.textContent = `${format(BigInt(quotedTotal), exponent)} ${option.value}`;
+            const quotePrice = revisedQuote?.price ?? price;
+            const quoteExponent = revisedQuote?.exponent ?? exponent;
+            quotedTotal = String(BigInt(quotePrice) * BigInt(count));
+            total.textContent = `${format(BigInt(quotedTotal), quoteExponent)} ${option.value}`;
             const amount = Number(count);
             const rules = readBonusRules(option);
             const achieved = rules.filter(rule => BigInt(rule.threshold_minor) <= BigInt(quotedTotal)).at(-1);
@@ -132,7 +134,7 @@
                 }
             }
             breakdown.textContent = breakdown.dataset.template.replace(/:coins|:price|:currency/g, key => ({
-                ':coins': count, ':price': format(BigInt(price), exponent), ':currency': option.value,
+                ':coins': count, ':price': format(BigInt(quotePrice), quoteExponent), ':currency': option.value,
             })[key]);
             return true;
         };
@@ -167,6 +169,7 @@
             }
             submittedSelection = selection;
             const data = new FormData(order);
+            const submittedAmount = format(BigInt(quotedTotal), revisedQuote?.exponent ?? Number(currency.selectedOptions[0].dataset.exponent));
             data.set('quoted_total_minor', quotedTotal);
             data.set('quoted_bonus_percent', String(quotedPercent));
             data.set('quoted_bonus_coins', String(quotedBonus));
@@ -196,10 +199,12 @@
                         || !Number.isInteger(quote.bonus_coins) || quote.bonus_coins !== Number(BigInt(coins.value) * BigInt(quote.bonus_percent) / 100n)
                         || quote.total_minor !== quote.unit_price_minor * Number(coins.value)
                         || quote.total_coins !== Number(coins.value) + quote.bonus_coins) throw new Error(order.dataset.failed);
-                    option.dataset.priceMinor = String(quote.unit_price_minor);
-                    option.dataset.exponent = String(quote.exponent);
+                    if (payload.existing_order === false) {
+                        option.dataset.priceMinor = String(quote.unit_price_minor);
+                        option.dataset.exponent = String(quote.exponent);
+                    }
                     if (Array.isArray(payload.bonus_rules)) option.dataset.bonusRules = JSON.stringify(payload.bonus_rules);
-                    revisedQuote = { selection, percent: quote.bonus_percent, bonus: quote.bonus_coins };
+                    revisedQuote = { selection, price: quote.unit_price_minor, exponent: quote.exponent, percent: quote.bonus_percent, bonus: quote.bonus_coins };
                     throw new Error(payload.message);
                 }
                 if (!response.ok) throw new Error(Object.values(payload.errors ?? {}).flat()[0] || payload.message || order.dataset.failed);
@@ -207,7 +212,7 @@
                 // creates and validates immutable checkout terms before returning them.
                 const provider = order.elements.namedItem('provider').value;
                 const fields = payload.fields;
-                const amount = format(BigInt(quotedTotal), Number(currency.selectedOptions[0].dataset.exponent));
+                const amount = submittedAmount;
                 if (!fields || typeof fields !== 'object') throw new Error(order.dataset.failed);
                 if (provider === 'yoomoney') {
                     if (payload.action !== 'https://yoomoney.ru/quickpay/confirm' || payload.method !== 'POST'

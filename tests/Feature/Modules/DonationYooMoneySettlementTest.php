@@ -7,6 +7,8 @@ use App\Contracts\WalletGateway;
 use App\Models\Admin;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Wallet\CoreWalletGateway;
+use App\Services\Wallet\WalletSource;
 use App\Services\Wallet\WalletStatusService;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
@@ -210,6 +212,8 @@ final class DonationYooMoneySettlementTest extends TestCase
             $this->markTestSkipped('Legacy schema is covered by the isolated MySQL concurrency script.');
         }
         [$player, $order] = $this->prepared();
+        $guard = require base_path('modules/donations/database/migrations/2026_12_08_170000_guard_donation_bonus_settlement.php');
+        $guard->down();
         Schema::table('module_donation_orders', function ($table): void {
             $table->dropColumn(['bonus_percent', 'bonus_coins']);
         });
@@ -218,6 +222,35 @@ final class DonationYooMoneySettlementTest extends TestCase
         $this->notify($this->signed($order))->assertOk();
         $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 12]);
         $this->assertDatabaseCount('wallet_entries', 1);
+
+        Schema::table('module_donation_orders', function ($table): void {
+            $table->unsignedTinyInteger('bonus_percent')->default(0);
+        });
+        $snapshot = require base_path('modules/donations/database/migrations/2026_12_08_160000_add_donation_order_bonus_snapshot.php');
+        $snapshot->up();
+        $guard->up();
+
+        $this->assertDatabaseHas('module_donation_orders', ['id' => $order->id, 'bonus_percent' => 0, 'bonus_coins' => 0]);
+    }
+
+    public function test_bonus_settlement_rejects_an_incomplete_wallet_credit(): void
+    {
+        [$player, $order] = $this->prepared(bonusPercent: 50);
+        $this->openCredits();
+        $wallet = app(CoreWalletGateway::class);
+        $this->mock(WalletGateway::class)->shouldReceive('creditFromModule')->once()
+            ->andReturnUsing(fn (WalletSource $source, User $user, int $amount, string $key, string $reference) => $wallet
+                ->creditFromModule($source, $user, $order->coins, $key, $reference));
+
+        $this->notify($this->signed($order))->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 0);
+        $this->assertSame('draft', $order->fresh()->status);
+
+        $this->app->instance(WalletGateway::class, $wallet);
+        $this->notify($this->signed($order))->assertOk();
+        $this->assertDatabaseHas('wallets', ['user_id' => $player->id, 'balance' => 18]);
     }
 
     public function test_invalid_snapshot_cannot_be_paid_or_credited(): void

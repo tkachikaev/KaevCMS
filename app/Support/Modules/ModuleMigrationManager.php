@@ -79,7 +79,7 @@ final class ModuleMigrationManager
             if ($record instanceof ModuleMigration) {
                 $result['applied_migrations'][] = $name;
 
-                if ($this->checksum($path) !== $record->checksum) {
+                if (! $this->matchesAppliedChecksum($record, $this->checksum($path))) {
                     $result['modified_migrations'][] = $name;
                 }
 
@@ -333,6 +333,26 @@ final class ModuleMigrationManager
         ksort($result, SORT_STRING);
 
         return $result;
+    }
+
+    private function matchesAppliedChecksum(ModuleMigration $record, string $checksum): bool
+    {
+        if ($checksum === $record->checksum) {
+            return true;
+        }
+
+        // The pre-release Donations migration added identical columns using two DDL
+        // statements. Accept only the reviewed atomic revision of that exact file.
+        return $record->module_id === 'donations'
+            && $record->migration === '2026_12_08_160000_add_donation_order_bonus_snapshot.php'
+            && in_array($record->checksum, [
+                '95bc26b31fd17326036f498b57d096233ffe872d053ee7e31a97b3816a21a054',
+                '0edba4b65a4e09389b7b1e15ee35301e65dc661afed4a05350127090185a6332',
+            ], true)
+            && in_array($checksum, [
+                '9adc7a18c2d2ebc60bbc013ba841f72a3e42081b708d94017cbf21f6c97c27ab',
+                'a840aab250d74d23e89e2b11c33eefa03d4ef422e947466ece98a0586a5b5cd8',
+            ], true);
     }
 
     private function checksum(string $path): string
