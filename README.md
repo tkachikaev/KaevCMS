@@ -1,4 +1,4 @@
-# KaevCMS 0.63.1
+# KaevCMS 0.63.2
 
 **QA candidate — not a production release. / Кандидат для проверки, не production-релиз.**
 

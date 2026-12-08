@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.63.2 - 2026-12-08
+
 - External game databases: optional CA-verified TLS for LoginServer and GameServer, including inherited connections, diagnostics and driver verification. Connections with TLS enabled reject unencrypted sessions.
 
 ## 0.63.1 - 2026-12-01
