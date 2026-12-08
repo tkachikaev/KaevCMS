@@ -57,7 +57,7 @@ For rare uncertain password/rescue writes, run `php artisan kaevcms:game-account
 
 ### User web inventory
 
-Open Web inventory from a user's details. Select the GameServer and search for an item by name or ID. Grant items or withdraw part or all of an available quantity with a reason. Original grants and delivery history are retained. Reserved and transferred items cannot be modified. Owners and administrators manage inventory; auditors have read-only access. Adjustments do not connect to the game database.
+Open Web inventory from a user's details. Select the GameServer and search for an item by name or ID. Grant items or withdraw part or all of an available quantity. A reason is optional; withdrawals require confirmation. Adjustment history is available on the inventory page. Original grants and delivery history are retained. Reserved and transferred items cannot be modified. Owners and administrators manage inventory; auditors have read-only access. Adjustments do not connect to the game database.
 
 ### Reward queue and backups
 

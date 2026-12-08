@@ -1686,6 +1686,17 @@ div.setup-result { position: relative; margin: 14px 0; padding: 16px 18px 16px 6
 .shop-price-field img { flex: 0 0 auto; }
 .shop-price-field input { flex: 1; min-width: 0; }
 
+.inventory-grant-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 150px) auto auto; align-items: end; gap: 12px; }
+.inventory-grant-row > * { min-width: 0; }
+.inventory-grant-row .admin-field { margin: 0; }
+.inventory-grant-row .shop-item-search-field { min-height: 42px; }
+.inventory-grant-row .shop-item-search-field input { border: 0; background: transparent; box-shadow: none; }
+.inventory-grant-row [data-inventory-icon][hidden] { display: none !important; }
+@media (max-width: 760px) {
+    .inventory-grant-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .inventory-grant-row .shop-item-search { grid-column: 1 / -1; }
+    .inventory-grant-row > .button:last-child { grid-column: 1 / -1; justify-self: end; }
+}
 .shop-item-search { position: relative; display: grid; gap: 6px; }
 .shop-item-search label { font-weight: var(--admin-weight-medium); }
 .shop-item-search-field { display: flex; align-items: center; gap: var(--admin-space-2); padding: 0 var(--admin-space-3); border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius-control); background: var(--admin-surface); color: var(--admin-text-muted); }

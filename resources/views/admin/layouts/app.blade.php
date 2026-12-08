@@ -23,7 +23,7 @@
         'catalogs',
         'appearance',
     ] as $adminStylesheet)
-        <link rel="stylesheet" href="{{ asset('assets/admin/css/'.$adminStylesheet.'.css') }}?v={{ cms_version() }}" data-navigate-track>
+        <link rel="stylesheet" href="{{ asset('assets/admin/css/'.$adminStylesheet.'.css') }}?v={{ cms_version() }}{{ $adminStylesheet === 'components' ? '&ui=inventory-compact' : '' }}" data-navigate-track>
     @endforeach
     <script src="{{ asset('assets/admin/js/page-lifecycle.js') }}?v={{ cms_version() }}" defer data-navigate-track data-navigate-once></script>
     <script src="{{ asset('assets/admin/js/clipboard.js') }}?v={{ cms_version() }}" defer data-navigate-track data-navigate-once></script>

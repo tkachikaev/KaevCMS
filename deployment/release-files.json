@@ -810,6 +810,7 @@
         "public/assets/admin/js/social-providers.js",
         "public/assets/admin/js/system-updates.js",
         "public/assets/admin/js/universal-drivers.js",
+        "public/assets/admin/js/web-inventory.js",
         "public/assets/css/downloads.css",
         "public/assets/images/kaev-logo.webp",
         "public/assets/images/social/discord.svg",

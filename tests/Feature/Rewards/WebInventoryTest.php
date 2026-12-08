@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Rewards;
 
+use App\Auth\AdminRole;
 use App\Contracts\GameAccountGateway;
 use App\Contracts\GameRewardQueueGateway;
 use App\Exceptions\GameServerHasRewardData;
 use App\Exceptions\RewardTransferException;
+use App\Models\Admin;
 use App\Models\AuditLog;
 use App\Models\GameServer;
 use App\Models\RewardDelivery;
@@ -13,15 +15,18 @@ use App\Models\RewardInventoryItem;
 use App\Models\User;
 use App\Models\UserGameAccount;
 use App\Services\GameServerSettings;
+use App\Services\Rewards\AdminRewardInventoryService;
 use App\Services\Rewards\RewardDeliveryReconciler;
 use App\Services\Rewards\RewardInventoryService;
 use App\Services\Rewards\RewardTransferService;
 use App\Support\Rewards\RewardGrantItem;
 use App\Support\Rewards\RewardQueueWriteResult;
+use App\Support\Rewards\RewardTransferFailure;
 use App\Support\Themes\AccountThemeManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Tests\Concerns\InteractsWithServerFixtures;
 use Tests\Fakes\FakeGameAccountGateway;
@@ -264,6 +269,37 @@ class WebInventoryTest extends TestCase
             ->assertSee(__('Select at least one reward.'))
             ->assertDontSee('character id')
             ->assertDontSee('inventory item ids');
+    }
+
+    public function test_withdrawn_original_cannot_be_transferred_but_remainder_can(): void
+    {
+        [$user, $server] = $this->userWithCharacter();
+        $admin = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($admin, 'admin');
+        $inventory = app(AdminRewardInventoryService::class);
+        $grant = $inventory->grant($admin, $user, $server, 57, 100, (string) Str::uuid(), 'Manual reward');
+        $original = $grant->items->firstOrFail();
+        $inventory->revoke($admin, $user, $original->id, 30, 100, 'Partial withdrawal');
+        $remainder = RewardInventoryItem::query()->where('user_id', $user->id)
+            ->where('game_server_id', $server->id)->where('status', RewardInventoryItem::STATUS_AVAILABLE)->sole();
+
+        $this->actingAs($user, 'web');
+        $transfer = app(RewardTransferService::class);
+        try {
+            $transfer->queue($user, $server, [$original->id], 9001, (string) Str::uuid());
+            $this->fail('A withdrawn reward was accepted by the transfer service.');
+        } catch (RewardTransferException $exception) {
+            $this->assertSame(RewardTransferFailure::ItemsUnavailable, $exception->failure);
+        }
+        $this->assertDatabaseCount('reward_deliveries', 0);
+        $this->assertSame([], $this->rewardQueue->payloads);
+
+        $delivery = $transfer->queue($user, $server, [$remainder->id], 9001, (string) Str::uuid());
+        $this->assertSame(RewardDelivery::STATUS_QUEUED, $delivery->status);
+        $this->assertSame(70, $delivery->items->firstOrFail()->amount);
+        $this->assertSame(RewardInventoryItem::STATUS_REVOKED, $original->fresh()->status);
+        $this->assertSame(RewardInventoryItem::STATUS_TRANSFERRED, $remainder->fresh()->status);
+        $this->assertCount(1, $this->rewardQueue->payloads);
     }
 
     public function test_transfer_writes_one_idempotent_queue_payload_and_allows_online_character(): void

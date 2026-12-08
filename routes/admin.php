@@ -140,6 +140,8 @@ Route::prefix('{adminPath}')->name('admin.')->middleware(['admin.path', 'admin.h
 
         Route::get('/users/{user}/web-inventory', [AdminWebInventoryController::class, 'show'])
             ->middleware('throttle:admin-inventory-read')->name('rewards.inventory.show');
+        Route::get('/users/{user}/web-inventory/catalogue/{server}', [AdminWebInventoryController::class, 'catalogue'])
+            ->middleware('throttle:admin-inventory-read')->name('rewards.inventory.catalogue');
         Route::post('/users/{user}/web-inventory', [AdminWebInventoryController::class, 'grant'])
             ->middleware('throttle:admin-inventory-adjust')->name('rewards.inventory.grant');
         Route::post('/users/{user}/web-inventory/{item}/revoke', [AdminWebInventoryController::class, 'revoke'])

@@ -33,8 +33,10 @@ final class AdminRewardInventoryService
         }
 
         return DB::transaction(function () use ($admin, $user, $server, $itemId, $amount, $key, $reason): RewardInventoryGrant {
-            $this->authorize($admin);
+            // Acquire the owner's lock before any consistent read in this transaction.
+            // Under MySQL REPEATABLE READ a waiting replay must see the committed grant.
             User::query()->lockForUpdate()->findOrFail($user->id);
+            $this->authorize($admin);
             $grant = $this->inventory->grant(
                 user: $user,
                 server: $server,
@@ -68,11 +70,13 @@ final class AdminRewardInventoryService
         }
 
         DB::transaction(function () use ($admin, $user, $inventoryItemId, $amount, $expectedAmount, $reason): void {
-            $this->authorize($admin);
+            // Acquire the owner's lock before any consistent read in this transaction.
+            // Under MySQL REPEATABLE READ a waiting replay must see the committed grant.
             User::query()->lockForUpdate()->findOrFail($user->id);
+            $this->authorize($admin);
             $item = RewardInventoryItem::query()->where('user_id', $user->id)
                 ->lockForUpdate()->findOrFail($inventoryItemId);
-            if ($item->status !== RewardInventoryItem::STATUS_AVAILABLE || $item->amount !== $expectedAmount) {
+            if ($item->status !== RewardInventoryItem::STATUS_AVAILABLE || (string) $item->getRawOriginal('amount') !== (string) $expectedAmount) {
                 throw new InvalidArgumentException('Inventory item is no longer available.');
             }
 
@@ -111,7 +115,7 @@ final class AdminRewardInventoryService
     private function authorize(Admin $admin): void
     {
         $actor = auth('admin')->user();
-        $current = Admin::query()->find($admin->id);
+        $current = Admin::query()->sharedLock()->find($admin->id);
         if (
             ($actor instanceof Admin) === false || $actor->id !== $admin->id
             || $current === null || $current->is_active === false || $current->hasPermission(AdminPermission::RewardsManage) === false
@@ -123,7 +127,7 @@ final class AdminRewardInventoryService
     private function reason(string $reason): string
     {
         $reason = trim($reason);
-        if (mb_check_encoding($reason, 'UTF-8') === false || mb_strlen($reason) < 3 || mb_strlen($reason) > 190) {
+        if (mb_check_encoding($reason, 'UTF-8') === false || mb_strlen($reason) > 190) {
             throw new InvalidArgumentException('Invalid inventory adjustment reason.');
         }
 

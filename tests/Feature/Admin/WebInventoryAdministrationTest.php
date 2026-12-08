@@ -9,6 +9,7 @@ use App\Models\GameServer;
 use App\Models\RewardInventoryItem;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Rewards\AdminRewardInventoryService;
 use App\Services\Rewards\RewardInventoryService;
 use App\Support\Rewards\RewardGrantItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,6 +42,28 @@ class WebInventoryAdministrationTest extends TestCase
             'user_id' => $user->id, 'game_server_id' => $server->id, 'item_id' => 57, 'amount' => 100, 'status' => 'available',
         ]);
         $this->assertSame(1, AuditLog::query()->where('action', 'reward.inventory_admin_granted')->count());
+    }
+
+    public function test_grant_and_withdrawal_allow_empty_reason_without_grant_confirmation(): void
+    {
+        $admin = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $user = User::factory()->create();
+        $server = GameServer::factory()->create();
+        $this->actingAs($admin, 'admin')->post(route('admin.rewards.inventory.grant', $user), [
+            'server' => $server->id, 'item_id' => 57, 'amount' => 100,
+            'operation_key' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+
+        $item = RewardInventoryItem::query()->where('user_id', $user->id)->sole();
+        $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [
+            'amount' => 100, 'expected_amount' => 100, 'reason' => '',
+        ])->assertSessionHasErrors('confirm');
+        $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [
+            'amount' => 100, 'expected_amount' => 100, 'reason' => '', 'confirm' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(RewardInventoryItem::STATUS_REVOKED, $item->fresh()->status);
+        $this->assertSame(2, AuditLog::query()->where('target_type', 'user')->where('target_id', (string) $user->id)
+            ->whereIn('action', ['reward.inventory_admin_granted', 'reward.inventory_admin_revoked'])->count());
     }
 
     public function test_partial_withdrawal_preserves_grant_replay_and_full_withdrawal_cannot_repeat(): void
@@ -90,6 +113,23 @@ class WebInventoryAdministrationTest extends TestCase
         $this->assertSame(0, AuditLog::query()->where('action', 'reward.inventory_admin_revoked')->count());
     }
 
+    public function test_history_is_scoped_to_the_user_and_shows_the_actual_adjustment(): void
+    {
+        $admin = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $server = GameServer::factory()->create();
+        $this->actingAs($admin, 'admin');
+        $inventory = app(AdminRewardInventoryService::class);
+        $grant = $inventory->grant($admin, $user, $server, 57, 100, (string) Str::uuid(), 'Visible inventory grant');
+        $inventory->grant($admin, $other, $server, 57, 200, (string) Str::uuid(), 'Unrelated user grant');
+        $inventory->revoke($admin, $user, $grant->items->firstOrFail()->id, 30, 100, 'Visible withdrawal');
+
+        $this->get(route('admin.rewards.inventory.show', ['user' => $user, 'server' => $server->id, 'history' => 1]))
+            ->assertOk()->assertSee('Visible inventory grant')->assertSee('Visible withdrawal')
+            ->assertSee('−30')->assertDontSee('Unrelated user grant');
+    }
+
     public function test_audit_failure_rolls_back_withdrawal_and_grant(): void
     {
         $admin = Admin::factory()->create(['role' => AdminRole::Owner]);
@@ -129,9 +169,13 @@ class WebInventoryAdministrationTest extends TestCase
             $this->actingAs($owner, 'admin')->get($url)->assertOk()
                 ->assertSee('/uploads/game-assets/items/common/57.webp')->assertSee('ID 57')->assertSee('data-testid="admin-inventory-grant"', false);
 
+            $catalogue = route('admin.rewards.inventory.catalogue', ['user' => $user, 'server' => $server, 'q' => '57']);
+            $this->getJson($catalogue)->assertOk()->assertJsonPath('items.0.id', 57);
+
             $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
             $this->actingAs($auditor, 'admin')->get($url)->assertOk()
                 ->assertSee('/uploads/game-assets/items/common/57.webp')->assertDontSee('data-testid="admin-inventory-grant"', false);
+            $this->getJson($catalogue)->assertForbidden();
             $this->post(route('admin.rewards.inventory.grant', $user), [])->assertForbidden();
             $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [])->assertForbidden();
 

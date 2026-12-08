@@ -32,8 +32,8 @@ class WebInventoryController extends Controller
 
         $serverIds = RewardInventoryItem::query()
             ->where('user_id', $user->id)
-            ->pluck('game_server_id')
-            ->merge(RewardDelivery::query()->where('user_id', $user->id)->pluck('game_server_id'))
+            ->distinct()->pluck('game_server_id')
+            ->merge(RewardDelivery::query()->where('user_id', $user->id)->distinct()->pluck('game_server_id'))
             ->unique()
             ->values();
 

@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Auth\AdminPermission;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use App\Models\AuditLog;
 use App\Models\GameServer;
 use App\Models\RewardInventoryItem;
 use App\Models\User;
 use App\Services\GameAssets\GameItemCatalog;
 use App\Services\Rewards\AdminRewardInventoryService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -25,6 +27,7 @@ final class WebInventoryController extends Controller
         $validator = Validator::make($request->query(), [
             'server' => ['nullable', 'integer', 'min:1'],
             'add' => ['nullable', 'boolean'],
+            'history' => ['nullable', 'boolean'],
             'status' => ['nullable', 'in:available,reserved,transferred,revoked,all'],
             'q' => ['nullable', 'string', 'max:100'],
             'item' => ['nullable', 'integer', 'min:1', 'max:'.AdminRewardInventoryService::MAX_ITEM_ID],
@@ -53,14 +56,7 @@ final class WebInventoryController extends Controller
         $withdraw = null;
         if ($canManage && $server !== null) {
             if ($search !== '') {
-                $ids = ctype_digit($search) && strlen($search) <= 10 && (int) $search > 0 && (int) $search <= AdminRewardInventoryService::MAX_ITEM_ID
-                    ? [(int) $search]
-                    : $catalog->search($server, $search, 20);
-                foreach ($ids as $id) {
-                    if ($id > 0 && $id <= AdminRewardInventoryService::MAX_ITEM_ID) {
-                        $matches[] = $catalog->findForServer($server, $id);
-                    }
-                }
+                $matches = $this->catalogueMatches($catalog, $server, $search);
             }
             if (isset($values['item'])) {
                 $selectedItem = $catalog->findForServer($server, (int) $values['item']);
@@ -74,22 +70,64 @@ final class WebInventoryController extends Controller
             }
         }
 
+        $history = (bool) ($values['history'] ?? false) && $request->user('admin')?->hasPermission(AdminPermission::AuditView)
+            ? AuditLog::query()->where('category', 'reward')->where('target_type', 'user')
+                ->where('target_id', (string) $user->id)
+                ->whereIn('action', ['reward.inventory_admin_granted', 'reward.inventory_admin_revoked'])
+                ->latest('id')->paginate(15, ['*'], 'history_page')->withQueryString()
+            : null;
+
         return view('admin.users.inventory', [
             'user' => $user,
             'servers' => $servers,
             'server' => $server,
             'status' => $status,
             'items' => $items,
+            'history' => $history,
             'icons' => $icons,
             'canManage' => $canManage,
             'showGrant' => $showGrant,
             'search' => $search,
-            'matches' => $matches,
             'selectedItem' => $selectedItem,
             'withdraw' => $withdraw,
             'withdrawIcon' => $withdraw !== null ? $catalog->findForServer($server, $withdraw->item_id)['icon'] : null,
             'operationKey' => (string) Str::uuid(),
         ]);
+    }
+
+    public function catalogue(Request $request, User $user, GameServer $server, GameItemCatalog $catalog): JsonResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin && $admin->hasPermission(AdminPermission::RewardsManage), 403);
+        $values = $request->validate(['q' => ['required', 'string', 'max:100']]);
+
+        return response()->json(['items' => $this->catalogueMatches($catalog, $server, trim($values['q']))])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** @return list<array{id:int,name:string,icon:?string}> */
+    private function catalogueMatches(GameItemCatalog $catalog, GameServer $server, string $search): array
+    {
+        if (ctype_digit($search)) {
+            if (strlen($search) > 10 || (int) $search < 1 || (int) $search > AdminRewardInventoryService::MAX_ITEM_ID) {
+                return [];
+            }
+
+            return [$catalog->findForServer($server, (int) $search)];
+        }
+
+        if (mb_strlen($search) < 2) {
+            return [];
+        }
+
+        $matches = [];
+        foreach ($catalog->search($server, $search, 12) as $id) {
+            if ($id > 0 && $id <= AdminRewardInventoryService::MAX_ITEM_ID) {
+                $matches[] = $catalog->findForServer($server, $id);
+            }
+        }
+
+        return $matches;
     }
 
     public function grant(Request $request, User $user, AdminRewardInventoryService $inventory): RedirectResponse
@@ -101,12 +139,11 @@ final class WebInventoryController extends Controller
             'item_id' => ['required', 'integer', 'min:1', 'max:'.AdminRewardInventoryService::MAX_ITEM_ID],
             'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
             'operation_key' => ['required', 'uuid'],
-            'reason' => ['required', 'string', 'min:3', 'max:190'],
-            'confirm' => ['required', 'accepted'],
+            'reason' => ['nullable', 'string', 'max:190'],
         ]);
         $server = GameServer::query()->findOrFail((int) $values['server']);
         try {
-            $inventory->grant($admin, $user, $server, (int) $values['item_id'], (int) $values['amount'], $values['operation_key'], $values['reason']);
+            $inventory->grant($admin, $user, $server, (int) $values['item_id'], (int) $values['amount'], $values['operation_key'], $values['reason'] ?? '');
         } catch (InvalidArgumentException|RuntimeException $exception) {
             report($exception);
 
@@ -125,13 +162,16 @@ final class WebInventoryController extends Controller
         $values = $request->validate([
             'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
             'expected_amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
-            'reason' => ['required', 'string', 'min:3', 'max:190'],
+            'reason' => ['nullable', 'string', 'max:190'],
             'confirm' => ['required', 'accepted'],
         ]);
         abort_unless($item->user_id === $user->id, 404);
         try {
-            $inventory->revoke($admin, $user, $item->id, (int) $values['amount'], (int) $values['expected_amount'], $values['reason']);
-        } catch (InvalidArgumentException|RuntimeException $exception) {
+            $inventory->revoke($admin, $user, $item->id, (int) $values['amount'], (int) $values['expected_amount'], $values['reason'] ?? '');
+        } catch (InvalidArgumentException) {
+            return redirect()->route('admin.rewards.inventory.show', ['user' => $user, 'server' => $item->game_server_id])
+                ->withErrors(['inventory' => __('rewards.inventory.revoke_conflict')]);
+        } catch (RuntimeException $exception) {
             report($exception);
 
             return redirect()->route('admin.rewards.inventory.show', ['user' => $user, 'server' => $item->game_server_id])
