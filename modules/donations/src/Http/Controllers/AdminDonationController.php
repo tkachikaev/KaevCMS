@@ -20,6 +20,7 @@ use KaevCMS\Modules\Donations\Http\Requests\UpdateDonationLimitsRequest;
 use KaevCMS\Modules\Donations\Http\Requests\UpdateDonationSettingsRequest;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\PayPalAttempt;
+use KaevCMS\Modules\Donations\Services\AntilopayVerification;
 use KaevCMS\Modules\Donations\Services\DonationCurrencyRegistry;
 use KaevCMS\Modules\Donations\Services\DonationMoney;
 use KaevCMS\Modules\Donations\Services\DonationPaymentReviews;
@@ -212,6 +213,9 @@ final class AdminDonationController extends Controller
             'primepaymentsAttempt' => $primepaymentsAttempt,
             'pallyAttempt' => $pallyAttempt,
             'antilopayAttempt' => $antilopayAttempt,
+            'canRecoverAntilopay' => $antilopayAttempt !== null
+                && ($antilopayAttempt->status !== 'creating' || \Carbon\CarbonImmutable::parse($antilopayAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
+                && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.antilopay.recovery', 'POST', $admin),
             'canRecoverPally' => $pallyAttempt !== null
                 && ($pallyAttempt->invoice_id !== null || $pallyAttempt->status === 'create_unknown'
                     || ($pallyAttempt->status === 'creating' && \Carbon\CarbonImmutable::parse($pallyAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))
@@ -267,6 +271,23 @@ final class AdminDonationController extends Controller
         return redirect()->route('admin.module-pages.donations.orders.show', [
             'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
         ])->with('status', __('module-donations::messages.lava_recovery_'.$status));
+    }
+
+    public function recoverAntilopay(string $orderUuid, Request $request, AdminPathSettings $paths,
+        ModuleAdminAuthorizer $access, AntilopayVerification $verification): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.orders.antilopay.recovery', 'POST', $admin);
+        try {
+            $status = $verification->recover($orderUuid);
+        } catch (\Throwable) {
+            return back()->withErrors(['antilopay_recovery' => __('module-donations::messages.antilopay_recovery_failed')]);
+        }
+
+        return redirect()->route('admin.module-pages.donations.orders.show', [
+            'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
+        ])->with('status', __('module-donations::messages.antilopay_recovery_'.$status));
     }
 
     public function recoverPally(string $orderUuid, Request $request, AdminPathSettings $paths,

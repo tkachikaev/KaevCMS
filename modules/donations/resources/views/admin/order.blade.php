@@ -55,6 +55,13 @@
         @elseif(in_array($antilopayAttempt->status, ['reversal_pending', 'refund_notified'], true))
             <p class="admin-field-help">{{ __('module-donations::messages.antilopay_refund_notice') }}</p>
         @endif
+        @error('antilopay_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverAntilopay)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.antilopay.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.antilopay_recovery_start') }}</button>
+            </form>
+        @endif
     @endif
     @if($pallyAttempt !== null)
         <h3>{{ __('module-donations::messages.pally_invoice_title') }}</h3>

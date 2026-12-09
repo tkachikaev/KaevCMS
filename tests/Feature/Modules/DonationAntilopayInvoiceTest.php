@@ -376,4 +376,29 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'antilopay', 'status' => 'review']);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
+
+    public function test_admin_recovers_unknown_creation_by_order_without_recreating(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'check' => Http::response($this->status('SUCCESS')),
+        ]);
+        $operations = app(AntilopayInvoiceOperations::class);
+        try {
+            $operations->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Unknown payment opened.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas(self::TABLE, ['status' => 'create_unknown', 'payment_id' => null]);
+        }
+        $url = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/antilopay-recovery';
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
+        Http::assertSentCount(1);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin')->post($url)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'payment_id' => self::ID]);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(2);
+    }
 }

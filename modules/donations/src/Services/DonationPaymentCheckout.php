@@ -165,6 +165,7 @@ class DonationPaymentCheckout
                 throw new LogicException('Antilopay checkout is unavailable.');
             }
             app(AntilopayInvoiceOperations::class)->assertOpenable($preparation, $credentials['project_id']);
+            app(AntilopayInvoiceApi::class)->preflight($intent, $credentials, (string) $user->email);
         }
 
         return [$driver, $preparation, $credentials, $intent];
