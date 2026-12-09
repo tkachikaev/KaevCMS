@@ -128,6 +128,10 @@ final class AdminDonationProviderController extends Controller
 
         /** @var view-string $view */
         $view = 'module-donations::admin.provider';
+        $antilopayManage = $providerCode === 'antilopay' && ! $request->attributes->get('admin_read_only');
+        $antilopayCount = $antilopayManage ? app(AntilopayAdminTests::class)->unresolvedCount($admin) : 0;
+        $antilopayPages = max(1, (int) ceil($antilopayCount / 10));
+        $antilopayPage = max(1, min(10000, $antilopayPages, (int) $request->integer('test_page', 1)));
 
         return view($view, [
             'adminPath' => $paths->path(), 'driver' => $driver, 'state' => $state,
@@ -137,8 +141,10 @@ final class AdminDonationProviderController extends Controller
             'publicWalletNumber' => $wallet, 'publicMerchantId' => $publicMerchantId,
             'hasNotificationSecret' => $hasSecret,
             'webhookUrl' => $webhookUrl, 'webhookIsLocal' => $webhookIsLocal,
-            'antilopayTestInstalled' => $providerCode === 'antilopay' && Schema::hasTable('module_donation_antilopay_admin_tests'),
-            'antilopayTests' => $providerCode === 'antilopay' && ! $request->attributes->get('admin_read_only') ? app(AntilopayAdminTests::class)->recent($admin) : collect(),
+            'antilopayTestInstalled' => $providerCode === 'antilopay' && Schema::hasTable('module_donation_antilopay_admin_tests')
+                && Schema::hasColumn('module_donation_antilopay_admin_tests', 'refund_webhook_status'),
+            'antilopayTests' => $antilopayManage ? app(AntilopayAdminTests::class)->recent($admin, $antilopayPage) : collect(),
+            'antilopayTestPage' => $antilopayPage, 'antilopayTestPages' => min(10000, $antilopayPages),
             'pallyTestInstalled' => $providerCode === 'pally' && Schema::hasTable('module_donation_pally_admin_tests'),
             'pallyTests' => $providerCode === 'pally' && ! $request->attributes->get('admin_read_only') ? app(PallyAdminTests::class)->recent($admin) : collect(),
             'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests')
@@ -372,8 +378,11 @@ final class AdminDonationProviderController extends Controller
                 'Reconcile outstanding Pally tests before changing credentials.' => 'pally_credentials_pending',
                 'Conflicting Pally signature reset.' => 'pally_signature_conflict',
                 default => 'provider_invalid_config',
-            } : ($providerCode === 'antilopay' && $error->getMessage() === 'Reconcile outstanding Antilopay invoices before changing credentials.'
-                ? 'antilopay_credentials_pending' : 'provider_invalid_config');
+            } : ($providerCode === 'antilopay' ? match ($error->getMessage()) {
+                'Reconcile outstanding Antilopay invoices before changing credentials.' => 'antilopay_credentials_pending',
+                'Antilopay replacement API credentials could not be verified.' => 'antilopay_credentials_recovery_failed',
+                default => 'provider_invalid_config',
+            } : 'provider_invalid_config');
 
             return back()->withErrors(['provider' => __('module-donations::messages.'.$reason)]);
         }

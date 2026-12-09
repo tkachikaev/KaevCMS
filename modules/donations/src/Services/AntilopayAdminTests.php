@@ -34,7 +34,7 @@ final class AntilopayAdminTests
     ) {}
 
     /** @return Collection<int,stdClass> */
-    public function recent(Admin $admin): Collection
+    public function recent(Admin $admin, int $unresolvedPage = 1): Collection
     {
         $this->authorize($admin);
         if (! Schema::hasTable(self::TABLE)) {
@@ -46,15 +46,30 @@ final class AntilopayAdminTests
                 $query->orWhereNotIn('admin_id', Admin::query()->where('is_active', true)->select('id'));
             }
         });
-        $unresolved = (clone $query)->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->oldest('id')->limit(10)->get();
+        $unresolved = (clone $query)->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->oldest('id')->forPage(max(1, min(10000, $unresolvedPage)), 10)->get();
 
         return $unresolved->concat($query->latest('id')->limit(10)->get())->unique('id')->sortByDesc('id')->values();
+    }
+
+    public function unresolvedCount(Admin $admin): int
+    {
+        $this->authorize($admin);
+        if (! Schema::hasTable(self::TABLE)) {
+            return 0;
+        }
+
+        return DB::table(self::TABLE)->where(function ($query) use ($admin): void {
+            $query->where('admin_id', $admin->getKey());
+            if ($admin->role === AdminRole::Owner) {
+                $query->orWhereNotIn('admin_id', Admin::query()->where('is_active', true)->select('id'));
+            }
+        })->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->count();
     }
 
     public function start(Admin $admin, string $key, string $amount): void
     {
         $this->authorize($admin);
-        if (! Schema::hasTable(self::TABLE) || ! Str::isUuid($key)
+        if (! Schema::hasTable(self::TABLE) || ! Schema::hasColumn(self::TABLE, 'refund_webhook_status') || ! Str::isUuid($key)
             || preg_match('/\A(?:[1-9][0-9]{0,2}|1000)(?:\.[0-9]{1,2})?\z/D', $amount) !== 1
             || DB::transactionLevel() !== 0 || config('donation-payments.callbacks_enabled') !== true) {
             throw new InvalidArgumentException('Invalid Antilopay test request.');
@@ -171,7 +186,7 @@ final class AntilopayAdminTests
         if ($test->payment_id !== $notice['paymentId'] || $this->credentials($test) !== $credentials) {
             throw new InvalidArgumentException('Antilopay test refund mismatch.');
         }
-        $this->check($test, $credentials, $notice['paymentId']);
+        $this->check($test, $credentials, $notice['paymentId'], null, $notice);
         $inbox = app(AntilopayRefundInbox::class);
         if (! $inbox->acknowledged($credentials['project_id'], $notice)) {
             throw new RuntimeException('Antilopay test refund awaits independent verification.');
@@ -219,9 +234,16 @@ final class AntilopayAdminTests
             $remote['status'] === 'EXPIRED' => 'expired',
             default => 'fail',
         };
-        $confirmed = $notice !== null || ($notificationStatus !== null
-            && ($notificationStatus === $remote['status'] || ($reversal && $evidence['reversal'] === 'confirmed')));
-        $this->record($test, $credentials, $remote['id'], $url, $state, $evidence['holds'], $confirmed ? $state : null);
+        $confirmed = $notificationStatus !== null
+            && ($notificationStatus === $remote['status'] || ($reversal && $evidence['reversal'] === 'confirmed'));
+        // A refund event is not evidence that the payment callback was delivered.
+        $webhook = $confirmed ? match ($notificationStatus) {
+            'SUCCESS' => 'success',
+            'EXPIRED' => 'expired',
+            'CHARGEBACK', 'REVERSED' => 'review',
+            default => 'fail',
+        } : null;
+        $this->record($test, $credentials, $remote['id'], $url, $state, $evidence['holds'], $webhook);
         if ($notificationStatus !== null && ! $confirmed) {
             throw new RuntimeException('Antilopay test notification is not independently confirmed.');
         }

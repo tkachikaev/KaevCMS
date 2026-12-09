@@ -29,10 +29,19 @@
         @foreach($antilopayTests as $test)
             <div class="setup-result">
                 <strong>#{{ $test->id }}</strong>
-                <span class="admin-field-help">{{ \Carbon\CarbonImmutable::parse($test->created_at)->format('Y-m-d H:i') }}</span>
-                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.antilopay_test_state_'.$test->api_status) }}</p>
+                <span class="admin-field-help">{{ \Carbon\CarbonImmutable::parse($test->created_at)->format('d.m.Y H:i') }}</span>
+                <p>{{ format_money((int) $test->amount_minor / 100, 'RUB') }} · API: {{ __('module-donations::messages.antilopay_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.antilopay_invoice_id') }}: {{ $test->payment_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.antilopay_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.antilopay_test_state_'.$test->webhook_status) : '—' }}</p>
+                @if(($test->refund_webhook_status ?? null) !== null)
+                    <p>{{ __('module-donations::messages.antilopay_refund_webhook') }}: {{ __('module-donations::messages.antilopay_test_state_'.$test->refund_webhook_status) }}</p>
+                @endif
+                @if(in_array($test->api_status, ['created', 'created_unverified'], true) && \Carbon\CarbonImmutable::parse($test->expires_at)->isPast())
+                    <p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_window_expired') }}</p>
+                @endif
+                @if($test->api_status === 'reversal_pending' && is_string($test->reversal_holds ?? null) && array_intersect(['legacy', 'payment'], \KaevCMS\Modules\Donations\Services\AntilopayReversalEvidence::holds($test->reversal_holds, $test->api_status)) !== [])
+                    <p class="admin-field-help">{{ __('module-donations::messages.antilopay_reversal_manual') }}</p>
+                @endif
                 @if($test->payment_id === null)
                     <p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_reference') }}: {{ $test->reference }}</p>
                     <p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_reconcile_help') }}</p>
@@ -51,5 +60,16 @@
                 </div>
             </div>
         @endforeach
+        @if($antilopayTestPages > 1)
+            <div class="setup-copy-row">
+                @if($antilopayTestPage > 1)
+                    <a class="button button-secondary" href="{{ route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => 'antilopay', 'test_page' => $antilopayTestPage - 1]) }}">{{ __('module-donations::messages.antilopay_tests_previous') }}</a>
+                @endif
+                <span class="admin-field-help">{{ __('module-donations::messages.antilopay_tests_page', ['page' => $antilopayTestPage, 'pages' => $antilopayTestPages]) }}</span>
+                @if($antilopayTestPage < $antilopayTestPages)
+                    <a class="button button-secondary" href="{{ route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => 'antilopay', 'test_page' => $antilopayTestPage + 1]) }}">{{ __('module-donations::messages.antilopay_tests_next') }}</a>
+                @endif
+            </div>
+        @endif
     </details>
 </section>

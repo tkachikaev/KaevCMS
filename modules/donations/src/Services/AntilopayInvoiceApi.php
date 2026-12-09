@@ -127,10 +127,10 @@ final class AntilopayInvoiceApi
     }
 
     /** @param array<string,string> $credentials */
-    public function lookupRefund(array $credentials, string $paymentId, string $refundId, int $amountMinor): string
+    public function lookupRefund(array $credentials, string $paymentId, string $refundId, ?int $amountMinor): string
     {
         app(AntilopayProvider::class)->assertConfiguration($credentials, 'live');
-        if (! self::validId($paymentId) || ! self::validId($refundId) || $amountMinor < 1) {
+        if (! self::validId($paymentId) || ! self::validId($refundId) || ($amountMinor !== null && $amountMinor < 1)) {
             throw new InvalidArgumentException('Invalid Antilopay refund identity.');
         }
         $data = $this->request('refund/check', $credentials, json_encode([
@@ -138,8 +138,9 @@ final class AntilopayInvoiceApi
             'refund_id' => $refundId,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         $status = $data['status'] ?? null;
+        $actualAmount = $this->parseMinor($data['amount'] ?? null);
         if (($data['refund_id'] ?? null) !== $refundId || ($data['payment_id'] ?? null) !== $paymentId
-            || $this->parseMinor($data['amount'] ?? null) !== $amountMinor
+            || $actualAmount < 1 || ($amountMinor !== null && $actualAmount !== $amountMinor)
             || (array_key_exists('project_identificator', $data) && $data['project_identificator'] !== $credentials['project_id'])
             || (array_key_exists('currency', $data) && $data['currency'] !== 'RUB')
             || ! is_string($status) || ! in_array($status, ['COMPLETE', 'FAIL', 'PENDING', 'WAIT_ANSWER'], true)) {

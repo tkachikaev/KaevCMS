@@ -114,11 +114,17 @@ final class AntilopayRefundInbox
      * @param array{id:string,status:string,refunds:array<string,array{id:string,status:string,amountMinor:int}>} $remote
      * @param array<string,string> $credentials
      */
-    public function reconcile(array $remote, array $credentials): void
+    public function reconcile(array $remote, array $credentials, ?string $preferredId = null): void
     {
-        $rows = DB::table(self::TABLE)->where('project_id', $credentials['project_id'])
-            ->where('payment_id', $remote['id'])->where('state', 'pending')->orderBy('id')->limit(3)->get();
+        $query = DB::table(self::TABLE)->where('project_id', $credentials['project_id'])
+            ->where('payment_id', $remote['id'])->where('state', 'pending');
+        if ($preferredId !== null) {
+            $query->orderByRaw('CASE WHEN refund_id = ? THEN 0 ELSE 1 END', [$preferredId]);
+        }
+        $rows = $query->orderBy('updated_at')->orderBy('id')->limit(3)->get();
         foreach ($rows as $row) {
+            DB::table(self::TABLE)->where('id', $row->id)->where('revision', $row->revision)
+                ->where('state', 'pending')->update(['updated_at' => now()]);
             $listed = $remote['refunds']['refund:'.$row->refund_id] ?? null;
             if ($listed !== null && $listed['amountMinor'] !== (int) $row->amount_minor) {
                 continue;
@@ -162,6 +168,11 @@ final class AntilopayRefundInbox
         }
 
         return $query->where('state', 'pending')->exists() ? 'pending' : 'none';
+    }
+
+    public function hasNotice(string $project, string $payment, string $refund): bool
+    {
+        return $this->identity($project, $payment, $refund)->exists();
     }
 
     /** @return list<string> */

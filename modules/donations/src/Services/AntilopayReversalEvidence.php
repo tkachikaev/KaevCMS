@@ -85,34 +85,31 @@ final class AntilopayReversalEvidence
             }
         }
         $inbox = app(AntilopayRefundInbox::class);
-        $inbox->reconcile($remote, $credentials);
+        $inbox->reconcile($remote, $credentials, $notice['id'] ?? null);
         $inboxState = $inbox->state($credentials['project_id'], $remote['id']);
         $holds = array_values(array_diff($holds, $inbox->failedHolds($credentials['project_id'], $remote['id'])));
-        $checked = null;
-        if ($notice !== null) {
-            $key = 'refund:'.$notice['id'];
-            $listed = $remote['refunds'][$key] ?? null;
-            if ($notice['paymentId'] !== $remote['id'] || $listed === null
-                || $listed['amountMinor'] !== $notice['amountMinor'] || $listed['status'] !== $notice['status']
-                || $this->api->lookupRefund($credentials, $remote['id'], $notice['id'], $notice['amountMinor']) !== $notice['status']) {
-                throw new RuntimeException('Antilopay refund notification is not independently confirmed.');
-            }
-            $checked = $key;
-        }
         if ($remote['reversal'] === 'confirmed' || $inboxState === 'confirmed') {
             return ['reversal' => 'confirmed', 'holds' => $holds];
         }
         // A missing list is not proof of failure. Bound extra HTTP calls per
         // reconciliation and retain every unchecked hold.
-        if ($remote['status'] === 'SUCCESS' && $remote['refundsChecked']) {
+        if ($remote['status'] === 'SUCCESS') {
             $remaining = [];
             $checks = 0;
             foreach ($holds as $key) {
                 $refund = $remote['refunds'][$key] ?? null;
-                if ($refund !== null && $refund['status'] === 'FAIL'
-                    && ($checked === $key || ($checks++ < 3
-                        && $this->api->lookupRefund($credentials, $remote['id'], $refund['id'], $refund['amountMinor']) === 'FAIL'))) {
-                    continue;
+                // Old holds may have only a refund ID. The independently
+                // authenticated lookup must bind it to this same payment.
+                // Legacy and payment-level holds have no refund ID to check.
+                if (str_starts_with($key, 'refund:') && ($refund === null || $refund['status'] === 'FAIL')
+                    && ! $inbox->hasNotice($credentials['project_id'], $remote['id'], substr($key, 7)) && $checks++ < 3) {
+                    try {
+                        if ($this->api->lookupRefund($credentials, $remote['id'], substr($key, 7), $refund['amountMinor'] ?? null) === 'FAIL') {
+                            continue;
+                        }
+                    } catch (RuntimeException) {
+                        // Retain the hold when the provider cannot verify it.
+                    }
                 }
                 $remaining[] = $key;
             }

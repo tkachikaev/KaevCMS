@@ -173,7 +173,7 @@ final class AntilopayVerification
         }
         [$order, $prepared, $intent] = $this->terms((string) $attempt->order_uuid);
 
-        $result = $this->reconcile($order, $prepared, $intent, $credentials, $notice['paymentId']);
+        $result = $this->reconcile($order, $prepared, $intent, $credentials, $notice['paymentId'], null, $notice);
         if (! $inbox->acknowledged($credentials['project_id'], $notice)) {
             throw new RuntimeException('Antilopay refund notification awaits independent verification.');
         }

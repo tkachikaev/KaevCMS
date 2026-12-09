@@ -206,7 +206,29 @@ final class DonationProviderSettings
         }
         $currencyCodes = $validatedCurrencies;
         $suppliedCredentials = $validatedCredentials;
-        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver, $clearPallySignature): void {
+        // A lost Create response must not prevent restoring API access to the
+        // same project. Probe proposed API credentials outside the transaction,
+        // then compare the exact old and new snapshots under the settings lock.
+        $antilopayRotation = null;
+        if ($code === 'antilopay' && $suppliedCredentials !== []) {
+            $current = DonationProviderSetting::query()->find('antilopay');
+            if ($current !== null) {
+                $before = array_intersect_key($this->readCredentials($current), $fields);
+                $after = array_replace($before, array_filter($suppliedCredentials, static fn (string $value): bool => $value !== ''));
+                if (isset($before['project_id'], $after['project_id'])
+                    && $before !== $after && $before['project_id'] === $after['project_id']
+                    && ($before['callback_key'] ?? null) === ($after['callback_key'] ?? null)
+                    && $this->antilopayHasOutstanding($before['project_id'])) {
+                    try {
+                        app(AntilopayProjectApi::class)->checkConnection($after);
+                    } catch (Throwable) {
+                        throw new InvalidArgumentException('Antilopay replacement API credentials could not be verified.');
+                    }
+                    $antilopayRotation = ['before' => $before, 'after' => $after];
+                }
+            }
+        }
+        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver, $clearPallySignature, $antilopayRotation): void {
             // Serialize the initial insert too, not only updates to an existing provider row.
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DonationProviderSetting::query()->whereKey($code)->lockForUpdate()->first();
@@ -421,25 +443,16 @@ final class DonationProviderSettings
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
             if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
-                && array_intersect_key($stored, $fields) !== $credentials
-                && Schema::hasTable('module_donation_antilopay_attempts')
-                && DB::table('module_donation_antilopay_attempts')->where('project_id', $stored['project_id'])
-                    ->where(function ($query): void {
-                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_verified', 'reversal_pending'])
-                            ->orWhereExists(function ($receipts): void {
-                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
-                                    ->whereColumn('r.preparation_id', 'module_donation_antilopay_attempts.preparation_id')
-                                    ->where('r.provider_code', 'antilopay')->where('r.status', 'pending');
-                            });
-                    })->exists()) {
-                throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
-            }
-            if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
-                && array_intersect_key($stored, $fields) !== $credentials
-                && Schema::hasTable('module_donation_antilopay_admin_tests')
-                && DB::table('module_donation_antilopay_admin_tests')->where('project_id', $stored['project_id'])
-                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->exists()) {
-                throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
+                && array_intersect_key($stored, $fields) !== $credentials && $this->antilopayHasOutstanding($stored['project_id'])) {
+                if ($antilopayRotation === null || $antilopayRotation['before'] !== array_intersect_key($stored, $fields)
+                    || $antilopayRotation['after'] !== $credentials) {
+                    throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
+                }
+                if ($this->audit->success('module', 'donations.antilopay_api_credentials_recovered', $admin, 'donations-provider', [
+                    'provider_code' => 'antilopay',
+                ]) === null) {
+                    throw new RuntimeException('Unable to audit Antilopay credential recovery.');
+                }
             }
             if ($code === 'pally' && isset($stored['shop_id'], $credentials['shop_id'])
                 && ($stored['shop_id'] !== $credentials['shop_id']
@@ -682,6 +695,25 @@ final class DonationProviderSettings
         } catch (Throwable) {
             return false;
         }
+    }
+
+    private function antilopayHasOutstanding(string $project): bool
+    {
+        return (Schema::hasTable('module_donation_antilopay_attempts')
+                && DB::table('module_donation_antilopay_attempts')->where('project_id', $project)
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_verified', 'reversal_pending'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_antilopay_attempts.preparation_id')
+                                    ->where('r.provider_code', 'antilopay')->where('r.status', 'pending');
+                            });
+                    })->exists())
+            || (Schema::hasTable('module_donation_antilopay_admin_tests')
+                && DB::table('module_donation_antilopay_admin_tests')->where('project_id', $project)
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->exists())
+            || (Schema::hasTable('module_donation_antilopay_refund_inbox')
+                && DB::table('module_donation_antilopay_refund_inbox')->where('project_id', $project)->where('state', 'pending')->exists());
     }
 
     private function antilopayCheckoutReady(): bool

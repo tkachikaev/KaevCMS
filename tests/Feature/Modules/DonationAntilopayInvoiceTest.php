@@ -496,7 +496,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->notify()->assertOk();
         $this->assertDatabaseHas($table, ['api_status' => 'success', 'webhook_status' => 'success']);
         $this->refundNotify($refund)->assertOk();
-        $this->assertDatabaseHas($table, ['api_status' => 'review', 'webhook_status' => 'review']);
+        $this->assertDatabaseHas($table, ['api_status' => 'review', 'webhook_status' => 'success', 'refund_webhook_status' => 'review']);
         Http::assertSentCount(6);
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'antilopay', 'enabled' => false]);
         foreach (['module_donation_orders', 'module_donation_payment_preparations', 'module_donation_payment_receipts',

@@ -54,6 +54,9 @@
             <p class="admin-field-help">{{ __('module-donations::messages.antilopay_reconcile_help') }}</p>
         @elseif(in_array($antilopayAttempt->status, ['reversal_pending', 'refund_notified'], true))
             <p class="admin-field-help">{{ __('module-donations::messages.antilopay_refund_notice') }}</p>
+            @if($antilopayAttempt->status === 'reversal_pending' && array_intersect(['legacy', 'payment'], \KaevCMS\Modules\Donations\Services\AntilopayReversalEvidence::holds($antilopayAttempt->reversal_holds ?? null, $antilopayAttempt->status)) !== [])
+                <p class="admin-field-help">{{ __('module-donations::messages.antilopay_reversal_manual') }}</p>
+            @endif
         @endif
         @error('antilopay_recovery')<p role="alert">{{ $message }}</p>@enderror
         @if($canRecoverAntilopay)
