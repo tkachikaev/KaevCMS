@@ -1,0 +1,241 @@
+<?php
+
+namespace KaevCMS\Modules\Donations\Services;
+
+use App\Models\User;
+use App\Services\AuditLogger;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use KaevCMS\Modules\Donations\Data\PaymentCheckout;
+use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Models\DonationOrder;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Models\DonationSetting;
+use LogicException;
+use RuntimeException;
+use stdClass;
+use Throwable;
+
+/**
+ * Durable single-Create claim. A2 is deliberately not player-routable:
+ * DonationProviderSettings keeps new checkout closed until A3 settlement.
+ */
+final class BetaTransferInvoiceOperations
+{
+    private const TABLE = 'module_donation_betatransfer_attempts';
+
+    public function __construct(
+        private readonly BetaTransferInvoiceApi $api,
+        private readonly DonationProviderSettings $settings,
+        private readonly AuditLogger $audit,
+    ) {}
+
+    /** @param array<string,string> $credentials */
+    public function create(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials): PaymentCheckout
+    {
+        if (DB::transactionLevel() !== 0) {
+            throw new LogicException('BetaTransfer checkout requires a committed order.');
+        }
+        $this->api->preflight($intent, $credentials);
+        $candidate = DonationOrder::query()->findOrFail($preparation->order_id);
+        $claim = DB::transaction(function () use ($candidate, $preparation, $intent, $credentials): stdClass {
+            $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
+            $prepared = DonationPaymentPreparation::query()->whereKey($preparation->id)->lockForUpdate()->firstOrFail();
+            $this->assertTerms($order, $prepared, $intent, $credentials);
+            $this->assertNewCheckoutAllowed($user, $order, $credentials);
+            $row = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->lockForUpdate()->first();
+            if ($row !== null) {
+                $this->assertAttempt($row, $intent, $credentials);
+                $this->assertReusable($row);
+
+                return $row;
+            }
+            if ($order->expires_at->getTimestamp() - now()->getTimestamp() < 30) {
+                throw new LogicException('BetaTransfer order is too close to expiry.');
+            }
+            $id = DB::table(self::TABLE)->insertGetId([
+                'preparation_id' => $prepared->id, 'order_uuid' => $intent->orderUuid,
+                'merchant_reference' => BetaTransferInvoiceApi::reference($intent->orderUuid),
+                'merchant_key_hash' => $this->merchantHash($credentials),
+                'amount_minor' => $intent->amountMinor, 'currency_code' => $intent->currencyCode,
+                'currency_exponent' => $intent->currencyExponent, 'status' => 'creating',
+                'checkout_until' => $order->expires_at, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->auditState($intent, 'creating', null);
+
+            return DB::table(self::TABLE)->where('id', $id)->firstOrFail();
+        }, 3);
+        if ($claim->status === 'created') {
+            return $this->checkout($preparation, $intent, $credentials, $claim);
+        }
+        try {
+            $invoice = $this->api->createInvoice($intent, $credentials);
+        } catch (Throwable $error) {
+            DB::table(self::TABLE)->where('id', $claim->id)->where('status', 'creating')
+                ->update(['status' => 'create_unknown', 'updated_at' => now()]);
+            throw $error;
+        }
+        // Persist the provider ID before any second HTTP request. A crash or
+        // failed lookup cannot cause a second Create.
+        if (DB::table(self::TABLE)->where('id', $claim->id)->where('status', 'creating')->update([
+            'payment_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
+            'status' => 'created_unverified', 'updated_at' => now(),
+        ]) !== 1) {
+            throw new RuntimeException('BetaTransfer Create claim changed.');
+        }
+        $remote = $this->reconcile($preparation, $intent, $credentials, $invoice['id']);
+        if ($remote['localStatus'] !== 'created') {
+            throw new RuntimeException('BetaTransfer payment requires reconciliation.');
+        }
+        $row = DB::table(self::TABLE)->where('id', $claim->id)->firstOrFail();
+
+        return $this->checkout($preparation, $intent, $credentials, $row);
+    }
+
+    /**
+     * Lookup by the original merchant reference when Create was uncertain;
+     * otherwise by the saved provider ID. Never Create during recovery.
+     *
+     * @param array<string,string> $credentials
+     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,localStatus:string}
+     */
+    public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $expectedId = null): array
+    {
+        if (DB::transactionLevel() !== 0) {
+            throw new LogicException('BetaTransfer recovery requires a committed order.');
+        }
+        $order = DonationOrder::query()->findOrFail($preparation->order_id);
+        $this->assertTerms($order, $preparation, $intent, $credentials);
+        $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->firstOrFail();
+        $this->assertAttempt($attempt, $intent, $credentials);
+        if (($expectedId !== null && (! BetaTransferInvoiceApi::validId($expectedId)
+                    || ($attempt->payment_id !== null && $attempt->payment_id !== $expectedId)))
+            || ($attempt->status === 'creating' && CarbonImmutable::parse((string) $attempt->created_at)->greaterThan(now()->subMinutes(2)))) {
+            throw new RuntimeException('BetaTransfer payment evidence is not ready.');
+        }
+        $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $expectedId);
+        $state = DB::transaction(function () use ($order, $preparation, $intent, $credentials, $attempt, $remote): string {
+            User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $lockedOrder = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $prepared = DonationPaymentPreparation::query()->whereKey($preparation->id)->lockForUpdate()->firstOrFail();
+            $this->assertTerms($lockedOrder, $prepared, $intent, $credentials);
+            $row = DB::table(self::TABLE)->where('id', $attempt->id)->lockForUpdate()->firstOrFail();
+            $this->assertAttempt($row, $intent, $credentials);
+            if ($row->status !== $attempt->status || $row->payment_id !== $attempt->payment_id
+                || (int) $row->evidence_revision !== (int) $attempt->evidence_revision
+                || ($row->payment_id !== null && $row->payment_id !== $remote['id'])) {
+                throw new RuntimeException('BetaTransfer payment evidence changed.');
+            }
+            // A2 never authorizes credit. Any successful or disputed payment
+            // remains evidence to be processed by the dedicated A3 settlement.
+            $next = match (true) {
+                $remote['status'] === 'success' => 'payment_reported',
+                in_array($remote['status'], ['partial_payment', 'checkPayment', 'verification'], true) => 'review',
+                in_array($remote['status'], ['new', 'pending', 'processing'], true)
+                    && $remote['amountMinor'] === $intent->amountMinor
+                    && BetaTransferInvoiceApi::validCheckoutUrl($row->checkout_url) => 'created',
+                in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
+                default => 'closed',
+            };
+            if (in_array($row->status, ['payment_reported', 'review', 'closed'], true)
+                && in_array($next, ['created', 'created_unverified'], true)) {
+                return (string) $row->status;
+            }
+            if (in_array($row->status, ['payment_reported', 'review'], true) && $next === 'closed') {
+                $next = 'review';
+            }
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'payment_id' => $remote['id'], 'status' => $next, 'remote_status' => $remote['status'],
+                'reported_amount_minor' => $remote['amountMinor'], 'reported_paid_minor' => $remote['paidMinor'],
+                'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now(),
+            ]);
+            if ($row->status !== $next || $row->payment_id === null) {
+                $this->auditState($intent, $next, $remote['id']);
+            }
+
+            return $next;
+        }, 3);
+
+        return [...$remote, 'localStatus' => $state];
+    }
+
+    /** @param array<string,string> $credentials */
+    private function checkout(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, stdClass $row): PaymentCheckout
+    {
+        $order = DonationOrder::query()->findOrFail($preparation->order_id);
+        $user = User::query()->whereKey($order->user_id)->firstOrFail();
+        $this->assertTerms($order, $preparation, $intent, $credentials);
+        $this->assertNewCheckoutAllowed($user, $order, $credentials);
+        $this->assertAttempt($row, $intent, $credentials);
+        $this->assertReusable($row);
+
+        return new PaymentCheckout((string) $row->payment_id, (string) $row->checkout_url);
+    }
+
+    /** @param array<string,string> $credentials */
+    private function assertTerms(DonationOrder $order, DonationPaymentPreparation $prepared, PaymentIntent $intent, array $credentials): void
+    {
+        $order->bonusSnapshot();
+        if ($prepared->order_id !== $order->id || $prepared->provider_code !== 'betatransfer'
+            || $prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
+            || $prepared->provider_label !== BetaTransferInvoiceApi::reference($intent->orderUuid)
+            || $order->order_uuid !== $intent->orderUuid || $prepared->payer_amount_minor !== $order->total_minor
+            || $prepared->currency_code !== $order->currency_code || $intent->currencyCode !== $order->currency_code
+            || $intent->amountMinor !== $order->total_minor || $intent->currencyExponent !== $order->exponent
+            || $intent->coins !== $order->coins || $this->settings->credentialsForDriver('betatransfer') !== $credentials) {
+            throw new LogicException('BetaTransfer preparation does not match the immutable order.');
+        }
+    }
+
+    /** @param array<string,string> $credentials */
+    private function assertNewCheckoutAllowed(User $user, DonationOrder $order, array $credentials): void
+    {
+        if (! $user->is_active || ! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
+            || ! app(DonationSettings::class)->isVisibleToPlayers()
+            || ! $this->settings->isAvailableForLivePayment('betatransfer', $order->currency_code)
+            || $this->settings->credentialsForDriver('betatransfer') !== $credentials
+            || $order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
+            || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->exists()) {
+            throw new LogicException('BetaTransfer checkout is closed.');
+        }
+    }
+
+    /** @param array<string,string> $credentials */
+    private function assertAttempt(stdClass $row, PaymentIntent $intent, array $credentials): void
+    {
+        if ($row->order_uuid !== $intent->orderUuid || $row->merchant_reference !== BetaTransferInvoiceApi::reference($intent->orderUuid)
+            || $row->merchant_key_hash !== $this->merchantHash($credentials) || (int) $row->amount_minor !== $intent->amountMinor
+            || $row->currency_code !== $intent->currencyCode || (int) $row->currency_exponent !== $intent->currencyExponent) {
+            throw new LogicException('BetaTransfer attempt does not match the order or merchant key.');
+        }
+    }
+
+    private function assertReusable(stdClass $row): void
+    {
+        if ($row->status !== 'created' || ! BetaTransferInvoiceApi::validId($row->payment_id)
+            || ! BetaTransferInvoiceApi::validCheckoutUrl($row->checkout_url)
+            || CarbonImmutable::parse((string) $row->checkout_until)->isPast()) {
+            throw new LogicException('BetaTransfer invoice requires reconciliation; a new Create is forbidden.');
+        }
+    }
+
+    /** @param array<string,string> $credentials */
+    private function merchantHash(array $credentials): string
+    {
+        // The API key is the only stable merchant scope exposed by this API.
+        // Store a digest rather than a credential; do not silently rebind.
+        return hash('sha256', $credentials['api_key']);
+    }
+
+    private function auditState(PaymentIntent $intent, string $state, ?string $id): void
+    {
+        if ($this->audit->system('module', 'donations.betatransfer_'.$state, 'donation-order', [
+            'order_uuid' => $intent->orderUuid, 'payment_id' => $id,
+        ]) === null) {
+            throw new RuntimeException('Unable to audit BetaTransfer evidence.');
+        }
+    }
+}

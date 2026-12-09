@@ -445,6 +445,14 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
+            if ($code === 'betatransfer' && isset($stored['api_key'], $credentials['api_key'])
+                && array_intersect_key($stored, $fields) !== $credentials
+                && Schema::hasTable('module_donation_betatransfer_attempts')
+                && DB::table('module_donation_betatransfer_attempts')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
+                    ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_reported', 'review'])->exists()) {
+                // A2 cannot establish that replacement keys belong to the same merchant.
+                throw new InvalidArgumentException('Reconcile outstanding BetaTransfer invoices before changing credentials.');
+            }
             if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
                 && array_intersect_key($stored, $fields) !== $credentials && $this->antilopayHasOutstanding($stored['project_id'])) {
                 if ($antilopayRotation === null || $antilopayRotation['before'] !== array_intersect_key($stored, $fields)

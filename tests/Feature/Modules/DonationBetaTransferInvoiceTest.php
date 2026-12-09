@@ -1,0 +1,184 @@
+<?php
+
+namespace Tests\Feature\Modules;
+
+use App\Auth\AdminRole;
+use App\Models\Admin;
+use App\Models\User;
+use App\Support\Modules\ModuleManager;
+use App\Support\Modules\ModuleRuntime;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceApi;
+use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
+use KaevCMS\Modules\Donations\Services\DonationRates;
+use KaevCMS\Modules\Donations\Services\DonationSettings;
+use LogicException;
+use RuntimeException;
+use Tests\Concerns\RefreshDonationIntegrationDatabase;
+use Tests\TestCase;
+
+final class DonationBetaTransferInvoiceTest extends TestCase
+{
+    use RefreshDonationIntegrationDatabase;
+
+    private const API = 'https://merchant.betatransfer.io/api/';
+
+    private const CREDENTIALS = ['api_key' => 'fixture-token', 'api_secret' => 'fixture-secret'];
+
+    private const ID = '123456789';
+
+    private const URL = 'https://processing.betatransfer.io/pay/123456789';
+
+    private const TABLE = 'module_donation_betatransfer_attempts';
+
+    private PaymentIntent $intent;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $module = app(ModuleManager::class)->enable('donations');
+        app(ModuleRuntime::class)->bootModule($module);
+        $this->intent = new PaymentIntent((string) Str::uuid(), 1, 'EUR', 1028, 2,
+            'https://cms.test/payments/betatransfer/notify', 'https://cms.test/orders');
+        Http::preventStrayRequests();
+    }
+
+    /** @return array<string,mixed> */
+    private function info(string $status = 'pending'): array
+    {
+        return ['id' => self::ID, 'orderId' => BetaTransferInvoiceApi::reference($this->intent->orderUuid),
+            'type' => 'deposit', 'currency' => $this->intent->currencyCode,
+            'amount' => '10.28', 'paidAmount' => '0.00', 'balanceAmount' => '999999.99999', 'status' => $status];
+    }
+
+    public function test_create_and_info_use_the_exact_eur_amount_reference_and_signature(): void
+    {
+        Http::fake(function (Request $request) {
+            $this->assertSame('POST', $request->method());
+            $this->assertSame(0, DB::transactionLevel());
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $this->assertSame(['token' => self::CREDENTIALS['api_key']], $query);
+            parse_str($request->body(), $form);
+            $reference = BetaTransferInvoiceApi::reference($this->intent->orderUuid);
+            if (strtok($request->url(), '?') === self::API.'payment') {
+                $expected = ['amount' => '10.28', 'currency' => 'eur', 'orderId' => $reference,
+                    'urlResult' => $this->intent->notificationUrl, 'urlSuccess' => $this->intent->returnUrl,
+                    'urlFail' => $this->intent->returnUrl];
+                $this->assertSame([...$expected, 'sign' => md5(implode('', $expected).self::CREDENTIALS['api_secret'])], $form);
+
+                return Http::response(['status' => 'success', 'id' => (int) self::ID, 'orderId' => $reference, 'url' => self::URL]);
+            }
+            $this->assertSame(self::API.'info', strtok($request->url(), '?'));
+            $this->assertSame(['id' => self::ID, 'sign' => md5(self::ID.self::CREDENTIALS['api_secret'])], $form);
+
+            return Http::response($this->info());
+        });
+        $api = app(BetaTransferInvoiceApi::class);
+        $this->assertSame(['id' => self::ID, 'url' => self::URL], $api->createInvoice($this->intent, self::CREDENTIALS));
+        $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0],
+            $api->lookup($this->intent, self::CREDENTIALS, self::ID));
+        Http::assertSentCount(2);
+    }
+
+    public function test_info_rejects_currency_mismatch_and_non_deposits(): void
+    {
+        Http::fake([self::API.'info*' => Http::sequence()->push(array_replace($this->info(), ['currency' => 'USD']))
+            ->push(array_replace($this->info(), ['type' => 'withdrawal']))]);
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                app(BetaTransferInvoiceApi::class)->lookup($this->intent, self::CREDENTIALS, self::ID);
+                $this->fail('Contradictory transaction evidence accepted.');
+            } catch (RuntimeException) {
+                $this->assertTrue(true);
+            }
+        }
+        Http::assertSentCount(2);
+    }
+
+    public function test_create_preserves_id_even_when_checkout_link_is_unsafe(): void
+    {
+        Http::fake([self::API.'payment*' => Http::response(['status' => 'success', 'id' => self::ID,
+            'orderId' => BetaTransferInvoiceApi::reference($this->intent->orderUuid),
+            'url' => 'https://processing.betatransfer.io.invalid.test/pay'])]);
+        $this->assertSame(['id' => self::ID, 'url' => null], app(BetaTransferInvoiceApi::class)->createInvoice($this->intent, self::CREDENTIALS));
+        $this->assertFalse(BetaTransferInvoiceApi::validCheckoutUrl('https://user@processing.betatransfer.io/pay'));
+        $this->assertFalse(BetaTransferInvoiceApi::validCheckoutUrl('https://processing.betatransfer.io:8443/pay'));
+    }
+
+    private function attempt(?string $paymentId = null, ?string $url = null): DonationPaymentPreparation
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationSettings::class)->updateVisibility(true, $owner);
+        app(DonationRates::class)->saveRate('EUR', '10.28', true, $owner);
+        app(DonationProviderSettings::class)->save($owner, 'betatransfer', false, 'live', ['EUR'], self::CREDENTIALS);
+        $user = User::factory()->create();
+        $order = app(DonationOrders::class)->createDraft($user, 'EUR', 1, (string) Str::uuid());
+        $this->intent = new PaymentIntent($order->order_uuid, 1, 'EUR', 1028, 2,
+            'https://cms.test/payments/betatransfer/notify', 'https://cms.test/orders');
+        $preparation = new DonationPaymentPreparation;
+        $reference = BetaTransferInvoiceApi::reference($order->order_uuid);
+        $preparation->forceFill(['order_id' => $order->id, 'provider_code' => 'betatransfer',
+            'mode' => 'live', 'checkout_method' => 'GET', 'provider_label' => $reference,
+            'payer_amount_minor' => $order->total_minor, 'currency_code' => 'EUR'])->save();
+        DB::table(self::TABLE)->insert([
+            'preparation_id' => $preparation->id, 'order_uuid' => $order->order_uuid, 'merchant_reference' => $reference,
+            'merchant_key_hash' => hash('sha256', self::CREDENTIALS['api_key']), 'amount_minor' => 1028,
+            'currency_code' => 'EUR', 'currency_exponent' => 2, 'status' => $paymentId === null ? 'create_unknown' : 'created_unverified',
+            'payment_id' => $paymentId, 'checkout_url' => $url, 'checkout_until' => $order->expires_at,
+            'created_at' => now()->subMinutes(3), 'updated_at' => now(),
+        ]);
+
+        return $preparation;
+    }
+
+    public function test_lost_create_is_recovered_by_reference_without_recreating_or_crediting(): void
+    {
+        $preparation = $this->attempt();
+        $reference = BetaTransferInvoiceApi::reference($this->intent->orderUuid);
+        Http::fake(function (Request $request) use ($reference) {
+            $this->assertSame(self::API.'info', strtok($request->url(), '?'));
+            parse_str($request->body(), $form);
+            $this->assertSame(['orderId' => $reference, 'sign' => md5($reference.self::CREDENTIALS['api_secret'])], $form);
+
+            return Http::response($this->info('success'));
+        });
+        $operations = app(BetaTransferInvoiceOperations::class);
+        $this->assertSame('payment_reported', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
+        $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'payment_reported', 'currency_code' => 'EUR']);
+        try {
+            $operations->create($preparation, $this->intent, self::CREDENTIALS);
+            $this->fail('A2 checkout was enabled.');
+        } catch (LogicException) {
+            Http::assertSentCount(1);
+        }
+        $this->assertDatabaseCount(self::TABLE, 1);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_known_id_survives_failed_info_and_no_pending_reply_reopens_review(): void
+    {
+        $preparation = $this->attempt(self::ID, self::URL);
+        Http::fake([self::API.'info*' => Http::sequence()->push('unavailable', 503)
+            ->push($this->info())->push($this->info('checkPayment'))->push($this->info())]);
+        $operations = app(BetaTransferInvoiceOperations::class);
+        try {
+            $operations->reconcile($preparation, $this->intent, self::CREDENTIALS);
+            $this->fail('Failed Info was accepted.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'created_unverified']);
+        }
+        $this->assertSame('created', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
+        $this->assertSame('review', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
+        $this->assertSame('review', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(4);
+    }
+}
