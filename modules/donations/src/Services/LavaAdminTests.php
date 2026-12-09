@@ -183,7 +183,7 @@ final class LavaAdminTests
             // Out-of-order expiry/create events cannot undo verified success or refund.
             if ($row->api_status === 'refund' || $status === 'refund') {
                 $status = 'refund';
-            } elseif ($row->api_status === 'success' && $status !== 'refund') {
+            } elseif ($row->api_status === 'success') {
                 $status = 'success';
             }
             $updates = ['invoice_id' => $invoice, 'api_status' => $status, 'updated_at' => now()];

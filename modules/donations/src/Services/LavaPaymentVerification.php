@@ -14,6 +14,7 @@ use KaevCMS\Modules\Donations\Data\VerifiedPayment;
 use KaevCMS\Modules\Donations\Exceptions\InvalidPaymentSignature;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Models\DonationSetting;
 use KaevCMS\Modules\Donations\Providers\LavaProvider;
 use LogicException;
 use RuntimeException;
@@ -131,9 +132,13 @@ final class LavaPaymentVerification
     {
         DB::transaction(function () use ($order, $preparation, $invoice): void {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->lockForUpdate()->first();
-            if ($attempt === null || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
+            if ($attempt === null || $attempt->shop_id !== strtolower($this->settings->credentialsForDriver('lava')['shop_id'] ?? '')
+                || $attempt->order_uuid !== $locked->order_uuid || (int) $attempt->amount_minor !== $locked->total_minor
+                || $attempt->currency_code !== $locked->currency_code
+                || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
                 throw new LogicException('Conflicting LAVA refund reference.');
             }
             if ($attempt->status === 'refund_notified') {
@@ -184,9 +189,13 @@ final class LavaPaymentVerification
     {
         DB::transaction(function () use ($order, $preparation, $invoice): void {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
             $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->lockForUpdate()->first();
-            if ($attempt === null || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
+            if ($attempt === null || $attempt->shop_id !== strtolower($this->settings->credentialsForDriver('lava')['shop_id'] ?? '')
+                || $attempt->order_uuid !== $locked->order_uuid || (int) $attempt->amount_minor !== $locked->total_minor
+                || $attempt->currency_code !== $locked->currency_code
+                || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
                 throw new LogicException('Conflicting LAVA invoice reference.');
             }
             if (! in_array($attempt->status, ['creating', 'create_unknown', 'created'], true)) {

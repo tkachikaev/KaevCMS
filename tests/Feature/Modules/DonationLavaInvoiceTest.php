@@ -375,4 +375,97 @@ final class DonationLavaInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
         Http::assertSentCount(4);
     }
+
+    public function test_admin_test_payment_is_isolated_and_webhook_is_verified_separately(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $other = Admin::factory()->create(['role' => AdminRole::Administrator]);
+        config([
+            'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true,
+            'wallet.enabled_sources.donations' => true,
+        ]);
+        app(DonationProviderSettings::class)->save($owner, 'lava', false, 'live', [], $this->credentials);
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'lava-test-'.$key;
+        $status = array_replace($this->statusData(), ['order_id' => $reference]);
+        Http::fake([
+            self::API.'create' => Http::response($this->responseBody($this->createData())),
+            self::API.'status' => Http::sequence()
+                ->push($this->responseBody($status))
+                ->push($this->responseBody(array_replace($status, ['status' => 'success'])))
+                ->push($this->responseBody(array_replace($status, ['status' => 'success']))),
+        ]);
+        $path = '/admin/extensions/donations/providers/lava/test';
+        $payload = ['request_key' => $key, 'amount' => '10.28'];
+        $this->actingAs($auditor, 'admin')->post($path, $payload)->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($owner, 'admin')->post($path, $payload)->assertSessionHasNoErrors();
+        $this->post($path, $payload)->assertSessionHasNoErrors();
+        $this->post($path, ['request_key' => $key, 'amount' => '11.00'])->assertSessionHasErrors('lava_test');
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', [
+            'reference' => $reference, 'admin_id' => $owner->id, 'api_status' => 'created', 'invoice_id' => self::INVOICE,
+        ]);
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::API.'create'
+            && $request['orderId'] === $reference
+            && str_contains($request->body(), '"sum":10.28,'));
+        $this->actingAs($other, 'admin')->post($path.'/'.$reference.'/refresh')->assertSessionHasErrors('lava_test');
+        $this->notify(['order_id' => $reference], key: 'untrusted-key')->assertStatus(400);
+        Http::assertSentCount(2);
+
+        $this->actingAs($owner, 'admin')->post($path.'/'.$reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', [
+            'reference' => $reference, 'api_status' => 'success', 'webhook_status' => null,
+        ]);
+        $this->notify(['order_id' => $reference])->assertOk();
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', [
+            'reference' => $reference, 'api_status' => 'success', 'webhook_status' => 'success',
+        ]);
+        $this->assertDatabaseCount('module_donation_lava_admin_tests', 1);
+        $this->assertDatabaseCount('module_donation_lava_attempts', 0);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
+        Http::assertSentCount(4);
+    }
+
+    public function test_admin_unknown_create_can_only_be_reconciled_without_another_create(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        config(['donation-payments.callbacks_enabled' => true]);
+        app(DonationProviderSettings::class)->save($owner, 'lava', false, 'live', [], $this->credentials);
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'lava-test-'.$key;
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'status' => Http::response($this->responseBody(array_replace($this->statusData(), [
+                'order_id' => $reference, 'status' => 'expired',
+            ]))),
+        ]);
+        $path = '/admin/extensions/donations/providers/lava/test';
+        $payload = ['request_key' => $key, 'amount' => '10.28'];
+        $this->post($path, $payload)->assertSessionHasErrors('lava_test');
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', ['reference' => $reference, 'api_status' => 'create_unknown']);
+        $this->post($path, $payload)->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+
+        $this->put('/admin/extensions/donations/providers/lava', [
+            'enabled' => '0', 'mode' => 'live',
+            'credentials' => ['shop_id' => '33908637-00e0-4f0d-a27d-d1d87d2f5033'],
+        ])->assertSessionHasErrors('provider');
+        $this->post($path.'/'.$reference.'/refresh')->assertSessionHasNoErrors();
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::API.'status'
+            && $request['orderId'] === $reference && ! isset($request['invoiceId']));
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', ['reference' => $reference, 'api_status' => 'expired']);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
 }

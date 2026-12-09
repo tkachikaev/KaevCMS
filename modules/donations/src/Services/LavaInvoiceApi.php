@@ -165,9 +165,11 @@ final class LavaInvoiceApi
     private function assertTerms(PaymentIntent $intent, array $credentials): void
     {
         app(LavaProvider::class)->assertConfiguration($credentials, 'live');
+        $test = self::isTestReference($intent->orderUuid);
         if (
             ! self::validReference($intent->orderUuid)
-            || (self::isTestReference($intent->orderUuid) ? ($intent->coins !== 0 || $intent->amountMinor < 100 || $intent->amountMinor > 100000) : $intent->coins < 1)
+            || ($test && ($intent->coins !== 0 || $intent->amountMinor < 100 || $intent->amountMinor > 100000))
+            || (! $test && $intent->coins < 1)
             || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS

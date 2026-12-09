@@ -558,6 +558,7 @@ final class DonationProviderSettings
     {
         try {
             return Schema::hasTable('module_donation_lava_attempts')
+                && Schema::hasTable('module_donation_lava_admin_tests')
                 && (app()->environment('testing') || (app()->environment('production')
                     && config('app.debug') === false && config('database.default') === 'mysql'
                     && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
