@@ -1,4 +1,5 @@
 <header class="setup-head">
+    <span class="setup-logo"><img src="{{ asset('assets/modules/lava.svg') }}" alt="" width="40" height="40"></span>
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
         @php($lavaActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())
