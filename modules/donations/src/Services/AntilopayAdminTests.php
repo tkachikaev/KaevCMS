@@ -314,8 +314,11 @@ final class AntilopayAdminTests
             if ($row->api_status === 'review') {
                 return $row;
             }
-            $row->reversal_holds = json_encode(AntilopayReversalEvidence::add(
-                AntilopayReversalEvidence::holds($row->reversal_holds, $row->api_status), $key), JSON_THROW_ON_ERROR);
+            $previous = AntilopayReversalEvidence::holds($row->reversal_holds, $row->api_status);
+            if ($row->api_status === 'reversal_pending' && in_array($key, $previous, true)) {
+                return $row;
+            }
+            $row->reversal_holds = json_encode(AntilopayReversalEvidence::add($previous, $key), JSON_THROW_ON_ERROR);
             $row->api_status = 'reversal_pending';
             $row->evidence_revision = (int) $row->evidence_revision + 1;
             DB::table(self::TABLE)->where('id', $row->id)->update([

@@ -575,4 +575,107 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseCount('module_donation_orders', 0);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
+
+    public function test_refund_received_before_payment_id_is_known_prevents_late_credit(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['refund_id' => 'EarlyRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'check' => Http::response($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        try {
+            app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Unknown Create outcome accepted.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas(self::TABLE, ['status' => 'create_unknown', 'payment_id' => null]);
+        }
+        $this->refundNotify($refund, false)->assertStatus(400);
+        $this->assertDatabaseCount('module_donation_antilopay_refund_inbox', 0);
+        $this->refundNotify($refund)->assertStatus(503);
+        $this->assertDatabaseHas('module_donation_antilopay_refund_inbox', ['refund_id' => 'EarlyRefund', 'state' => 'pending']);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_antilopay_refund_inbox', ['state' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->refundNotify($refund)->assertOk();
+        $this->assertDatabaseCount('module_donation_antilopay_refund_inbox', 1);
+    }
+
+    public function test_signed_payment_refund_hint_holds_until_independent_api_confirmation(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['refund_id' => 'HintRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::sequence()
+                ->push(array_replace($refund, ['status' => 'WAIT_ANSWER']))->push($refund),
+        ]);
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify(['refunds' => [$refund]])->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'reversal_pending']);
+        $this->assertDatabaseHas('module_donation_antilopay_refund_inbox', ['state' => 'pending']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'refund_notified']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_same_project_api_key_recovery_requires_authenticated_probe_without_recreating(): void
+    {
+        $preparation = $this->attempt();
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        $settings = app(DonationProviderSettings::class);
+        Http::fake([
+            'https://lk.antilopay.com/api/v1/project/balance' => Http::sequence()->push('unavailable', 503)
+                ->push(['project_identificator' => 'ProjectFixture', 'rub' => ['available' => 1, 'blocked' => 0, 'withdraw' => 0]]),
+        ]);
+        try {
+            $settings->save($owner, 'antilopay', false, 'live', ['RUB'], ['secret_id' => 'ReplacementKey']);
+            $this->fail('Unverified replacement accepted.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame('SecretFixture', $settings->credentialsForDriver('antilopay')['secret_id']);
+        }
+        $settings->save($owner, 'antilopay', false, 'live', ['RUB'], ['secret_id' => 'ReplacementKey']);
+        $this->assertSame('ReplacementKey', $settings->credentialsForDriver('antilopay')['secret_id']);
+        $this->assertDatabaseHas(self::TABLE, ['preparation_id' => $preparation->id, 'status' => 'create_unknown']);
+        try {
+            $settings->save($owner, 'antilopay', false, 'live', ['RUB'], ['project_id' => 'AnotherProject']);
+            $this->fail('Unresolved invoices moved to another project.');
+        } catch (InvalidArgumentException) {
+            $this->assertSame('ProjectFixture', $settings->credentialsForDriver('antilopay')['project_id']);
+        }
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_failed_test_refund_does_not_fake_payment_webhook_delivery(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'antilopay', false, 'live', ['RUB'], $this->credentials);
+        config(['donation-payments.callbacks_enabled' => true]);
+        URL::forceRootUrl('https://cms.test');
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'antilopay-test-'.$key;
+        $this->intent = new PaymentIntent($reference, 0, 'RUB', 1028, 2, '', '');
+        $refund = ['refund_id' => 'FailedTestRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'FAIL'];
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        $path = '/admin/extensions/donations/providers/antilopay/test';
+        $this->post($path, ['request_key' => $key, 'amount' => '10.28'])->assertSessionHasNoErrors();
+        $this->refundNotify($refund)->assertOk();
+        $this->assertDatabaseHas('module_donation_antilopay_admin_tests', [
+            'api_status' => 'success', 'webhook_status' => null, 'refund_webhook_status' => 'fail',
+        ]);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+    }
 }

@@ -713,7 +713,18 @@ final class DonationProviderSettings
                 && DB::table('module_donation_antilopay_admin_tests')->where('project_id', $project)
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->exists())
             || (Schema::hasTable('module_donation_antilopay_refund_inbox')
-                && DB::table('module_donation_antilopay_refund_inbox')->where('project_id', $project)->where('state', 'pending')->exists());
+                && DB::table('module_donation_antilopay_refund_inbox as i')->where('i.project_id', $project)->where('i.state', 'pending')
+                    ->where(function ($query): void {
+                        // An unmatched signed refund alone cannot trap merchant settings.
+                        // Unknown local Create claims already have their own guard.
+                        $query->whereExists(function ($attempts): void {
+                            $attempts->selectRaw('1')->from('module_donation_antilopay_attempts as a')
+                                ->whereColumn('a.project_id', 'i.project_id')->whereColumn('a.payment_id', 'i.payment_id');
+                        })->orWhereExists(function ($tests): void {
+                            $tests->selectRaw('1')->from('module_donation_antilopay_admin_tests as t')
+                                ->whereColumn('t.project_id', 'i.project_id')->whereColumn('t.payment_id', 'i.payment_id');
+                        });
+                    })->exists());
     }
 
     private function antilopayCheckoutReady(): bool

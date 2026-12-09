@@ -349,7 +349,11 @@ final class AntilopayInvoiceOperations
             if ($row->status === 'refund_notified') {
                 return $row;
             }
-            $holds = AntilopayReversalEvidence::add(AntilopayReversalEvidence::holds($row->reversal_holds, $row->status), $key);
+            $previous = AntilopayReversalEvidence::holds($row->reversal_holds, $row->status);
+            if ($row->status === 'reversal_pending' && in_array($key, $previous, true)) {
+                return $row;
+            }
+            $holds = AntilopayReversalEvidence::add($previous, $key);
             $row->status = 'reversal_pending';
             $row->reversal_holds = json_encode($holds, JSON_THROW_ON_ERROR);
             $row->evidence_revision = (int) $row->evidence_revision + 1;

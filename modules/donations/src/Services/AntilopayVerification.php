@@ -153,6 +153,10 @@ final class AntilopayVerification
     private function receiveRefund(array $event, array $credentials): string
     {
         $notice = $this->reversals->notification($event);
+        if ((array_key_exists('project_identificator', $event) && $event['project_identificator'] !== $credentials['project_id'])
+            || (array_key_exists('currency', $event) && $event['currency'] !== 'RUB')) {
+            throw new InvalidArgumentException('Antilopay refund notification scope mismatch.');
+        }
         $inbox = app(AntilopayRefundInbox::class);
         $inbox->remember($notice, $credentials);
         // V1 refund notifications contain payment_id, not the original order ID.

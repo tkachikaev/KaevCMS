@@ -84,20 +84,17 @@ final class AntilopayRefundInbox
                         || ($row->notice_status === 'COMPLETE' && $notice['status'] !== 'COMPLETE')) {
                         continue;
                     }
-                    // Do not reopen a verified failure on replay of an old pending hint.
-                    if ($row->state === 'failed' && $notice['status'] !== 'COMPLETE') {
-                        continue;
-                    }
                     $query->update(['notice_status' => $notice['status'], 'state' => 'pending',
                         'revision' => (int) $row->revision + 1, 'updated_at' => now()]);
                 } else {
-                    if (DB::table(self::TABLE)->where('project_id', $credentials['project_id'])
-                        ->where('payment_id', $notice['paymentId'])->count() >= 100) {
+                    if ($this->payment($credentials['project_id'], $notice['paymentId'])->count() >= 100) {
                         throw new RuntimeException('Antilopay refund evidence limit reached.');
                     }
                     DB::table(self::TABLE)->insert([
                         'project_id' => $credentials['project_id'], 'payment_id' => $notice['paymentId'],
                         'refund_id' => $notice['id'], 'amount_minor' => $notice['amountMinor'],
+                        'identity_hash' => $this->identityHash($credentials['project_id'], $notice['paymentId'], $notice['id']),
+                        'payment_scope' => $this->paymentHash($credentials['project_id'], $notice['paymentId']),
                         'notice_status' => $notice['status'], 'state' => 'pending',
                         'created_at' => now(), 'updated_at' => now(),
                     ]);
@@ -116,8 +113,7 @@ final class AntilopayRefundInbox
      */
     public function reconcile(array $remote, array $credentials, ?string $preferredId = null): void
     {
-        $query = DB::table(self::TABLE)->where('project_id', $credentials['project_id'])
-            ->where('payment_id', $remote['id'])->where('state', 'pending');
+        $query = $this->payment($credentials['project_id'], $remote['id'])->where('state', 'pending');
         if ($preferredId !== null) {
             $query->orderByRaw('CASE WHEN refund_id = ? THEN 0 ELSE 1 END', [$preferredId]);
         }
@@ -162,7 +158,7 @@ final class AntilopayRefundInbox
     /** Read under the shared settings lock when deciding whether to credit. */
     public function state(string $project, string $payment): string
     {
-        $query = DB::table(self::TABLE)->where('project_id', $project)->where('payment_id', $payment);
+        $query = $this->payment($project, $payment);
         if ((clone $query)->where('state', 'confirmed')->exists()) {
             return 'confirmed';
         }
@@ -178,8 +174,7 @@ final class AntilopayRefundInbox
     /** @return list<string> */
     public function failedHolds(string $project, string $payment): array
     {
-        return DB::table(self::TABLE)->where('project_id', $project)->where('payment_id', $payment)
-            ->where('state', 'failed')->pluck('refund_id')->map(static fn (string $id): string => 'refund:'.$id)->all();
+        return $this->payment($project, $payment)->where('state', 'failed')->pluck('refund_id')->map(static fn (string $id): string => 'refund:'.$id)->all();
     }
 
     /** @param array{id:string,paymentId:string,status:string,amountMinor:int} $notice */
@@ -193,7 +188,22 @@ final class AntilopayRefundInbox
 
     private function identity(string $project, string $payment, string $refund): \Illuminate\Database\Query\Builder
     {
-        return DB::table(self::TABLE)->where('project_id', $project)->where('payment_id', $payment)->where('refund_id', $refund);
+        return DB::table(self::TABLE)->where('identity_hash', $this->identityHash($project, $payment, $refund));
+    }
+
+    private function payment(string $project, string $payment): \Illuminate\Database\Query\Builder
+    {
+        return DB::table(self::TABLE)->where('payment_scope', $this->paymentHash($project, $payment));
+    }
+
+    private function identityHash(string $project, string $payment, string $refund): string
+    {
+        return hash('sha256', json_encode([$project, $payment, $refund], JSON_THROW_ON_ERROR));
+    }
+
+    private function paymentHash(string $project, string $payment): string
+    {
+        return hash('sha256', json_encode([$project, $payment], JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string,string> $credentials */

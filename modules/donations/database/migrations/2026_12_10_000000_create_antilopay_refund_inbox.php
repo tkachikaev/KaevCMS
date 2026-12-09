@@ -19,8 +19,11 @@ return new class extends Migration
             $table->string('state', 16);
             $table->unsignedBigInteger('revision')->default(0);
             $table->timestamps();
-            $table->unique(['project_id', 'payment_id', 'refund_id'], 'donation_antilopay_refund_identity');
-            $table->index(['project_id', 'payment_id', 'state'], 'donation_antilopay_refund_state');
+            // Hashes preserve case-sensitive provider identities under MySQL's
+            // case-insensitive default collation and SQLite test databases.
+            $table->char('identity_hash', 64)->unique();
+            $table->char('payment_scope', 64);
+            $table->index(['payment_scope', 'state'], 'donation_antilopay_refund_state');
         });
         Schema::table('module_donation_antilopay_admin_tests', function (Blueprint $table): void {
             $table->string('refund_webhook_status', 24)->nullable();
