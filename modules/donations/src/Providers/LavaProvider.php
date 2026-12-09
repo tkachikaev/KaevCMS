@@ -4,15 +4,19 @@ namespace KaevCMS\Modules\Donations\Providers;
 
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\DeferredCheckoutProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\LavaInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
 use LogicException;
+use RuntimeException;
 
-/** Configuration only; deliberately not a routable checkout driver. */
-final class LavaProvider implements PaymentProvider
+/** Server-created checkout and authenticated settlement. */
+final class LavaProvider implements DeferredCheckoutProvider
 {
     public function code(): string
     {
@@ -50,19 +54,56 @@ final class LavaProvider implements PaymentProvider
         }
 
         foreach (['api_key', 'webhook_key'] as $field) {
-            if (preg_match('/\A[\x21-\x7e]{8,1024}\z/D', $credentials[$field] ?? '') !== 1) {
+            $value = $credentials[$field] ?? '';
+            if (preg_match('/\A[\x21-\x7e]{8,1024}\z/D', $value) !== 1) {
                 throw new InvalidArgumentException('Invalid LAVA configuration.');
             }
         }
     }
 
+    public function referenceForOrder(string $orderUuid): string
+    {
+        if (! Str::isUuid($orderUuid) || $orderUuid !== strtolower($orderUuid)) {
+            throw new InvalidArgumentException('Invalid LAVA reference.');
+        }
+
+        return $orderUuid;
+    }
+
+    public function referenceFromCallback(ProviderCallback $callback): string
+    {
+        return $this->referenceForOrder((string) LavaPaymentVerification::payload($callback)['order_id']);
+    }
+
+    public function callbackRouteName(): string
+    {
+        return 'payments.lava.notify';
+    }
+
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        $this->assertConfiguration($credentials, 'live');
+        app(LavaInvoiceOperations::class)->assertCheckout($checkout, $intent, $credentials, $reference);
+    }
+
+    public function createServerCheckout(PaymentIntent $intent, array $credentials, DonationPaymentPreparation $preparation): PaymentCheckout
+    {
+        $this->assertConfiguration($credentials, 'live');
+        try {
+            return app(LavaInvoiceOperations::class)->create($preparation, $intent, $credentials);
+        } catch (RuntimeException) {
+            // No provider error body, credentials or transport exception reaches the player.
+            throw new LogicException('LAVA checkout requires reconciliation.');
+        }
+    }
+
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
-        throw new LogicException('LAVA checkout is not available.');
+        throw new LogicException('LAVA checkout requires a committed deferred invoice.');
     }
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment
     {
-        throw new LogicException('LAVA settlement is not available.');
+        return app(LavaPaymentVerification::class)->verifySuccess($callback, $credentials, $mode);
     }
 }

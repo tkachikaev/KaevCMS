@@ -180,7 +180,7 @@ final class LavaInvoiceApi
             && $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor);
     }
 
-    private function matchesAmount(mixed $value, int $minor): bool
+    public function matchesAmount(mixed $value, int $minor): bool
     {
         if (! is_string($value) || preg_match('/\A(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,8}))?\z/D', $value, $parts) !== 1) {
             return false;

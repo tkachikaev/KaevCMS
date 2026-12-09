@@ -42,6 +42,10 @@ final class DonationProviderSettings
 
     private const ENOT_GRACE_HOURS = 24;
 
+    private const LAVA_RETIRED_KEYS = '_lava_retired_webhook_keys';
+
+    private const LAVA_GRACE_HOURS = 24;
+
     public function __construct(
         private readonly DonationProviderRegistry $registry,
         private readonly AuditLogger $audit,
@@ -113,13 +117,14 @@ final class DonationProviderSettings
         $stored = $this->readCredentials($row);
         $current = array_intersect_key($stored, $driver->credentialFields());
         $result = [$current];
-        if ($preparation->mode !== 'live' || ! in_array($code, ['yoomoney', 'freekassa', 'enot'], true)) {
+        if ($preparation->mode !== 'live' || ! in_array($code, ['yoomoney', 'freekassa', 'enot', 'lava'], true)) {
             return $result;
         }
         $now = CarbonImmutable::now();
         $retiredKeys = match ($code) {
             'yoomoney' => $this->readRetiredYooMoneyKeys($stored),
             'freekassa' => $this->readRetiredFreeKassaKeys($stored),
+            'lava' => $this->readRetiredKeys($stored, self::LAVA_RETIRED_KEYS),
             default => $this->readRetiredKeys($stored, self::ENOT_RETIRED_KEYS),
         };
         $field = match ($code) {
@@ -157,10 +162,6 @@ final class DonationProviderSettings
         ?array $callbackProxyIps = null,
     ): void {
         $this->authorizeManage($admin);
-        // LAVA is configuration-only until authenticated settlement is implemented.
-        if ($code === 'lava' && $enabled) {
-            throw new InvalidArgumentException('LAVA checkout is not available.');
-        }
         if ($code === 'paypal' && $this->registry->get('paypal') instanceof PayPalProvider) {
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
@@ -336,6 +337,51 @@ final class DonationProviderSettings
                     })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding ENOT invoices before changing shops.');
             }
+            // Retain previous LAVA signing keys only for the same merchant
+            // and existing preparations; a shop change cannot inherit trust.
+            if ($code === 'lava' && isset($stored['shop_id'], $credentials['shop_id'])
+                && strtolower($stored['shop_id']) === strtolower($credentials['shop_id'])) {
+                $now = CarbonImmutable::now();
+                $retiredLava = [];
+                foreach ($this->readRetiredKeys($stored, self::LAVA_RETIRED_KEYS) as $entry) {
+                    if ($now->lessThan(CarbonImmutable::parse($entry['expires_at']))) {
+                        $retiredLava[] = $entry;
+                    }
+                }
+                $oldLavaKey = $stored['webhook_key'] ?? '';
+                if (strlen($oldLavaKey) >= 8 && isset($credentials['webhook_key'])
+                    && $oldLavaKey !== $credentials['webhook_key']) {
+                    $retiredLava[] = [
+                        'secret' => $oldLavaKey,
+                        'rotated_at' => $now->toIso8601String(),
+                        'max_preparation_id' => (int) (DonationPaymentPreparation::query()
+                            ->where('provider_code', 'lava')->max('id') ?? 0),
+                        'expires_at' => $now->addHours(self::LAVA_GRACE_HOURS)->toIso8601String(),
+                    ];
+                }
+                if ($retiredLava !== []) {
+                    $credentials[self::LAVA_RETIRED_KEYS] = json_encode(
+                        array_slice($retiredLava, -4), JSON_THROW_ON_ERROR,
+                    );
+                }
+            }
+            if ($code === 'lava' && isset($stored['shop_id'], $credentials['shop_id'])
+                && strtolower($stored['shop_id']) !== strtolower($credentials['shop_id'])
+                && Schema::hasTable('module_donation_lava_attempts')
+                && DB::table('module_donation_lava_attempts')->where('shop_id', strtolower($stored['shop_id']))
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_lava_attempts.preparation_id')
+                                    ->where('r.provider_code', 'lava')->where('r.status', 'pending');
+                            });
+                    })->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding LAVA invoices before changing shops.');
+            }
+            if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
+                throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');
+            }
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
@@ -437,9 +483,6 @@ final class DonationProviderSettings
      */
     public function localDiagnostic(string $code): array
     {
-        if ($code === 'lava') {
-            return ['state' => 'disabled', 'matched_currencies' => []];
-        }
         $driver = $this->registry->get($code);
         $row = DonationProviderSetting::query()->find($code);
         if ($row === null) {
@@ -450,7 +493,7 @@ final class DonationProviderSettings
                 || ($row->mode === 'test' && ! $driver->supportsTestMode())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
-            if ($code === 'enot' && ! $this->enotCheckoutReady()) {
+            if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -503,10 +546,23 @@ final class DonationProviderSettings
         }
     }
 
+    /** Independent readiness even when another provider has already opened global payments. */
+    private function lavaCheckoutReady(): bool
+    {
+        try {
+            return Schema::hasTable('module_donation_lava_attempts')
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
-        if ($code === 'lava') {
+        if ($code === 'lava' && ! $this->lavaCheckoutReady()) {
             return false;
         }
         if ($code === 'enot' && ! $this->enotCheckoutReady()) {

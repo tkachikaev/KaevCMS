@@ -139,6 +139,13 @@ class DonationPaymentCheckout
             app(EnotInvoiceOperations::class)->assertOpenable($preparation, $credentials['shop_id']);
         }
 
+        if ($preparation->provider_code === 'lava') {
+            if (! $this->providers->isAvailableForLivePayment('lava', $order->currency_code)) {
+                throw new LogicException('LAVA checkout is unavailable.');
+            }
+            app(LavaInvoiceOperations::class)->assertOpenable($preparation, $credentials['shop_id']);
+        }
+
         return [$driver, $preparation, $credentials, $intent];
     }
 }

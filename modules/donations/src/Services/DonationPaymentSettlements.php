@@ -17,6 +17,7 @@ use KaevCMS\Modules\Donations\Data\VerifiedReceiptEnvelope;
 use KaevCMS\Modules\Donations\Exceptions\InvalidPaymentSignature;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Models\DonationSetting;
 use KaevCMS\Modules\Donations\Models\PayPalAttempt;
 use LogicException;
 use RuntimeException;
@@ -148,7 +149,9 @@ final class DonationPaymentSettlements
                         || $preparation->provider_label !== $driver->referenceForOrder($verified->orderUuid)) {
                         throw new InvalidArgumentException('Stored payment reference mismatch.');
                     }
-                    $result = $this->record($preparation, $verified, $envelope['rawBody']);
+                    $result = $receipt->provider_code === 'lava'
+                        ? app(LavaPaymentVerification::class)->recover($verified->orderUuid)
+                        : $this->record($preparation, $verified, $envelope['rawBody']);
                 }
                 if ($result === 'credited') {
                     $completed++;
@@ -226,6 +229,20 @@ final class DonationPaymentSettlements
         return $this->record($preparation, $payment, 'enot-api-verified:'.$payment->providerPaymentId);
     }
 
+    /** Called only by the authenticated LAVA merchant API recovery service. */
+    public function recordVerifiedLava(VerifiedPayment $payment): string
+    {
+        $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'lava')->firstOrFail();
+        if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
+            || $payment->testNotification || $payment->environment !== 'live') {
+            throw new InvalidArgumentException('Invalid LAVA recovery evidence.');
+        }
+
+        return $this->record($preparation, $payment, 'lava-api-verified:'.$payment->providerPaymentId);
+    }
+
     private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
@@ -242,6 +259,9 @@ final class DonationPaymentSettlements
         return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver): string {
             // Same lock ordering as core Wallet: user -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+            if ($providerCode === 'lava') {
+                DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            }
             $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
             $preparation = DonationPaymentPreparation::query()->whereKey($initialPreparation->id)->firstOrFail();
             if ((int) $preparation->order_id !== (int) $order->id
@@ -266,6 +286,27 @@ final class DonationPaymentSettlements
                 $enotRefundNotified = $attempt->status === 'refund_notified';
                 if (! $enotRefundNotified && $attempt->status !== 'confirmed') {
                     DB::table('module_donation_enot_attempts')->where('id', $attempt->id)->update([
+                        'status' => 'confirmed', 'invoice_id' => $verified->providerPaymentId, 'updated_at' => now(),
+                    ]);
+                }
+            }
+            $lavaRefundNotified = false;
+            if ($providerCode === 'lava') {
+                $attempt = DB::table('module_donation_lava_attempts')->where('preparation_id', $preparation->id)
+                    ->lockForUpdate()->first();
+                if ($attempt === null || $attempt->order_uuid !== $order->order_uuid
+                    || $attempt->shop_id !== strtolower($this->providerSettings->credentialsForDriver('lava')['shop_id'] ?? '')
+                    || (int) $attempt->amount_minor !== $order->total_minor
+                    || $attempt->currency_code !== $order->currency_code
+                    || $verified->amountMinor !== $order->total_minor || $verified->currencyCode !== $order->currency_code
+                    || ! Str::isUuid($verified->providerPaymentId)
+                    || ($attempt->invoice_id !== null && $attempt->invoice_id !== $verified->providerPaymentId)
+                    || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified', 'closed'], true)) {
+                    throw new InvalidArgumentException('LAVA settlement has no matching attempt.');
+                }
+                $lavaRefundNotified = $attempt->status === 'refund_notified';
+                if (! $lavaRefundNotified && $attempt->status !== 'confirmed') {
+                    DB::table('module_donation_lava_attempts')->where('id', $attempt->id)->update([
                         'status' => 'confirmed', 'invoice_id' => $verified->providerPaymentId, 'updated_at' => now(),
                     ]);
                 }
@@ -307,6 +348,8 @@ final class DonationPaymentSettlements
             $reason = null;
             if ($enotRefundNotified) {
                 $reason = 'enot_refund_notified';
+            } elseif ($lavaRefundNotified) {
+                $reason = 'lava_refund_notified';
             } elseif ($verified->testNotification || $preparation->mode !== 'live' || $verified->environment !== 'live') {
                 $reason = 'test_notification';
             } elseif ($verified->status !== 'received_unsettled' || $verified->currencyCode !== $order->currency_code
