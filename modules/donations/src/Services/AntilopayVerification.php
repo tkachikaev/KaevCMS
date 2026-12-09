@@ -20,6 +20,7 @@ final class AntilopayVerification
         private readonly AntilopayInvoiceApi $api,
         private readonly AntilopayInvoiceOperations $operations,
         private readonly DonationProviderSettings $settings,
+        private readonly AntilopayReversalEvidence $reversals,
     ) {}
 
     /** @return array<string,mixed> */
@@ -57,11 +58,9 @@ final class AntilopayVerification
         if (! AntilopayKeys::verify($callback->rawBody, $callback->headers['x-apay-callback'] ?? '', $credentials['callback_key'] ?? '')) {
             throw new InvalidArgumentException('Invalid Antilopay notification signature.');
         }
-        // Refund events have a separate contract and will be connected in A4.
-        // Do not acknowledge those events as processed or treat them as payment.
         $event = AntilopayInvoiceApi::decodeObject($callback->rawBody);
         if (($event['type'] ?? null) === 'refund') {
-            throw new RuntimeException('Antilopay refund event requires reconciliation.');
+            return $this->receiveRefund($event, $credentials);
         }
         $data = self::payload($callback);
         $reference = (string) $data['order_id'];
@@ -112,12 +111,14 @@ final class AntilopayVerification
         return [$order, $prepared, new PaymentIntent($reference, $order->coins, 'RUB', $order->total_minor, 2, '', '')];
     }
 
-    /** @param array<string,string> $credentials */
+    /** @param array<string,string> $credentials
+     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $refundNotice
+     */
     private function reconcile(DonationOrder $order, DonationPaymentPreparation $prepared, PaymentIntent $intent,
-        array $credentials, ?string $expectedId = null, ?string $notificationStatus = null): string
+        array $credentials, ?string $expectedId = null, ?string $notificationStatus = null, ?array $refundNotice = null): string
     {
         $reversalNotice = in_array($notificationStatus, ['CHARGEBACK', 'REVERSED'], true);
-        $remote = $this->operations->reconcile($prepared, $intent, $credentials, $expectedId, $reversalNotice);
+        $remote = $this->operations->reconcile($prepared, $intent, $credentials, $expectedId, $reversalNotice, $refundNotice);
         if ($reversalNotice && $remote['reversal'] !== 'confirmed') {
             throw new RuntimeException('Antilopay reversal is not confirmed by API.');
         }
@@ -138,5 +139,22 @@ final class AntilopayVerification
         $payment = new VerifiedPayment($order->order_uuid, $remote['id'], 'received_unsettled', 'RUB', $remote['originalMinor']);
 
         return app(DonationPaymentSettlements::class)->recordVerifiedAntilopay($payment, $credentials);
+    }
+
+    /** @param array<string,mixed> $event
+     * @param array<string,string> $credentials
+     */
+    private function receiveRefund(array $event, array $credentials): string
+    {
+        $notice = $this->reversals->notification($event);
+        // V1 refund notifications contain payment_id, not the original order ID.
+        $attempt = DB::table('module_donation_antilopay_attempts')->where('payment_id', $notice['paymentId'])
+            ->where('project_id', $credentials['project_id'])->first();
+        if ($attempt === null) {
+            throw new RuntimeException('Antilopay refund payment identity is unavailable.');
+        }
+        [$order, $prepared, $intent] = $this->terms((string) $attempt->order_uuid);
+
+        return $this->reconcile($order, $prepared, $intent, $credentials, $notice['paymentId'], null, $notice);
     }
 }

@@ -21,6 +21,7 @@ final class AntilopayInvoiceOperations
     public function __construct(
         private readonly AntilopayInvoiceApi $api,
         private readonly DonationProviderSettings $settings,
+        private readonly AntilopayReversalEvidence $reversals,
     ) {}
 
     /**
@@ -60,8 +61,10 @@ final class AntilopayInvoiceOperations
         }
         $remote = $this->api->lookup($intent, $credentials, $invoice['id']);
         $url = $remote['url'] ?? $invoice['url'];
-        $this->recordStatus($preparation, $intent, $credentials, $remote, $url, 'created_unverified', $invoice['id']);
-        if ($remote['status'] !== 'PENDING' || $remote['reversal'] !== 'none' || $url === null) {
+        $evidence = $this->reversals->resolve($remote, [], $credentials);
+        $state = $this->recordStatus($preparation, $intent, $credentials, [...$remote, 'reversal' => $evidence['reversal']], $url,
+            'created_unverified', $invoice['id'], 0, $evidence['holds']);
+        if ($remote['status'] !== 'PENDING' || $state !== 'created' || $url === null) {
             throw new RuntimeException('Antilopay invoice requires reconciliation.');
         }
 
@@ -203,9 +206,10 @@ final class AntilopayInvoiceOperations
      * Reconcile a committed attempt by project and CMS order ID. Never Create.
      * Called by the authenticated A3/A4 verification path, not by player GETs.
      * @param array<string,string> $credentials
-     * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,localStatus:string}
+     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $refundNotice
+     * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>,localStatus:string}
      */
-    public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $notificationId = null, bool $reversalNotice = false): array
+    public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $notificationId = null, bool $reversalNotice = false, ?array $refundNotice = null): array
     {
         if (DB::transactionLevel() !== 0) {
             throw new LogicException('Antilopay recovery requires a committed order.');
@@ -223,15 +227,18 @@ final class AntilopayInvoiceOperations
         if ($attempt->status === 'creating' && CarbonImmutable::parse((string) $attempt->created_at)->greaterThan(now()->subMinutes(2))) {
             throw new RuntimeException('Antilopay creation is still in progress.');
         }
-        $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $notificationId);
-        // A signed reversal notice can arrive before the status API catches up.
-        // Hold only this payment, never new checkout or other payments.
-        $evidence = $remote;
-        if ($reversalNotice && $evidence['reversal'] === 'none') {
-            $evidence['reversal'] = 'pending';
+        // Persist a signed reversal hold before HTTP, so an API outage cannot
+        // race a previously verified pending credit. Never bind an unchecked ID.
+        if ($reversalNotice || $refundNotice !== null) {
+            $key = $refundNotice === null ? 'payment' : 'refund:'.$refundNotice['id'];
+            $attempt = $this->holdNotice($preparation, $intent, $credentials, $attempt, $key);
         }
+        $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $notificationId);
+        $evidence = $this->reversals->resolve($remote,
+            AntilopayReversalEvidence::holds($attempt->reversal_holds, $attempt->status), $credentials, $refundNotice);
         $url = $remote['url'] ?? (AntilopayInvoiceApi::validCheckoutUrl($attempt->checkout_url) ? $attempt->checkout_url : null);
-        $state = $this->recordStatus($preparation, $intent, $credentials, $evidence, $url, $attempt->status, $attempt->payment_id);
+        $state = $this->recordStatus($preparation, $intent, $credentials, [...$remote, 'reversal' => $evidence['reversal']],
+            $url, $attempt->status, $attempt->payment_id, (int) $attempt->evidence_revision, $evidence['holds']);
 
         return [...$remote, 'localStatus' => $state];
     }
@@ -239,11 +246,12 @@ final class AntilopayInvoiceOperations
     /**
      * Update only attempt evidence; no wallet credits or order settlement here.
      * @param array<string,string> $credentials
-     * @param array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool} $remote
+     * @param array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>} $remote
+     * @param list<string> $holds
      */
-    private function recordStatus(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, array $remote, ?string $url, string $expectedStatus, ?string $expectedId): string
+    private function recordStatus(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, array $remote, ?string $url, string $expectedStatus, ?string $expectedId, int $revision, array $holds): string
     {
-        return DB::transaction(function () use ($preparation, $intent, $credentials, $remote, $url, $expectedStatus, $expectedId): string {
+        return DB::transaction(function () use ($preparation, $intent, $credentials, $remote, $url, $expectedStatus, $expectedId, $revision, $holds): string {
             $candidate = DonationOrder::query()->findOrFail($preparation->order_id);
             User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
@@ -259,13 +267,13 @@ final class AntilopayInvoiceOperations
                 || $intent->amountMinor !== $order->total_minor || $remote['originalMinor'] !== $order->total_minor
                 || $prepared->checkout_method !== 'GET' || $intent->currencyExponent !== $order->exponent
                 || $intent->coins !== $order->coins || $order->exponent !== 2
-                || $row->status !== $expectedStatus || $row->payment_id !== $expectedId
+                || $row->status !== $expectedStatus || $row->payment_id !== $expectedId || (int) $row->evidence_revision !== $revision
                 || ($row->payment_id !== null && $row->payment_id !== $remote['id'])) {
                 throw new RuntimeException('Antilopay payment evidence changed.');
             }
             $state = match (true) {
                 $remote['reversal'] === 'confirmed', $row->status === 'refund_notified' => 'refund_notified',
-                $remote['reversal'] === 'pending', $row->status === 'reversal_pending' => 'reversal_pending',
+                $remote['reversal'] === 'pending' => 'reversal_pending',
                 $remote['status'] === 'SUCCESS' => 'payment_verified',
                 $remote['status'] === 'PENDING' => $url !== null ? 'created' : 'created_unverified',
                 default => 'closed',
@@ -284,8 +292,16 @@ final class AntilopayInvoiceOperations
                 && ($row->status === 'confirmed' || $remote['status'] !== 'SUCCESS')) {
                 return (string) $row->status;
             }
+            // A failed reversal on an already credited order restores its evidence,
+            // not a second credit. A pending receipt remains pending until verified.
+            if ($state === 'payment_verified' && DB::table('module_donation_payment_receipts')->where('order_id', $order->id)
+                ->where('provider_code', 'antilopay')->where('provider_payment_id', $remote['id'])->where('status', 'credited')->exists()) {
+                $state = 'confirmed';
+            }
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'payment_id' => $remote['id'], 'checkout_url' => $url,
+                'reversal_holds' => $holds === [] && $row->reversal_holds === null ? null : json_encode($holds, JSON_THROW_ON_ERROR),
+                'evidence_revision' => $revision + 1,
                 'status' => $state, 'remote_status' => $remote['status'],
                 'remote_amount_minor' => $remote['amountMinor'], 'remote_fee_minor' => $remote['feeMinor'],
                 'updated_at' => now(),
@@ -305,6 +321,48 @@ final class AntilopayInvoiceOperations
             }
 
             return $state;
+        }, 3);
+    }
+
+    /** @param array<string,string> $credentials */
+    private function holdNotice(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials,
+        \stdClass $attempt, string $key): \stdClass
+    {
+        return DB::transaction(function () use ($preparation, $intent, $credentials, $attempt, $key): \stdClass {
+            $candidate = DonationOrder::query()->findOrFail($preparation->order_id);
+            User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
+            $prepared = DonationPaymentPreparation::query()->whereKey($preparation->id)->lockForUpdate()->firstOrFail();
+            $row = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->lockForUpdate()->first();
+            if ($row === null || $row->payment_id !== $attempt->payment_id
+                || (int) $row->evidence_revision !== (int) $attempt->evidence_revision || $row->status !== $attempt->status
+                || $row->project_id !== $credentials['project_id'] || $this->settings->credentialsForDriver('antilopay') !== $credentials
+                || $prepared->provider_code !== 'antilopay' || $prepared->mode !== 'live'
+                || $prepared->order_id !== $order->id || $prepared->provider_label !== $intent->orderUuid
+                || $row->order_uuid !== $intent->orderUuid || $order->order_uuid !== $intent->orderUuid
+                || $order->currency_code !== 'RUB' || (int) $row->amount_minor !== $intent->amountMinor
+                || $order->total_minor !== $intent->amountMinor) {
+                throw new RuntimeException('Antilopay reversal evidence changed.');
+            }
+            if ($row->status === 'refund_notified') {
+                return $row;
+            }
+            $holds = AntilopayReversalEvidence::add(AntilopayReversalEvidence::holds($row->reversal_holds, $row->status), $key);
+            $row->status = 'reversal_pending';
+            $row->reversal_holds = json_encode($holds, JSON_THROW_ON_ERROR);
+            $row->evidence_revision = (int) $row->evidence_revision + 1;
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'status' => $row->status, 'reversal_holds' => $row->reversal_holds,
+                'evidence_revision' => $row->evidence_revision, 'updated_at' => now(),
+            ]);
+            if (app(\App\Services\AuditLogger::class)->system('module', 'donations.antilopay_reversal_pending', 'donation-order', [
+                'order_uuid' => $order->order_uuid, 'payment_id' => $row->payment_id, 'hold' => $key,
+            ]) === null) {
+                throw new RuntimeException('Unable to audit Antilopay reversal notice.');
+            }
+
+            return $row;
         }, 3);
     }
 }

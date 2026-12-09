@@ -401,4 +401,60 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 1);
         Http::assertSentCount(2);
     }
+
+    /** @param array<string,mixed> $data */
+    private function refundNotify(array $data, bool $valid = true): TestResponse
+    {
+        $body = json_encode(['type' => 'refund', ...$data], JSON_THROW_ON_ERROR);
+        $signature = AntilopayKeys::sign($body, $this->credentials['secret_key']);
+
+        return $this->call('POST', '/payments/antilopay/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_APAY_CALLBACK' => $valid ? $signature : base64_encode('invalid')], $body);
+    }
+
+    public function test_failed_refund_releases_only_verified_hold_and_credits_once(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'FAIL'];
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
+                ->push('unavailable', 503)->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]]))
+                ->push($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->refundNotify($refund, false)->assertStatus(400);
+        $this->refundNotify($refund)->assertStatus(503);
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'reversal_pending']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'pending']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        config(['donation-payments.credits_enabled' => true]);
+        $this->refundNotify($refund)->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_signed_refund_is_verified_by_payment_and_refund_api_without_debit(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
+                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]]))
+                ->push($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertOk();
+        $this->refundNotify($refund)->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'credited']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
 }

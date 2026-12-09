@@ -16,7 +16,7 @@ use RuntimeException;
 /** Merchant-scoped invoice API. No wallet access and no automatic Create retries. */
 final class AntilopayInvoiceApi
 {
-    private const API = 'https://lk.antilopay.com/api/v1/payment/';
+    private const API = 'https://lk.antilopay.com/api/v1/';
 
     public function __construct(private readonly DonationMoney $money) {}
 
@@ -55,7 +55,7 @@ final class AntilopayInvoiceApi
         // integer minor-unit amount is inserted; all other fields use JSON encoding.
         $json = json_encode($fields, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $body = '{"amount":'.$this->money->format($intent->amountMinor, 2).','.substr($json, 1);
-        $data = $this->request('create', $credentials, $body);
+        $data = $this->request('payment/create', $credentials, $body);
         $id = $data['payment_id'] ?? null;
         if (! is_string($id) || ! self::validId($id)) {
             throw new RuntimeException('Invalid Antilopay payment ID.');
@@ -69,7 +69,7 @@ final class AntilopayInvoiceApi
      * Independently authenticated, read-only status by immutable order ID. This
      * also recovers a missing provider ID; project scope is in the signed request.
      * @param array<string,string> $credentials
-     * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool}
+     * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>}
      */
     public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null): array
     {
@@ -77,7 +77,7 @@ final class AntilopayInvoiceApi
         if ($expectedId !== null && ! self::validId($expectedId)) {
             throw new InvalidArgumentException('Invalid Antilopay payment ID.');
         }
-        $data = $this->request('check', $credentials, json_encode([
+        $data = $this->request('payment/check', $credentials, json_encode([
             'project_identificator' => $credentials['project_id'],
             'order_id' => $intent->orderUuid,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
@@ -96,6 +96,7 @@ final class AntilopayInvoiceApi
             throw new RuntimeException('Antilopay payment status does not match the order.');
         }
         $reversal = in_array($status, ['CHARGEBACK', 'REVERSED'], true) ? 'confirmed' : 'none';
+        $refunds = [];
         if (array_key_exists('refunds', $data)) {
             if (! is_array($data['refunds']) || ! array_is_list($data['refunds']) || count($data['refunds']) > 100) {
                 throw new RuntimeException('Invalid Antilopay refund evidence.');
@@ -109,6 +110,8 @@ final class AntilopayInvoiceApi
                     throw new RuntimeException('Invalid Antilopay refund evidence.');
                 }
                 $ids[] = $refund['refund_id'];
+                $refunds['refund:'.$refund['refund_id']] = ['id' => $refund['refund_id'], 'status' => $refund['status'],
+                    'amountMinor' => $this->parseMinor($refund['amount'])];
                 if ($refund['status'] === 'COMPLETE') {
                     $reversal = 'confirmed';
                 } elseif ($reversal === 'none' && $refund['status'] === 'PENDING') {
@@ -120,7 +123,30 @@ final class AntilopayInvoiceApi
 
         return ['id' => $id, 'url' => is_string($url) && self::validCheckoutUrl($url) ? $url : null,
             'status' => $status, 'originalMinor' => $original, 'amountMinor' => $amount,
-            'feeMinor' => $fee, 'reversal' => $reversal, 'refundsChecked' => array_key_exists('refunds', $data)];
+            'feeMinor' => $fee, 'reversal' => $reversal, 'refundsChecked' => array_key_exists('refunds', $data), 'refunds' => $refunds];
+    }
+
+    /** @param array<string,string> $credentials */
+    public function lookupRefund(array $credentials, string $paymentId, string $refundId, int $amountMinor): string
+    {
+        app(AntilopayProvider::class)->assertConfiguration($credentials, 'live');
+        if (! self::validId($paymentId) || ! self::validId($refundId) || $amountMinor < 1) {
+            throw new InvalidArgumentException('Invalid Antilopay refund identity.');
+        }
+        $data = $this->request('refund/check', $credentials, json_encode([
+            'project_identificator' => $credentials['project_id'],
+            'refund_id' => $refundId,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+        $status = $data['status'] ?? null;
+        if (($data['refund_id'] ?? null) !== $refundId || ($data['payment_id'] ?? null) !== $paymentId
+            || $this->parseMinor($data['amount'] ?? null) !== $amountMinor
+            || (array_key_exists('project_identificator', $data) && $data['project_identificator'] !== $credentials['project_id'])
+            || (array_key_exists('currency', $data) && $data['currency'] !== 'RUB')
+            || ! is_string($status) || ! in_array($status, ['COMPLETE', 'FAIL', 'PENDING'], true)) {
+            throw new RuntimeException('Antilopay refund evidence does not match the payment.');
+        }
+
+        return $status;
     }
 
     public static function validId(mixed $id): bool
@@ -188,7 +214,7 @@ final class AntilopayInvoiceApi
      */
     private function request(string $operation, array $credentials, string $body): array
     {
-        if (DB::transactionLevel() !== 0 || ! in_array($operation, ['create', 'check'], true)) {
+        if (DB::transactionLevel() !== 0 || ! in_array($operation, ['payment/create', 'payment/check', 'refund/check'], true)) {
             throw new LogicException('Antilopay API requires a committed local transaction.');
         }
         try {
