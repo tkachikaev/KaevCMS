@@ -81,11 +81,11 @@ final class AdminDonationProviderController extends Controller
         $wallet = '';
         $publicMerchantId = '';
         $hasSecret = false;
-        if (in_array($providerCode, ['freekassa', 'enot', 'lava', 'primepayments', 'pally'], true)) {
+        if (in_array($providerCode, ['freekassa', 'enot', 'lava', 'primepayments', 'pally', 'antilopay'], true)) {
             try {
                 $merchantField = match ($providerCode) {
                     'freekassa' => 'merchant_id',
-                    'primepayments' => 'project_id',
+                    'primepayments', 'antilopay' => 'project_id',
                     default => 'shop_id',
                 };
                 $publicMerchantId = $settings->credentialsForDriver($providerCode)[$merchantField] ?? '';

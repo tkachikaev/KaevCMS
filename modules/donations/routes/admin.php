@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use KaevCMS\Modules\Donations\Http\Controllers\AdminAntilopayController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationBonusController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationGameExchangeController;
@@ -70,6 +71,8 @@ Route::post('/providers/lava/test/{reference}/refresh', [AdminLavaController::cl
     ->where('reference', 'lava-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-lava-refresh')->name('providers.lava.test.refresh');
 Route::post('/providers/primepayments/check', [AdminPrimePaymentsController::class, 'check'])
     ->middleware('throttle:5,1,donations-primepayments-check')->name('providers.primepayments.check');
+Route::post('/providers/antilopay/check', [AdminAntilopayController::class, 'check'])
+    ->middleware('throttle:5,1,donations-antilopay-check')->name('providers.antilopay.check');
 Route::post('/providers/pally/check', [AdminPallyController::class, 'check'])
     ->middleware('throttle:5,1,donations-pally-check')->name('providers.pally.check');
 Route::post('/providers/pally/test', [AdminPallyController::class, 'start'])

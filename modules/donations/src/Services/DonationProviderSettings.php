@@ -163,6 +163,9 @@ final class DonationProviderSettings
         bool $clearPallySignature = false,
     ): void {
         $this->authorizeManage($admin);
+        if ($code === 'antilopay' && $enabled) {
+            throw new InvalidArgumentException('Antilopay checkout is not implemented.');
+        }
         if ($clearPallySignature && ($code !== 'pally' || ($suppliedCredentials['signature_token'] ?? '') !== '')) {
             throw new InvalidArgumentException('Conflicting Pally signature reset.');
         }
@@ -190,7 +193,9 @@ final class DonationProviderSettings
         $fields = $driver->credentialFields();
         $validatedCredentials = [];
         foreach ($suppliedCredentials as $key => $value) {
-            if (! is_string($key) || ! array_key_exists($key, $fields) || ! is_string($value) || strlen($value) > 1024) {
+            $maximum = $code === 'antilopay' && in_array($key, ['secret_key', 'callback_key'], true)
+                ? AntilopayKeys::MAX_KEY_BYTES : 1024;
+            if (! is_string($key) || ! array_key_exists($key, $fields) || ! is_string($value) || strlen($value) > $maximum) {
                 throw new InvalidArgumentException('Invalid payment provider configuration.');
             }
             $validatedCredentials[$key] = $value;
@@ -455,7 +460,7 @@ final class DonationProviderSettings
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
-            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments', 'pally'], true) && $credentials !== [])) {
+            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments', 'pally', 'antilopay'], true) && $credentials !== [])) {
                 if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -660,6 +665,9 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'antilopay') {
+            return false;
+        }
         if ($code === 'pally' && ! $this->pallyCheckoutReady()) {
             return false;
         }
