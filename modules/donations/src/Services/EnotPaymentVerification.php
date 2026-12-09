@@ -55,7 +55,7 @@ final class EnotPaymentVerification
             'fail' => 32,
             default => null,
         };
-        if (! is_string($order) || ! Str::isUuid($order) || $order !== strtolower($order)
+        if (! is_string($order) || ! EnotInvoiceApi::validReference($order)
             || ! is_string($invoice) || ! Str::isUuid($invoice)
             || $expectedCode === null || ($data['code'] ?? null) !== $expectedCode
             || ($data['type'] ?? null) !== ($status === 'refund' ? 2 : 1)
@@ -67,7 +67,7 @@ final class EnotPaymentVerification
     }
 
     /** @param array<string,mixed> $data */
-    private static function assertSignature(ProviderCallback $callback, array $data, string $key): void
+    public static function assertSignature(ProviderCallback $callback, array $data, string $key): void
     {
         $signature = $callback->headers['x-api-sha256-signature'] ?? '';
         if ($key === '' || ! preg_match('/\A[0-9a-f]{64}\z/iD', $signature)) {
@@ -97,6 +97,9 @@ final class EnotPaymentVerification
     public function receive(ProviderCallback $callback): string
     {
         $data = self::payload($callback);
+        if (str_starts_with((string) $data['order_id'], 'enot-test-')) {
+            return app(EnotAdminTests::class)->receive($callback, $data);
+        }
         if ($data['status'] === 'success') {
             return app(DonationPaymentSettlements::class)->receive($callback, 'enot');
         }

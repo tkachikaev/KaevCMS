@@ -165,6 +165,9 @@
                 @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
             </div>
         </form>
+        @unless(request()->attributes->get('admin_read_only'))
+            @include('module-donations::admin.enot-tests')
+        @endunless
     @else
         @php($fkStatus = $driver->code() !== 'freekassa' ? ($state['enabled'] ? 'live' : 'off') : ($state['enabled'] && $state['mode'] === 'test' ? 'test' : ($state['enabled'] && $state['mode'] === 'live' && $activation['mode'] === 'live' ? 'live' : 'off')))
         <header class="setup-head">

@@ -26,7 +26,7 @@ final class EnotInvoiceApi
     public function preflight(PaymentIntent $intent, array $credentials, int $minutes): void
     {
         app(EnotProvider::class)->assertConfiguration($credentials, 'live');
-        if (! Str::isUuid($intent->orderUuid) || $intent->currencyExponent !== 2
+        if (! self::validReference($intent->orderUuid) || $intent->currencyExponent !== 2
             || ! in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true)
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
@@ -93,7 +93,7 @@ final class EnotInvoiceApi
     {
         app(EnotProvider::class)->assertConfiguration($credentials, 'live');
         $this->assertOutsideTransaction();
-        if (! Str::isUuid($intent->orderUuid) || ($invoiceId !== null && ! Str::isUuid($invoiceId))
+        if (! self::validReference($intent->orderUuid) || ($invoiceId !== null && ! Str::isUuid($invoiceId))
             || $intent->currencyExponent !== 2 || $intent->amountMinor < 1
             || ! in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true)) {
             throw new InvalidArgumentException('Invalid ENOT lookup terms.');
@@ -119,6 +119,44 @@ final class EnotInvoiceApi
         }
 
         return ['id' => strtolower($id), 'status' => $status];
+    }
+
+    /** Reserved test references cannot identify a player order. */
+    public static function validReference(string $reference): bool
+    {
+        if (str_starts_with($reference, 'enot-test-')) {
+            $reference = substr($reference, 10);
+        }
+
+        return $reference === strtolower($reference) && Str::isUuid($reference);
+    }
+
+    /** @param array<string,string> $credentials
+     * @return list<string>
+     */
+    public function availableCurrencies(array $credentials): array
+    {
+        app(EnotProvider::class)->assertConfiguration($credentials, 'live');
+        $this->assertOutsideTransaction();
+        try {
+            $response = $this->request($credentials)->get('https://api.enot.io/shops/'.$credentials['shop_id'].'/payment-tariffs');
+        } catch (ConnectionException) {
+            throw new RuntimeException('ENOT connection unavailable.');
+        }
+        $data = $this->decode($response);
+        $tariffs = $data['tariffs'] ?? null;
+        if (! is_array($tariffs) || ! array_is_list($tariffs)) {
+            throw new RuntimeException('Invalid ENOT tariffs response.');
+        }
+        $currencies = [];
+        foreach ($tariffs as $tariff) {
+            if (is_array($tariff) && ($tariff['status'] ?? null) === 'enabled'
+                && in_array($tariff['currency'] ?? null, app(EnotProvider::class)->supportedCurrencies(), true)) {
+                $currencies[] = $tariff['currency'];
+            }
+        }
+
+        return array_values(array_unique($currencies));
     }
 
     /** @param array<string,mixed> $parts */

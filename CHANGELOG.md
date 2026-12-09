@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Donations 1.17.21: ENOT.io connection check and isolated administrator test invoices (no wallet credits).
 - Donations 1.17.20: ENOT.io checkout (alpha), encrypted provider settings, exact-decimal invoices, durable single-create claims, authenticated payment confirmation and administrative recovery. Disabled by default; live acceptance is pending. Apply the module database update.
 
 - User web inventory administration: item catalogue and icons, audited grants and withdrawals, with immutable original rewards and delivery protection.

@@ -12,6 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
@@ -22,6 +23,7 @@ use KaevCMS\Modules\Donations\Services\DonationProviderRegistry;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\DonationYooMoneyNotificationTest;
+use KaevCMS\Modules\Donations\Services\EnotAdminTests;
 use KaevCMS\Modules\Donations\Services\FreeKassaAdminTestPayments;
 use KaevCMS\Modules\Donations\Services\FreeKassaCallbackSecurity;
 use Throwable;
@@ -114,6 +116,8 @@ final class AdminDonationProviderController extends Controller
             'publicWalletNumber' => $wallet, 'publicMerchantId' => $publicMerchantId,
             'hasNotificationSecret' => $hasSecret,
             'webhookUrl' => $webhookUrl, 'webhookIsLocal' => $webhookIsLocal,
+            'enotTestInstalled' => $providerCode === 'enot' && Schema::hasTable('module_donation_enot_admin_tests'),
+            'enotTests' => $providerCode === 'enot' && ! $request->attributes->get('admin_read_only') ? app(EnotAdminTests::class)->recent($admin) : collect(),
             'freeKassaPolicy' => $freeKassaPolicy,
             'freeKassaTests' => $providerCode === 'freekassa' ? app(FreeKassaAdminTestPayments::class)->recent($admin) : [],
             'freeKassaPolicyError' => $freeKassaPolicyError,
