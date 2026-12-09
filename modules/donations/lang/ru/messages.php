@@ -1,6 +1,23 @@
 <?php
 
 return [
+    'lava_test_title' => 'Тестирование',
+    'lava_test_migration' => 'Примените обновление БД модуля Donations для создания тестовых счетов.',
+    'lava_test_payment' => 'Тестовая оплата',
+    'lava_test_help' => 'Реальный счёт, не Sandbox. Оплата зачисляется в кассу, игровые монеты не начисляются. Сначала сохраните реквизиты.',
+    'lava_test_amount' => 'Сумма, RUB',
+    'lava_test_create' => 'Создать тестовый счёт',
+    'lava_test_open' => 'Открыть оплату',
+    'lava_test_refresh' => 'Обновить статус',
+    'lava_test_webhook' => 'Webhook',
+    'lava_test_failed' => 'Не удалось выполнить проверку. Проверьте реквизиты, доступность API и HTTPS. Если счёт уже создан, обновите его статус.',
+    'lava_test_state_creating' => 'Создание',
+    'lava_test_state_create_unknown' => 'Результат создания неизвестен',
+    'lava_test_state_created' => 'Ожидает оплаты',
+    'lava_test_state_success' => 'Оплата подтверждена',
+    'lava_test_state_expired' => 'Истёк',
+    'lava_test_state_fail' => 'Отклонён',
+    'lava_test_state_refund' => 'Возврат',
     'lava_description' => 'Платёжный сервис LAVA Business',
     'lava_setup_only' => 'Альфа: перед включением публичных платежей проверьте реквизиты, уведомления и контрольную оплату.',
     'lava_shop_id' => 'ID проекта',

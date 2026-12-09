@@ -58,6 +58,10 @@ Route::post('/providers/enot/test/{reference}/refresh', [AdminEnotTestController
     ->where('reference', 'enot-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-enot-refresh')->name('providers.enot.test.refresh');
 Route::post('/providers/lava/check', [AdminLavaController::class, 'check'])
     ->middleware('throttle:5,1,donations-lava-check')->name('providers.lava.check');
+Route::post('/providers/lava/test', [AdminLavaController::class, 'start'])
+    ->middleware('throttle:5,1,donations-lava-test')->name('providers.lava.test.start');
+Route::post('/providers/lava/test/{reference}/refresh', [AdminLavaController::class, 'refresh'])
+    ->where('reference', 'lava-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-lava-refresh')->name('providers.lava.test.refresh');
 Route::get('/providers/{providerCode}', [AdminDonationProviderController::class, 'show'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.show');
 Route::put('/providers/activation', [AdminDonationProviderController::class, 'updateActivation'])->name('providers.activation.update');
 Route::put('/providers/{providerCode}', [AdminDonationProviderController::class, 'update'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.update');

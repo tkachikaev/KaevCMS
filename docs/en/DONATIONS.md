@@ -20,6 +20,10 @@ Alpha integration, disabled by default. Apply pending Donations database updates
 
 New invoices use the immutable order amount and are independently checked through the merchant API. A lost Create response must be reconciled with the original order; no automatic second Create is sent. Open the order and use **Verify payment with LAVA** to reconcile its status, including after disabling the provider. Only a verified successful payment can credit the promised coins and bonus. Refunds confirmed by the API require review; coins are not automatically debited. Resolve outstanding invoices and pending credits before changing shops. [API reference](https://developer.lava.ru/).
 
+### Administrator test payment
+
+Keep LAVA disabled for players. Save the project credentials and open **Testing → Test payment**. Enter 1–1000 RUB (default 10), create the invoice and open the payment link. This is a real merchant invoice, not Sandbox; no player order, wallet credit or bonus is created. Check **API** and **Webhook** separately. Refresh queries the existing invoice only. A timeout does not authorize creating the same invoice again. Resolve outstanding test invoices before changing projects. Only your own recent tests are displayed. After verifying both statuses, perform controlled player acceptance before public activation.
+
 ## ENOT.io
 
 Check connection retrieves available shop tariffs using saved credentials without creating a payment or proving webhook delivery. The administrator-only test payment panel can create a separate real RUB invoice for 1–1000 rubles; paying it is voluntary, funds reach the merchant, and no game coins are credited. API and signed webhook statuses are shown separately. Refresh uses read-only lookup, never another Create POST. Save credentials first. A public HTTPS callback is required; no separate sandbox is documented. Apply the Donations 1.17.21 database update for test records.

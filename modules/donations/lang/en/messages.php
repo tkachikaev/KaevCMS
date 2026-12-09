@@ -1,6 +1,23 @@
 <?php
 
 return [
+    'lava_test_title' => 'Testing',
+    'lava_test_migration' => 'Apply the Donations database update before creating test invoices.',
+    'lava_test_payment' => 'Test payment',
+    'lava_test_help' => 'Real invoice, not a sandbox. Funds reach the merchant; no game coins are credited. Save credentials first.',
+    'lava_test_amount' => 'Amount, RUB',
+    'lava_test_create' => 'Create test invoice',
+    'lava_test_open' => 'Open payment',
+    'lava_test_refresh' => 'Refresh status',
+    'lava_test_webhook' => 'Webhook',
+    'lava_test_failed' => 'Check failed. Verify saved credentials, API access and HTTPS. If an invoice was already created, refresh its status.',
+    'lava_test_state_creating' => 'Creating',
+    'lava_test_state_create_unknown' => 'Creation outcome unknown',
+    'lava_test_state_created' => 'Awaiting payment',
+    'lava_test_state_success' => 'Payment confirmed',
+    'lava_test_state_expired' => 'Expired',
+    'lava_test_state_fail' => 'Declined',
+    'lava_test_state_refund' => 'Refunded',
     'lava_description' => 'LAVA Business payments',
     'lava_setup_only' => 'Alpha: verify merchant credentials, notifications and a controlled payment before enabling public payments.',
     'lava_shop_id' => 'Shop ID',

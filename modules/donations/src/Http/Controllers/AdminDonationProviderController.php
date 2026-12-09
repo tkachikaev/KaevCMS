@@ -26,6 +26,7 @@ use KaevCMS\Modules\Donations\Services\DonationYooMoneyNotificationTest;
 use KaevCMS\Modules\Donations\Services\EnotAdminTests;
 use KaevCMS\Modules\Donations\Services\FreeKassaAdminTestPayments;
 use KaevCMS\Modules\Donations\Services\FreeKassaCallbackSecurity;
+use KaevCMS\Modules\Donations\Services\LavaAdminTests;
 use Throwable;
 
 final class AdminDonationProviderController extends Controller
@@ -119,6 +120,8 @@ final class AdminDonationProviderController extends Controller
             'publicWalletNumber' => $wallet, 'publicMerchantId' => $publicMerchantId,
             'hasNotificationSecret' => $hasSecret,
             'webhookUrl' => $webhookUrl, 'webhookIsLocal' => $webhookIsLocal,
+            'lavaTestInstalled' => $providerCode === 'lava' && Schema::hasTable('module_donation_lava_admin_tests'),
+            'lavaTests' => $providerCode === 'lava' && ! $request->attributes->get('admin_read_only') ? app(LavaAdminTests::class)->recent($admin) : collect(),
             'enotTestInstalled' => $providerCode === 'enot' && Schema::hasTable('module_donation_enot_admin_tests'),
             'enotTests' => $providerCode === 'enot' && ! $request->attributes->get('admin_read_only') ? app(EnotAdminTests::class)->recent($admin) : collect(),
             'freeKassaPolicy' => $freeKassaPolicy,

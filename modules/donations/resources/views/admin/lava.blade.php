@@ -48,14 +48,5 @@
     </div>
 </form>
 @unless(request()->attributes->get('admin_read_only'))
-    <section class="setup-card">
-        <h3 class="setup-card-title">{{ __('module-donations::messages.lava_check') }}</h3>
-        <p class="admin-field-help">{{ __('module-donations::messages.lava_check_help') }}</p>
-        @if(session('lava_check'))<p class="setup-status" role="status">{{ session('lava_check') }}</p>@endif
-        @error('lava_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
-        <form method="POST" action="{{ route('admin.module-pages.donations.providers.lava.check', ['adminPath' => $adminPath]) }}">
-            @csrf
-            <button type="submit" class="button button-secondary">{{ __('module-donations::messages.lava_check') }}</button>
-        </form>
-    </section>
+    @include('module-donations::admin.lava-tests')
 @endunless
