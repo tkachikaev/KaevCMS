@@ -16,6 +16,7 @@ use App\Http\Controllers\Payments\EnotNotificationController;
 use App\Http\Controllers\Payments\FreeKassaNotificationController;
 use App\Http\Controllers\Payments\LavaNotificationController;
 use App\Http\Controllers\Payments\PayPalNotificationController;
+use App\Http\Controllers\Payments\PrimePaymentsNotificationController;
 use App\Http\Controllers\Payments\YooMoneyNotificationController;
 use App\Http\Controllers\ReferralShortLinkController;
 use App\Http\Controllers\ServerMonitorStatusController;
@@ -123,6 +124,8 @@ Route::post('/payments/enot/notify', EnotNotificationController::class)
     ->middleware('throttle:60,1,enot-notify')->name('payments.enot.notify');
 Route::post('/payments/lava/notify', LavaNotificationController::class)
     ->middleware('throttle:60,1,lava-notify')->name('payments.lava.notify');
+Route::post('/payments/primepayments/notify', PrimePaymentsNotificationController::class)
+    ->middleware('throttle:60,1,primepayments-notify')->name('payments.primepayments.notify');
 
 // The short public invitation address is core-owned so it works with route:cache.
 // The module gate rejects disabled or uninstalled referrals before controller resolution.

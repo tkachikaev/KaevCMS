@@ -49,6 +49,17 @@
         <p>{{ __('module-donations::messages.primepayments_invoice_id') }}: {{ $primepaymentsAttempt->provider_order_id ?? '—' }} · {{ __('module-donations::messages.primepayments_attempt_'.$primepaymentsAttempt->status) }}</p>
         @if(in_array($primepaymentsAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
             <p class="admin-field-help">{{ __('module-donations::messages.primepayments_reconcile_help') }}</p>
+        @elseif($primepaymentsAttempt->status === 'currency_unverified')
+            <p class="admin-field-help">{{ __('module-donations::messages.primepayments_recovery_currency_unverified') }}</p>
+        @elseif($primepaymentsAttempt->status === 'refund_notified')
+            <p class="admin-field-help">{{ __('module-donations::messages.primepayments_refund_notice') }}</p>
+        @endif
+        @error('primepayments_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverPrimePayments)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.primepayments.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.primepayments_recovery_start') }}</button>
+            </form>
         @endif
     @endif
     @if($canRecoverFreeKassa)

@@ -29,6 +29,7 @@ use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\DonationWorkspace;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
+use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use KaevCMS\Modules\Donations\Services\PayPalManualReconciliation;
 use LogicException;
 
@@ -199,6 +200,8 @@ final class AdminDonationController extends Controller
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.enot.recovery', 'POST', $admin),
             'lavaAttempt' => $lavaAttempt,
             'primepaymentsAttempt' => $primepaymentsAttempt,
+            'canRecoverPrimePayments' => $primepaymentsAttempt !== null && $primepaymentsAttempt->provider_order_id !== null
+                && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.primepayments.recovery', 'POST', $admin),
             'canRecoverLava' => $lavaAttempt !== null && $admin instanceof Admin
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.lava.recovery', 'POST', $admin),
             'canRecoverPayPal' => $admin instanceof Admin && app(ModuleAdminAuthorizer::class)
@@ -247,6 +250,23 @@ final class AdminDonationController extends Controller
         return redirect()->route('admin.module-pages.donations.orders.show', [
             'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
         ])->with('status', __('module-donations::messages.lava_recovery_'.$status));
+    }
+
+    public function recoverPrimePayments(string $orderUuid, Request $request, AdminPathSettings $paths,
+        ModuleAdminAuthorizer $access, PrimePaymentsVerification $verification): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.orders.primepayments.recovery', 'POST', $admin);
+        try {
+            $status = $verification->recover($orderUuid);
+        } catch (\Throwable) {
+            return back()->withErrors(['primepayments_recovery' => __('module-donations::messages.primepayments_recovery_failed')]);
+        }
+
+        return redirect()->route('admin.module-pages.donations.orders.show', [
+            'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
+        ])->with('status', __('module-donations::messages.primepayments_recovery_'.$status));
     }
 
     public function recoverPayPal(string $orderUuid, int $attemptId, Request $request, AdminPathSettings $paths,

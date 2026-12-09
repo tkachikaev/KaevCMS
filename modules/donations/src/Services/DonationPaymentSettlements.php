@@ -149,9 +149,11 @@ final class DonationPaymentSettlements
                         || $preparation->provider_label !== $driver->referenceForOrder($verified->orderUuid)) {
                         throw new InvalidArgumentException('Stored payment reference mismatch.');
                     }
-                    $result = $receipt->provider_code === 'lava'
-                        ? app(LavaPaymentVerification::class)->recover($verified->orderUuid)
-                        : $this->record($preparation, $verified, $envelope['rawBody']);
+                    $result = match ($receipt->provider_code) {
+                        'lava' => app(LavaPaymentVerification::class)->recover($verified->orderUuid),
+                        'primepayments' => app(PrimePaymentsVerification::class)->recover($verified->orderUuid),
+                        default => $this->record($preparation, $verified, $envelope['rawBody']),
+                    };
                 }
                 if ($result === 'credited') {
                     $completed++;
@@ -243,7 +245,24 @@ final class DonationPaymentSettlements
         return $this->record($preparation, $payment, 'lava-api-verified:'.$payment->providerPaymentId);
     }
 
-    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody): string
+    /** Called only by the authenticated PrimePayments merchant API verifier.
+     * @param array<string,string> $credentials
+     */
+    public function recordVerifiedPrimePayments(VerifiedPayment $payment, array $credentials): string
+    {
+        $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'primepayments')->firstOrFail();
+        if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
+            || $payment->testNotification || $payment->environment !== 'live' || $payment->currencyCode !== 'RUB') {
+            throw new InvalidArgumentException('Invalid PrimePayments recovery evidence.');
+        }
+
+        return $this->record($preparation, $payment, 'primepayments-api-verified:'.$payment->providerPaymentId, $credentials);
+    }
+
+    /** @param array<string,string>|null $primePaymentsCredentials */
+    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
         $driver = $this->registry->get($providerCode);
@@ -256,10 +275,10 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Unknown payment reference.');
         }
 
-        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver): string {
+        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials): string {
             // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
-            if ($providerCode === 'lava') {
+            if (in_array($providerCode, ['lava', 'primepayments'], true)) {
                 DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             }
             $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
@@ -313,6 +332,30 @@ final class DonationPaymentSettlements
                     ]);
                 }
             }
+            $primeRefundNotified = false;
+            if ($providerCode === 'primepayments') {
+                $attempt = DB::table('module_donation_primepayments_attempts')->where('preparation_id', $preparation->id)
+                    ->lockForUpdate()->first();
+                if ($primePaymentsCredentials === null || config('donation-payments.callbacks_enabled') !== true
+                    || $this->providerSettings->credentialsForDriver('primepayments') !== $primePaymentsCredentials
+                    || $attempt === null || $attempt->project_id !== ($primePaymentsCredentials['project_id'] ?? '')
+                    || $attempt->order_uuid !== $order->order_uuid || $preparation->mode !== 'live'
+                    || $preparation->checkout_method !== 'GET' || $order->exponent !== 2
+                    || $order->currency_code !== 'RUB' || $preparation->currency_code !== 'RUB'
+                    || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
+                    || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
+                    || $verified->currencyCode !== 'RUB' || PrimePaymentsInvoiceApi::canonicalId($verified->providerPaymentId) !== $verified->providerPaymentId
+                    || $attempt->provider_order_id !== $verified->providerPaymentId
+                    || ! in_array($attempt->status, ['created_unverified', 'created', 'currency_unverified', 'confirmed', 'closed', 'refund_notified'], true)) {
+                    throw new InvalidArgumentException('PrimePayments settlement has no matching attempt.');
+                }
+                $primeRefundNotified = $attempt->status === 'refund_notified';
+                if (! $primeRefundNotified && $attempt->status !== 'confirmed') {
+                    DB::table('module_donation_primepayments_attempts')->where('id', $attempt->id)->update([
+                        'status' => 'confirmed', 'updated_at' => now(),
+                    ]);
+                }
+            }
             $existing = DB::table('module_donation_payment_receipts')
                 ->where('provider_code', $providerCode)->where('provider_payment_id', $verified->providerPaymentId)
                 ->lockForUpdate()->first();
@@ -352,6 +395,8 @@ final class DonationPaymentSettlements
                 $reason = 'enot_refund_notified';
             } elseif ($lavaRefundNotified) {
                 $reason = 'lava_refund_notified';
+            } elseif ($primeRefundNotified) {
+                $reason = 'primepayments_refund_notified';
             } elseif ($verified->testNotification || $preparation->mode !== 'live' || $verified->environment !== 'live') {
                 $reason = 'test_notification';
             } elseif ($verified->status !== 'received_unsettled' || $verified->currencyCode !== $order->currency_code

@@ -68,6 +68,9 @@ final class DonationPaymentPreparations
             || ! preg_match('/\A[a-z][a-z0-9_-]{1,39}\z/D', $providerCode)) {
             throw new InvalidArgumentException('Invalid payment preparation.');
         }
+        if ($providerCode === 'primepayments') {
+            throw new LogicException('PrimePayments checkout is disabled pending acceptance.');
+        }
         $driver = $this->registry->get($providerCode); // Trusted PHP allowlist, not DB class name.
         if ($providerCode === 'paypal' && app(DonationLiveActivation::class)->state()['mode'] !== 'live') {
             throw new LogicException('PayPal is available only in full Live mode.');

@@ -390,11 +390,20 @@ final class DonationProviderSettings
                 throw new InvalidArgumentException('Reconcile outstanding LAVA test invoices before changing shops.');
             }
             if ($code === 'primepayments' && isset($stored['project_id'], $credentials['project_id'])
-                && $stored['project_id'] !== $credentials['project_id']
+                && ($stored['project_id'] !== $credentials['project_id']
+                    || ($stored['secret_1'] ?? '') !== ($credentials['secret_1'] ?? '')
+                    || ($stored['secret_2'] ?? '') !== ($credentials['secret_2'] ?? ''))
                 && Schema::hasTable('module_donation_primepayments_attempts')
                 && DB::table('module_donation_primepayments_attempts')->where('project_id', $stored['project_id'])
-                    ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created'])->exists()) {
-                throw new InvalidArgumentException('Reconcile outstanding PrimePayments invoices before changing projects.');
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_primepayments_attempts.preparation_id')
+                                    ->where('r.provider_code', 'primepayments')->where('r.status', 'pending');
+                            });
+                    })->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding PrimePayments invoices before changing credentials.');
             }
             if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
                 throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');

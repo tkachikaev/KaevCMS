@@ -2,16 +2,18 @@
 
 namespace KaevCMS\Modules\Donations\Providers;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use LogicException;
 
-/** Configuration and read-only diagnostics only; not a routable checkout driver. */
-final class PrimePaymentsProvider implements PaymentProvider
+/** Dedicated verification endpoint; public checkout remains blocked pending acceptance. */
+final class PrimePaymentsProvider implements RoutablePaymentProvider
 {
     public function code(): string
     {
@@ -58,6 +60,30 @@ final class PrimePaymentsProvider implements PaymentProvider
         }
     }
 
+    public function referenceForOrder(string $orderUuid): string
+    {
+        if (! Str::isUuid($orderUuid) || $orderUuid !== strtolower($orderUuid)) {
+            throw new InvalidArgumentException('Invalid PrimePayments reference.');
+        }
+
+        return $orderUuid;
+    }
+
+    public function referenceFromCallback(ProviderCallback $callback): string
+    {
+        return $this->referenceForOrder(PrimePaymentsVerification::payload($callback)['innerID']);
+    }
+
+    public function callbackRouteName(): string
+    {
+        return 'payments.primepayments.notify';
+    }
+
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        throw new LogicException('PrimePayments checkout is disabled pending acceptance.');
+    }
+
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
         throw new LogicException('PrimePayments checkout is not implemented.');
@@ -65,6 +91,6 @@ final class PrimePaymentsProvider implements PaymentProvider
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment
     {
-        throw new LogicException('PrimePayments settlement is not implemented.');
+        throw new LogicException('PrimePayments requires its dedicated verification endpoint.');
     }
 }

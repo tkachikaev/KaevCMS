@@ -104,6 +104,7 @@ class DonationPaymentCheckout
         }
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->getKey())->first();
         if (! $preparation instanceof DonationPaymentPreparation
+            || $preparation->provider_code === 'primepayments'
             || $preparation->mode !== 'live'
             || ! in_array($preparation->checkout_method, ['GET', 'POST'], true)
             || $preparation->currency_code !== $order->currency_code
