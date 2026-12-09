@@ -257,7 +257,7 @@ final class DonationPaymentSettlements
         }
 
         return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver): string {
-            // Same lock ordering as core Wallet: user -> order -> provider event -> wallet.
+            // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             if ($providerCode === 'lava') {
                 DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();

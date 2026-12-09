@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Payments;
 use App\Support\Payments\DonationsTrustedAutoload;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use JsonException;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
 use LogicException;
@@ -39,7 +40,7 @@ final class LavaNotificationController
             ));
 
             return response('OK', 200);
-        } catch (LogicException|\JsonException) {
+        } catch (JsonException|LogicException) {
             return response('Invalid notification', 400);
         } catch (Throwable) {
             // Never acknowledge temporary API, SQL, schema or audit failures.
