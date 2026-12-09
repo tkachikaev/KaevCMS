@@ -14,6 +14,10 @@ The bundled Donations module sells CMS wallet coins through YooMoney and can exc
 
 No donation-specific `.env` editing or Artisan commands are needed.
 
+## ENOT
+
+ENOT connection settings include the shop ID, API secret, additional webhook key and RUB, USD, EUR or UAH currencies with configured rates. Payments and notifications are not yet available. [API documentation](https://docs.enot.io/e/new/authentication).
+
 ## Top-up bonuses
 
 In **Donations → Bonuses**, enable bonuses and set currency-specific thresholds (e.g. 500 RUB — 10%, 1000 RUB — 15%). The highest qualifying gross order amount before fees applies, without stacking. Bonus coins are rounded down and fixed at order creation. Settings changes do not affect existing orders. Bonuses are disabled by default.

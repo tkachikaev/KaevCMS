@@ -148,6 +148,9 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
+        if ($code === 'enot' && ($enabled || $mode !== 'live')) {
+            throw new InvalidArgumentException('ENOT payments are not available.');
+        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -277,7 +280,7 @@ final class DonationProviderSettings
                     throw new InvalidArgumentException('Cannot enable FreeKassa with no trusted callback addresses.');
                 }
             }
-            if ($enabled) {
+            if ($enabled || $code === 'enot') {
                 if ($currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -425,6 +428,10 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'enot') {
+            return false;
+        }
+
         try {
             $driver = $this->registry->get($code);
             $row = DonationProviderSetting::query()->find($code);

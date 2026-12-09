@@ -115,6 +115,47 @@
                 @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
             </div>
         </form>
+    @elseif($driver->code() === 'enot')
+        <header class="setup-head">
+            <div class="setup-head-copy">
+                <h2>ENOT</h2>
+                <p class="setup-status" data-status="off">{{ __('module-donations::messages.provider_status_off') }}</p>
+            </div>
+        </header>
+        <p class="setup-card-help">{{ __('module-donations::messages.enot_unavailable') }}</p>
+        @if($errors->has('provider'))<p class="admin-field-error" role="alert">{{ $errors->first('provider') }}</p>@endif
+        <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'enot']) }}" class="settings-form setup-form" autocomplete="off">
+            @csrf @method('PUT')
+            <input type="hidden" name="enabled" value="0">
+            <input type="hidden" name="mode" value="live">
+            <section class="setup-card">
+                <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_credentials_title') }}</h3>
+                <div class="donations-provider-fields">
+                    @foreach($fields as $field => $spec)
+                        <div class="form-group">
+                            <label for="enot-{{ $field }}">{{ $spec['label'] }}</label>
+                            <input id="enot-{{ $field }}" name="credentials[{{ $field }}]" type="{{ $spec['secret'] ? 'password' : 'text' }}" value="{{ $field === 'shop_id' ? $publicMerchantId : '' }}" maxlength="{{ $field === 'shop_id' ? 36 : 1024 }}" autocomplete="{{ $spec['secret'] ? 'new-password' : 'off' }}" @disabled(request()->attributes->get('admin_read_only'))>
+                            @if(in_array($field, $state['configured_fields'], true))
+                                <small class="setup-saved">{{ __('module-donations::messages.freekassa_field_saved') }}</small>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+            <section class="setup-card">
+                <fieldset class="setup-chips">
+                    <legend>{{ __('module-donations::messages.provider_checkout_currencies') }}</legend>
+                    <div class="setup-chip-list">
+                        @foreach($availableCurrencies as $code)
+                            <label class="setup-chip"><input type="checkbox" name="currency_codes[]" value="{{ $code }}" @checked(in_array($code, $state['currency_codes'], true)) @disabled(request()->attributes->get('admin_read_only'))><span>{{ $code }}</span></label>
+                        @endforeach
+                    </div>
+                </fieldset>
+            </section>
+            <div class="setup-savebar">
+                @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
+            </div>
+        </form>
     @else
         @php($fkStatus = $driver->code() !== 'freekassa' ? ($state['enabled'] ? 'live' : 'off') : ($state['enabled'] && $state['mode'] === 'test' ? 'test' : ($state['enabled'] && $state['mode'] === 'live' && $activation['mode'] === 'live' ? 'live' : 'off')))
         <header class="setup-head">

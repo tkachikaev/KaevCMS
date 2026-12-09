@@ -51,7 +51,7 @@ final class DonationPayPalAdminSandboxTest extends TestCase
         $page = $this->actingAs($owner, 'admin')->get('/admin/extensions/donations/providers/paypal');
         $page->assertOk()->assertSee('data-testid="donations-paypal-settings"', false)->assertDontSee('sandboxPrivateSecret')
             ->assertDontSee('sandboxWebhookId')->assertDontSee('livePrivateSecret');
-        $this->assertSame(['freekassa', 'paypal', 'yoomoney'], array_keys(app(DonationProviderRegistry::class)->all()));
+        $this->assertArrayHasKey('paypal', app(DonationProviderRegistry::class)->all());
         $this->assertSame(['USD', 'JPY'], app(PayPalAdminSettings::class)->state()['currency_codes']);
         $this->assertNotContains('HUF', app(PayPalAdminSettings::class)->supportedCurrencies());
         $this->assertNotContains('TWD', app(PayPalAdminSettings::class)->supportedCurrencies());

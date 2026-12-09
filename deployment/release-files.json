@@ -449,6 +449,7 @@
         "modules/donations/src/Models/DonationProviderSetting.php",
         "modules/donations/src/Models/DonationSetting.php",
         "modules/donations/src/Models/PayPalAttempt.php",
+        "modules/donations/src/Providers/EnotProvider.php",
         "modules/donations/src/Providers/FreeKassaProvider.php",
         "modules/donations/src/Providers/FreeKassaSignedNotification.php",
         "modules/donations/src/Providers/PayPalProvider.php",

@@ -12,9 +12,10 @@
             'description' => match ($provider['code']) {
                 'yoomoney' => __('module-donations::messages.provider_wallet_card'),
                 'freekassa' => __('module-donations::messages.freekassa_provider_description'),
+                'enot' => __('module-donations::messages.enot_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : $provider['enabled'],
+            'accepting' => $provider['code'] !== 'enot' && ($provider['code'] === 'yoomoney' ? $yoomoneyAccepting : $provider['enabled']),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

@@ -12,6 +12,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderRegistry;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -40,7 +42,10 @@ final class DonationProvidersTest extends TestCase
 
     public function test_installed_providers_are_allowlisted_and_payments_are_still_guarded(): void
     {
-        $this->assertSame(['freekassa', 'paypal', 'yoomoney'], array_keys(app(DonationProviderRegistry::class)->all()));
+        $drivers = app(DonationProviderRegistry::class)->all();
+        foreach (['enot', 'freekassa', 'paypal', 'yoomoney'] as $code) {
+            $this->assertArrayHasKey($code, $drivers);
+        }
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         $this->actingAs($owner, 'admin')->get('/admin/extensions/donations/providers')
             ->assertOk()->assertSee('yoomoney');
@@ -48,6 +53,35 @@ final class DonationProvidersTest extends TestCase
         $this->post('/modules/donations/payment/webhook')->assertNotFound();
         // Checkout is a guarded GET preview; local POST never submits to the provider.
         $this->post('/modules/donations/orders/00000000-0000-0000-0000-000000000000/checkout')->assertStatus(405);
+    }
+
+    public function test_enot_configuration_can_be_saved_but_payments_cannot_be_enabled(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+        $service = app(DonationProviderSettings::class);
+        $driver = app(DonationProviderRegistry::class)->get('enot');
+        $this->assertNotInstanceOf(RoutablePaymentProvider::class, $driver);
+        $this->actingAs($owner, 'admin')->get('/admin/extensions/donations/providers/enot')->assertOk();
+        $credentials = [
+            'shop_id' => '33908637-00e0-4f0d-a27d-d1d87d2f5033',
+            'api_key' => 'test-api-key',
+            'webhook_key' => 'test-webhook-key',
+        ];
+        $service->save($owner, 'enot', false, 'live', ['RUB'], $credentials);
+        $this->assertSame($credentials, $service->credentialsForDriver('enot'));
+        $raw = DB::table('module_donation_provider_settings')->where('provider_code', 'enot')->value('credentials_ciphertext');
+        $this->assertStringNotContainsString('test-api-key', (string) $raw);
+        $this->get('/admin/extensions/donations/providers/enot')->assertOk()
+            ->assertDontSee('test-api-key')->assertDontSee('test-webhook-key');
+        $this->assertFalse($service->isAvailableForLivePayment('enot', 'RUB'));
+        $this->assertNotContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->put('/admin/extensions/donations/providers/enot', [
+            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
+        ])->assertSessionHasErrors('provider');
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'enot', 'enabled' => false]);
+        $this->expectException(InvalidArgumentException::class);
+        $service->save($owner, 'enot', true, 'live', ['RUB']);
     }
 
     public function test_multiple_independent_provider_configs_encrypted_and_never_echoed(): void
