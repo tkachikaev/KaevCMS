@@ -10,11 +10,14 @@ use App\Support\Modules\ModuleRuntime;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -147,6 +150,22 @@ final class DonationEnotInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 1);
     }
 
+    public function test_expired_invoice_is_closed_by_api_without_credit_or_recreation(): void
+    {
+        $this->existingAttempt(true);
+        $this->fakePaidLookup('expired');
+        $this->assertSame('unpaid', app(EnotPaymentVerification::class)->recover($this->intent->orderUuid));
+        $this->assertDatabaseHas('module_donation_enot_attempts', ['status' => 'closed', 'invoice_id' => self::INVOICE]);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->activate();
+        $this->expectException(LogicException::class);
+        try {
+            app(EnotInvoiceOperations::class)->create($this->preparation, $this->intent, $this->credentials);
+        } finally {
+            Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+        }
+    }
+
     public function test_signed_notification_with_wrong_api_amount_never_credits(): void
     {
         $this->existingAttempt();
@@ -185,8 +204,18 @@ final class DonationEnotInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 
+    private function activate(): void
+    {
+        $this->actingAs($this->owner, 'admin');
+        app(DonationProviderSettings::class)->save($this->owner, 'enot', true, 'live', ['RUB']);
+        app(DonationLiveActivation::class)->update($this->owner, 'live', null);
+        config(['donation-payments.checkout_enabled' => true]);
+        URL::forceScheme('https');
+    }
+
     public function test_create_checks_exact_terms_and_reuses_the_committed_invoice(): void
     {
+        $this->activate();
         Http::fake([
             'https://api.enot.io/invoice/create' => Http::response([
                 'status' => 200, 'status_check' => true, 'data' => [
@@ -201,9 +230,13 @@ final class DonationEnotInvoiceTest extends TestCase
                 ],
             ]),
         ]);
-        $operations = app(EnotInvoiceOperations::class);
-        $first = $operations->create($this->preparation, $this->intent, $this->credentials);
-        $second = $operations->create($this->preparation, $this->intent, $this->credentials);
+        $checkout = app(DonationPaymentCheckout::class);
+        $order = $this->preparation->order()->firstOrFail();
+        $user = User::query()->findOrFail($order->user_id);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $first = $checkout->build($user, $order);
+        $second = $checkout->build($user, $order);
         $this->assertSame(self::URL, $first->redirectUrl);
         $this->assertSame($first->providerPaymentId, $second->providerPaymentId);
         Http::assertSentCount(2);
@@ -216,10 +249,19 @@ final class DonationEnotInvoiceTest extends TestCase
             'preparation_id' => $this->preparation->id, 'status' => 'created', 'invoice_id' => self::INVOICE,
         ]);
         $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        app(DonationProviderSettings::class)->save($this->owner, 'enot', false, 'live', ['RUB']);
+        $this->assertFalse($checkout->available($user, $order));
+        $this->expectException(LogicException::class);
+        try {
+            $checkout->build($user, $order);
+        } finally {
+            Http::assertSentCount(2);
+        }
     }
 
     public function test_unknown_creation_cannot_send_a_second_post(): void
     {
+        $this->activate();
         Http::fake(['https://api.enot.io/invoice/create' => Http::failedConnection()]);
         $operations = app(EnotInvoiceOperations::class);
         try {
@@ -240,6 +282,7 @@ final class DonationEnotInvoiceTest extends TestCase
 
     public function test_mismatched_remote_order_is_never_exposed_as_checkout(): void
     {
+        $this->activate();
         Http::fake([
             'https://api.enot.io/invoice/create' => Http::response([
                 'status' => 200, 'status_check' => true, 'data' => [

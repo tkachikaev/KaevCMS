@@ -259,7 +259,7 @@ final class DonationPaymentSettlements
                     || $verified->amountMinor !== $order->total_minor || $verified->currencyCode !== $order->currency_code
                     || ! \Illuminate\Support\Str::isUuid($verified->providerPaymentId)
                     || ($attempt->invoice_id !== null && $attempt->invoice_id !== $verified->providerPaymentId)
-                    || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified'], true)) {
+                    || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified', 'closed'], true)) {
                     throw new InvalidArgumentException('ENOT settlement has no matching attempt.');
                 }
                 $enotRefundNotified = $attempt->status === 'refund_notified';

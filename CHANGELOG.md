@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Donations 1.17.20: ENOT connection settings, exact-decimal invoice API, durable single-create claims, authenticated payment confirmation and administrative recovery. New player payments remain unavailable pending acceptance. Apply the module database update.
+- Donations 1.17.20: ENOT.io checkout (alpha), encrypted provider settings, exact-decimal invoices, durable single-create claims, authenticated payment confirmation and administrative recovery. Disabled by default; live acceptance is pending. Apply the module database update.
 
 - User web inventory administration: item catalogue and icons, audited grants and withdrawals, with immutable original rewards and delivery protection.
 

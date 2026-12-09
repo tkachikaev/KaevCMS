@@ -131,8 +131,14 @@ final class EnotPaymentVerification
             return 'ignored';
         }
 
-        // Refund notifications are informational, but prevent a pending credit
-        // from being issued after we already know a refund was reported.
+        $this->markRefund($order, $preparation, $invoice);
+
+        return 'refund_notified';
+    }
+
+    /** Preserve financial history; never automatically debit an existing wallet. */
+    private function markRefund(DonationOrder $order, DonationPaymentPreparation $preparation, string $invoice): void
+    {
         DB::transaction(function () use ($order, $preparation, $invoice): void {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
             $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -155,17 +161,53 @@ final class EnotPaymentVerification
                 throw new RuntimeException('Unable to audit ENOT refund notice.');
             }
         }, 3);
-
-        return 'refund_notified';
     }
 
     /** Admin-authorized recovery only. No new invoice and no browser authority. */
     public function recover(string $orderUuid): string
     {
         $credentials = $this->settings->credentialsForDriver('enot');
-        $payment = $this->confirm($orderUuid, $credentials);
+        [$order, $preparation, $attempt, $intent] = $this->terms($orderUuid, $credentials, null);
+        $remote = $this->api->lookup($intent, $credentials, $attempt->invoice_id);
+        if ($remote['status'] === 'refund') {
+            $this->markRefund($order, $preparation, $remote['id']);
+
+            return 'review';
+        }
+        if ($remote['status'] !== 'success') {
+            if (in_array($remote['status'], ['fail', 'expired'], true)) {
+                $this->markClosed($order, $preparation, $remote['id']);
+            }
+
+            return 'unpaid';
+        }
+        $payment = new VerifiedPayment($order->order_uuid, $remote['id'], 'received_unsettled',
+            $order->currency_code, $order->total_minor);
 
         return app(DonationPaymentSettlements::class)->recordVerifiedEnot($payment);
+    }
+
+    private function markClosed(DonationOrder $order, DonationPaymentPreparation $preparation, string $invoice): void
+    {
+        DB::transaction(function () use ($order, $preparation, $invoice): void {
+            User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->lockForUpdate()->first();
+            if ($attempt === null || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
+                throw new LogicException('Conflicting ENOT invoice reference.');
+            }
+            if (! in_array($attempt->status, ['creating', 'create_unknown', 'created'], true)) {
+                return; // Never downgrade a confirmed payment or refund.
+            }
+            DB::table(self::TABLE)->where('id', $attempt->id)->update([
+                'invoice_id' => $invoice, 'status' => 'closed', 'updated_at' => now(),
+            ]);
+            if ($this->audit->system('module', 'donations.enot_invoice_closed', 'donation-order', [
+                'order_uuid' => $locked->order_uuid, 'invoice_id' => $invoice,
+            ]) === null) {
+                throw new RuntimeException('Unable to audit ENOT closure.');
+            }
+        }, 3);
     }
 
     /**
@@ -216,7 +258,7 @@ final class EnotPaymentVerification
         if ($attempt === null || $attempt->order_uuid !== $orderUuid
             || $attempt->shop_id !== strtolower($credentials['shop_id'])
             || (int) $attempt->amount_minor !== $order->total_minor || $attempt->currency_code !== $order->currency_code
-            || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified'], true)
+            || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified', 'closed'], true)
             || ($attempt->invoice_id !== null && (! is_string($attempt->invoice_id) || ! Str::isUuid($attempt->invoice_id)))) {
             throw new InvalidArgumentException('ENOT attempt does not match the order.');
         }

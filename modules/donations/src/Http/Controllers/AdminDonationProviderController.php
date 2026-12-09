@@ -33,11 +33,15 @@ final class AdminDonationProviderController extends Controller
         /** @var view-string $view */
         $view = 'module-donations::admin.providers';
 
+        $providers = $settings->overview();
+        $enot = collect($providers)->firstWhere('code', 'enot');
+
         return view($view, [
             'adminPath' => $paths->path(),
-            'providers' => $settings->overview(),
+            'providers' => $providers,
             'yoomoneyAccepting' => app(DonationLiveActivation::class)->state()['mode'] !== 'off',
-            'enotAccepting' => app(DonationPaymentCheckout::class)->enabled() && $settings->localDiagnostic('enot')['state'] === 'local_ok',
+            'enotAccepting' => is_array($enot) && $enot['enabled'] && DonationPaymentCheckout::enabled()
+                && $settings->localDiagnostic('enot')['state'] === 'local_ok',
         ]);
     }
 

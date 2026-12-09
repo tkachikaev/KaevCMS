@@ -50,7 +50,7 @@ final class DonationProvidersTest extends TestCase
         $this->post('/modules/donations/orders/00000000-0000-0000-0000-000000000000/checkout')->assertStatus(405);
     }
 
-    public function test_enot_configuration_can_be_saved_but_payments_cannot_be_enabled(): void
+    public function test_enot_configuration_is_private_and_activation_is_explicit(): void
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
@@ -71,10 +71,11 @@ final class DonationProvidersTest extends TestCase
         $this->assertNotContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
         $this->put('/admin/extensions/donations/providers/enot', [
             'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
-        ])->assertSessionHasErrors('provider');
-        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'enot', 'enabled' => false]);
-        $this->expectException(InvalidArgumentException::class);
-        $service->save($owner, 'enot', true, 'live', ['RUB']);
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue($service->isAvailableForLivePayment('enot', 'RUB'));
+        $this->assertContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $service->save($owner, 'enot', false, 'live', ['RUB']);
+        $this->assertNotContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
     }
 
     public function test_multiple_independent_provider_configs_encrypted_and_never_echoed(): void

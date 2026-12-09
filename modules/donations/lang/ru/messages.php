@@ -319,7 +319,7 @@ return [
     'enot_alpha_help' => 'Перед включением проверьте реквизиты, уведомления и контрольную оплату. Приёмка реальных платежей ещё не завершена.',
     'enot_enabled' => 'Принимать платежи через ENOT.io',
     'enot_attempt_closed' => 'Счёт закрыт',
-    'enot_recovery_unpaid' => 'Оплата не подтверждена. Монеты не начислены.'
+    'enot_recovery_unpaid' => 'Оплата не подтверждена. Монеты не начислены.',
     'enot_recovery_title' => 'Счёт ENOT',
     'enot_invoice' => 'ID счёта',
     'enot_attempt_creating' => 'Создание счёта',

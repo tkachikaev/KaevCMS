@@ -322,7 +322,14 @@ final class DonationProviderSettings
                 && strtolower($stored['shop_id']) !== strtolower($credentials['shop_id'])
                 && Schema::hasTable('module_donation_enot_attempts')
                 && DB::table('module_donation_enot_attempts')->where('shop_id', strtolower($stored['shop_id']))
-                    ->whereIn('status', ['creating', 'create_unknown', 'created'])->exists()) {
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_enot_attempts.preparation_id')
+                                    ->where('r.provider_code', 'enot')->where('r.status', 'pending');
+                            });
+                    })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding ENOT invoices before changing shops.');
             }
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {

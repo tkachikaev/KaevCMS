@@ -67,7 +67,7 @@ final class EnotInvoiceOperations
         $order = DonationOrder::query()->findOrFail($preparation->order_id);
         $attempt = DB::table(self::TABLE)->where('id', $claim['id'])->first();
         if ($order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
-            || $attempt === null || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()) {
+            || $attempt === null || $attempt->status !== 'created' || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()) {
             throw new LogicException('ENOT checkout expired or closed.');
         }
 
@@ -94,6 +94,7 @@ final class EnotInvoiceOperations
         $attempt = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->first();
         if ($reference !== $intent->orderUuid || $prepared->provider_code !== 'enot' || $prepared->mode !== 'live'
             || $prepared->provider_label !== $reference || $prepared->checkout_method !== 'GET'
+            || $prepared->payer_amount_minor !== $order->total_minor || $prepared->currency_code !== $order->currency_code
             || $intent->amountMinor !== $order->total_minor || $intent->currencyCode !== $order->currency_code
             || $intent->currencyExponent !== $order->exponent || $intent->coins !== $order->coins
             || $order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
@@ -111,7 +112,7 @@ final class EnotInvoiceOperations
     /** @param array<string,string> $credentials */
     private function assertNewCheckoutAllowed(User $user, DonationOrder $order, array $credentials): void
     {
-        if (! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
+        if (! $user->is_active || ! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
             || ! app(DonationSettings::class)->isVisibleToPlayers()
             || ! $this->settings->isAvailableForLivePayment('enot', $order->currency_code)
             || $this->settings->credentialsForDriver('enot') !== $credentials) {
@@ -125,9 +126,10 @@ final class EnotInvoiceOperations
      */
     private function claim(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials): array
     {
-        return DB::transaction(function () use ($preparation, $intent, $credentials): array {
+        $candidate = DonationOrder::query()->findOrFail($preparation->order_id);
+
+        return DB::transaction(function () use ($preparation, $intent, $credentials, $candidate): array {
             $shopId = $credentials['shop_id'];
-            $candidate = DonationOrder::query()->findOrFail($preparation->order_id);
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();

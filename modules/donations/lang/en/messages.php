@@ -319,7 +319,7 @@ return [
     'enot_alpha_help' => 'Check credentials, notifications and a controlled payment before enabling. Live payment acceptance is not complete.',
     'enot_enabled' => 'Accept payments through ENOT.io',
     'enot_attempt_closed' => 'Invoice closed',
-    'enot_recovery_unpaid' => 'Payment has not been confirmed. No coins were credited.'
+    'enot_recovery_unpaid' => 'Payment has not been confirmed. No coins were credited.',
     'enot_recovery_title' => 'ENOT invoice',
     'enot_invoice' => 'Invoice ID',
     'enot_attempt_creating' => 'Creation in progress',
