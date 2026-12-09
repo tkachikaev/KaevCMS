@@ -203,7 +203,7 @@ final class DonationProvidersTest extends TestCase
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => false]);
     }
 
-    public function test_pally_configuration_is_encrypted_and_checkout_is_not_yet_routable(): void
+    public function test_pally_configuration_is_encrypted_and_checkout_can_be_enabled(): void
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
@@ -225,8 +225,10 @@ final class DonationProvidersTest extends TestCase
         $this->get($url)->assertOk()->assertDontSee($credentials['api_token'])->assertDontSee($credentials['signature_token']);
         $this->put($url, [
             'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
-        ])->assertSessionHasErrors('provider');
-        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'pally', 'enabled' => false]);
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'pally', 'enabled' => true]);
+        $this->assertContains('pally', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->put($url, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasNoErrors();
         $this->assertNotContains('pally', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
     }
 

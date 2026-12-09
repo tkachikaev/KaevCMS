@@ -46,7 +46,7 @@ final class DonationPaymentPreparations
             }
             $row = DonationProviderSetting::query()->find($code);
             // FreeKassa test checkouts belong strictly to the admin workflow.
-            if (in_array($code, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments'], true) && $row?->mode !== 'live') {
+            if (in_array($code, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments', 'pally'], true) && $row?->mode !== 'live') {
                 continue;
             }
             if ($row !== null) {
@@ -91,7 +91,7 @@ final class DonationPaymentPreparations
                 throw new ModelNotFoundException;
             }
             $order->bonusSnapshot();
-            if (in_array($providerCode, ['enot', 'lava', 'primepayments'], true) && (! DonationPaymentCheckout::enabled()
+            if (in_array($providerCode, ['enot', 'lava', 'primepayments', 'pally'], true) && (! DonationPaymentCheckout::enabled()
                 || ! DonationPaymentCheckout::allowedForUser($lockedUser))) {
                 throw new LogicException('Deferred checkout is closed.');
             }
@@ -113,7 +113,7 @@ final class DonationPaymentPreparations
                 || ! in_array($order->currency_code, $driver->supportedCurrencies(), true)) {
                 throw new LogicException('Provider not available for this currency.');
             }
-            if (in_array($providerCode, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments'], true) && $row->mode !== 'live') {
+            if (in_array($providerCode, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments', 'pally'], true) && $row->mode !== 'live') {
                 throw new LogicException('Provider test checkout is restricted to administrators.');
             }
             // Check rate was not disabled, but never reprice the existing order.

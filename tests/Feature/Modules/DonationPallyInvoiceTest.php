@@ -8,12 +8,17 @@ use App\Models\User;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
 use Illuminate\Http\Client\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -126,34 +131,30 @@ final class DonationPallyInvoiceTest extends TestCase
         }
     }
 
-    private function prepareInvoice(): DonationPaymentPreparation
+    private function prepareInvoice(bool $withBonus = false): DonationPaymentPreparation
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
         app(DonationSettings::class)->updateVisibility(true, $owner);
         app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
         $settings = app(DonationProviderSettings::class);
-        $settings->save($owner, 'pally', false, 'live', ['RUB'], $this->credentials);
-        // Exercise the A2 service against an isolated fixture; public routing
-        // and activation are covered separately when the callback is connected.
-        DB::table('module_donation_provider_settings')->where('provider_code', 'pally')->update(['enabled' => true]);
-        DB::table('module_donation_live_settings')->where('id', 1)->update(['mode' => 'live']);
+        $settings->save($owner, 'pally', true, 'live', ['RUB'], $this->credentials);
         config([
             'donation-payments.checkout_enabled' => true,
             'donation-payments.callbacks_enabled' => true,
             'donation-payments.credits_enabled' => true,
+            'donation-payments.bonus_quotes_enabled' => true,
             'wallet.enabled_sources.donations' => true,
         ]);
-        $order = app(DonationOrders::class)->createDraft(User::factory()->create(), 'RUB', 1, (string) Str::uuid());
-        $preparation = new DonationPaymentPreparation;
-        $preparation->forceFill([
-            'order_id' => $order->id,
-            'provider_code' => 'pally',
-            'mode' => 'live',
-            'checkout_method' => 'GET',
-            'provider_label' => $order->order_uuid,
-            'payer_amount_minor' => $order->total_minor,
-            'currency_code' => 'RUB',
-        ])->save();
+        app(DonationLiveActivation::class)->update($owner, 'live', null);
+        if ($withBonus) {
+            $bonuses = app(DonationBonusSettings::class);
+            $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '10.28', 'percent' => '100']],
+                $bonuses->read()['snapshot'], $owner);
+        }
+        $user = User::factory()->create();
+        $order = app(DonationOrders::class)->createDraft($user, 'RUB', 1, (string) Str::uuid());
+        $preparation = app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'pally');
         $this->credentials = $settings->credentialsForDriver('pally');
         $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2,
             'https://cms.test/payments/pally/notify', 'https://cms.test/orders');
@@ -227,5 +228,142 @@ final class DonationPallyInvoiceTest extends TestCase
         Http::assertSentCount(2);
         $this->assertDatabaseCount('module_donation_pally_attempts', 1);
         $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+    }
+
+    /**
+     * @param  array<string,mixed>  $changes
+     * @return array<string,mixed>
+     */
+    private function paymentData(array $changes = []): array
+    {
+        return array_replace([
+            'success' => true, 'id' => 'PaymentFixture123', 'bill_id' => self::BILL,
+            'status' => 'SUCCESS', 'amount' => '10.28', 'currency_in' => 'RUB',
+            'refunded_amount' => '0.00', 'refunds' => [], 'chargeback' => [],
+        ], $changes);
+    }
+
+    /** @param array<string,string> $changes */
+    private function notify(array $changes = []): TestResponse
+    {
+        $data = array_replace([
+            'InvId' => $this->intent->orderUuid, 'OutSum' => '10.28', 'CurrencyIn' => 'RUB',
+            'Status' => 'SUCCESS', 'TrsId' => self::BILL, 'Commission' => '0.20',
+            'SignatureValue' => strtoupper(md5('10.28:'.$this->intent->orderUuid.':'.$this->credentials['api_token'])),
+        ], $changes);
+
+        return $this->call('POST', '/payments/pally/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], http_build_query($data));
+    }
+
+    public function test_standard_checkout_and_verified_callback_credit_original_bonus_once_after_provider_is_disabled(): void
+    {
+        $preparation = $this->prepareInvoice(true);
+        $order = $preparation->order;
+        $user = User::query()->findOrFail($order->user_id);
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::response($this->paymentData()),
+        ]);
+        $checkout = app(DonationPaymentCheckout::class);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        Http::assertSentCount(2);
+        $this->notify(['SignatureValue' => str_repeat('0', 32)])->assertStatus(400);
+        Http::assertSentCount(2);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'pally', false, 'live', ['RUB']);
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(false, [], $bonuses->read()['snapshot'], $owner);
+        $this->assertFalse($checkout->available($user, $order));
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 2]);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+        $this->assertDatabaseHas('module_donation_payment_receipts', [
+            'provider_code' => 'pally', 'provider_payment_id' => 'PaymentFixture123', 'status' => 'credited',
+        ]);
+    }
+
+    public function test_payment_api_mismatch_cannot_credit_and_pending_refund_is_not_replayed(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::sequence()
+                ->push($this->paymentData(['bill_id' => 'WrongBill']))
+                ->push($this->paymentData())
+                ->push($this->paymentData(['refunded_amount' => '1.00'])),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'pending']);
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'review']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_browser_return_does_not_confirm_or_credit_payment(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([]);
+        $this->post('/payments/pally/return', ['InvId' => $this->intent->orderUuid, 'OutSum' => '10.28'])
+            ->assertStatus(303)->assertRedirect(route('modules.donations.orders.show', ['orderUuid' => $this->intent->orderUuid]));
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_pally_attempts', 0);
+        $this->assertDatabaseHas('module_donation_orders', ['id' => $preparation->order_id, 'status' => 'draft']);
+    }
+
+    public function test_unknown_bill_requires_manager_and_authenticated_original_shop_search(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'search*' => Http::sequence()
+                ->push(['success' => true, 'data' => []])
+                ->push(['success' => true, 'data' => [['id' => self::BILL]]]),
+            self::API.'status*' => Http::response(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::response($this->paymentData()),
+        ]);
+        try {
+            app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Unknown invoice was opened.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'create_unknown', 'invoice_id' => null]);
+        }
+        $this->notify()->assertStatus(400);
+        Http::assertSentCount(1);
+        $url = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/pally-recovery';
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($auditor, 'admin')->post($url, ['invoice_id' => self::BILL])->assertForbidden();
+        Http::assertSentCount(1);
+        $this->actingAs($owner, 'admin')->post($url, ['invoice_id' => self::BILL])->assertSessionHasErrors('pally_recovery');
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'create_unknown', 'invoice_id' => null]);
+        $this->post($url, ['invoice_id' => self::BILL])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['invoice_id' => self::BILL, 'status' => 'confirmed']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_payment_id' => 'PaymentFixture123', 'status' => 'credited']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_starts_with($request->url(), self::API.'search?')
+            && str_contains($request->url(), 'shop_id='.$this->credentials['shop_id']));
+        Http::assertSentCount(7);
     }
 }

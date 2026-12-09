@@ -166,9 +166,6 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
-        if ($code === 'pally' && $enabled && ! $driver instanceof \KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider) {
-            throw new InvalidArgumentException('Pally checkout is not implemented yet.');
-        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -414,6 +411,25 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
+            if ($code === 'pally' && isset($stored['shop_id'], $credentials['shop_id'])
+                && ($stored['shop_id'] !== $credentials['shop_id']
+                    || ($stored['api_token'] ?? '') !== ($credentials['api_token'] ?? '')
+                    || ($stored['signature_token'] ?? '') !== ($credentials['signature_token'] ?? ''))
+                && Schema::hasTable('module_donation_pally_attempts')
+                && DB::table('module_donation_pally_attempts')->where('shop_id', $stored['shop_id'])
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_pally_attempts.preparation_id')
+                                    ->where('r.provider_code', 'pally')->where('r.status', 'pending');
+                            });
+                    })->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding Pally invoices before changing credentials.');
+            }
+            if ($code === 'pally' && $enabled && ! $this->pallyCheckoutReady()) {
+                throw new InvalidArgumentException('Pally checkout prerequisites are unavailable.');
+            }
             if ($code === 'primepayments' && $enabled && ! $this->primePaymentsCheckoutReady()) {
                 throw new InvalidArgumentException('PrimePayments checkout prerequisites are unavailable.');
             }
@@ -532,7 +548,7 @@ final class DonationProviderSettings
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())
-                || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady())) {
+                || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) || ($code === 'pally' && ! $this->pallyCheckoutReady())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -613,9 +629,24 @@ final class DonationProviderSettings
         }
     }
 
+    private function pallyCheckoutReady(): bool
+    {
+        try {
+            return Schema::hasTable('module_donation_pally_attempts')
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'pally' && ! $this->pallyCheckoutReady()) {
+            return false;
+        }
         if ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) {
             return false;
         }

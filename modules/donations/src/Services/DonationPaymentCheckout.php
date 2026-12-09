@@ -153,6 +153,13 @@ class DonationPaymentCheckout
             app(PrimePaymentsInvoiceOperations::class)->assertOpenable($preparation, $credentials['project_id']);
         }
 
+        if ($preparation->provider_code === 'pally') {
+            if (! $this->providers->isAvailableForLivePayment('pally', $order->currency_code)) {
+                throw new LogicException('Pally checkout is unavailable.');
+            }
+            app(PallyInvoiceOperations::class)->assertOpenable($preparation, $credentials['shop_id']);
+        }
+
         return [$driver, $preparation, $credentials, $intent];
     }
 }

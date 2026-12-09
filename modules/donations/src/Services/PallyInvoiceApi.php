@@ -87,6 +87,94 @@ final class PallyInvoiceApi
         return ['id' => $invoiceId, 'status' => $status, 'active' => $data['active'] ?? true];
     }
 
+    /**
+     * A NORMAL bill has one successful payment. Verify its actual transaction.
+     *
+     * @param  array<string,string>  $credentials
+     * @return array{id:string,paid:bool,review:bool}
+     */
+    public function lookupPayment(PaymentIntent $intent, array $credentials, string $billId, ?string $paymentId = null): array
+    {
+        $this->assertTerms($intent, $credentials);
+        if (! self::validId($billId) || ($paymentId !== null && ! self::validId($paymentId))) {
+            throw new InvalidArgumentException('Invalid Pally payment identity.');
+        }
+        if ($paymentId === null) {
+            $list = $this->request('payments', $credentials, ['id' => $billId, 'per_page' => '50']);
+            if (! is_array($list['data'] ?? null) || ! array_is_list($list['data']) || count($list['data']) > 50) {
+                throw new RuntimeException('Invalid Pally payment list.');
+            }
+            $ids = [];
+            foreach ($list['data'] as $row) {
+                if (! is_array($row) || ($row['bill_id'] ?? null) !== $billId
+                    || ! is_string($row['id'] ?? null) || ! self::validId($row['id'])) {
+                    throw new RuntimeException('Invalid Pally payment list entry.');
+                }
+                if (($row['status'] ?? null) === 'SUCCESS') {
+                    $ids[] = $row['id'];
+                }
+            }
+            if (count($ids) !== 1) {
+                throw new RuntimeException('Pally requires an unambiguous successful payment.');
+            }
+            $paymentId = $ids[0];
+        }
+
+        $payment = $this->request('payment-status', $credentials, [
+            'id' => $paymentId, 'refunds' => '1', 'chargeback' => '1',
+        ]);
+        if (($payment['id'] ?? null) !== $paymentId || ($payment['bill_id'] ?? null) !== $billId
+            || ($payment['currency_in'] ?? null) !== 'RUB'
+            || ! $this->matchesAmount($payment['amount'] ?? null, $intent->amountMinor)
+            || (array_key_exists('shop_id', $payment) && $payment['shop_id'] !== $credentials['shop_id'])
+            || ! in_array($payment['status'] ?? null, ['NEW', 'PROCESS', 'UNDERPAID', 'SUCCESS', 'OVERPAID', 'FAIL'], true)) {
+            throw new RuntimeException('Pally payment does not match the original bill.');
+        }
+        $refunded = $payment['refunded_amount'] ?? null;
+        $refunds = $payment['refunds'] ?? null;
+        $chargeback = $payment['chargeback'] ?? null;
+        if (($refunded !== null && (! is_string($refunded) || preg_match('/\A(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?\z/D', $refunded) !== 1))
+            || ($refunds !== null && ! is_array($refunds))
+            || ($chargeback !== null && ! is_array($chargeback))
+            || ($refunded === null && $refunds === null)) {
+            throw new RuntimeException('Pally refund evidence is unavailable.');
+        }
+        $review = ($refunded !== null && ! $this->matchesAmount($refunded, 0))
+            || ($refunds !== null && $refunds !== []) || ($chargeback !== null && $chargeback !== []);
+
+        return ['id' => $paymentId, 'paid' => $payment['status'] === 'SUCCESS', 'review' => $review];
+    }
+
+    /** @param array<string,string> $credentials */
+    public function assertShopBill(string $id, array $credentials, string $start, string $finish): void
+    {
+        app(PallyProvider::class)->assertConfiguration($credentials, 'live');
+        if (! self::validId($id)) {
+            throw new InvalidArgumentException('Invalid Pally recovery bill.');
+        }
+        $fields = ['shop_id' => $credentials['shop_id'], 'start_date' => $start,
+            'finish_date' => $finish, 'per_page' => '50'];
+        for ($page = 0; $page < 5; $page++) {
+            $result = $this->request('search', $credentials, $fields);
+            if (! is_array($result['data'] ?? null) || ! array_is_list($result['data']) || count($result['data']) > 50) {
+                throw new RuntimeException('Invalid Pally bill list.');
+            }
+            foreach ($result['data'] as $row) {
+                if (is_array($row) && ($row['id'] ?? null) === $id
+                    && (! array_key_exists('shop_id', $row) || $row['shop_id'] === $credentials['shop_id'])) {
+                    return;
+                }
+            }
+            $cursor = $result['meta']['next_cursor'] ?? null;
+            if (! is_string($cursor) || $cursor === '' || strlen($cursor) > 1024 || $cursor === ($fields['cursor'] ?? null)) {
+                break;
+            }
+            $fields['cursor'] = $cursor;
+        }
+
+        throw new RuntimeException('Pally bill not found in the original shop.');
+    }
+
     public static function validId(string $id): bool
     {
         return preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) === 1;
@@ -110,7 +198,7 @@ final class PallyInvoiceApi
         }
     }
 
-    private function matchesAmount(mixed $value, int $minor): bool
+    public function matchesAmount(mixed $value, int $minor): bool
     {
         if (! is_string($value) || preg_match('/\A(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,8}))?\z/D', $value, $parts) !== 1) {
             return false;
@@ -135,9 +223,12 @@ final class PallyInvoiceApi
             $client = Http::acceptJson()->withToken($credentials['api_token'])
                 ->withOptions(['allow_redirects' => false])
                 ->connectTimeout(4)->timeout(8);
-            $response = $operation === 'create'
-                ? $client->asForm()->post(self::API.'create', $fields)
-                : $client->get(self::API.'status', $fields);
+            $response = match ($operation) {
+                'create' => $client->asForm()->post(self::API.'create', $fields),
+                'status', 'payments', 'search' => $client->get(self::API.$operation, $fields),
+                'payment-status' => $client->get('https://pally.info/api/v1/payment/status', $fields),
+                default => throw new LogicException('Unknown Pally API operation.'),
+            };
         } catch (ConnectionException) {
             throw new RuntimeException('Pally connection unavailable.');
         }

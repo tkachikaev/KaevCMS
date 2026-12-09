@@ -44,6 +44,28 @@
             </form>
         @endif
     @endif
+    @if($pallyAttempt !== null)
+        <h3>{{ __('module-donations::messages.pally_invoice_title') }}</h3>
+        <p>{{ __('module-donations::messages.pally_invoice_id') }}: {{ $pallyAttempt->invoice_id ?? '—' }} · {{ __('module-donations::messages.pally_attempt_'.$pallyAttempt->status) }}</p>
+        @if(in_array($pallyAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
+            <p class="admin-field-help">{{ __('module-donations::messages.pally_reconcile_help') }}</p>
+        @elseif($pallyAttempt->status === 'refund_notified')
+            <p class="admin-field-help">{{ __('module-donations::messages.pally_refund_notice') }}</p>
+        @endif
+        @error('pally_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverPally)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.pally.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                @if($pallyAttempt->invoice_id === null)
+                    <div class="form-group">
+                        <label for="pally-recovery-id">{{ __('module-donations::messages.pally_invoice_id') }}</label>
+                        <input id="pally-recovery-id" name="invoice_id" type="text" maxlength="128" autocomplete="off" required>
+                    </div>
+                @endif
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.pally_recovery_start') }}</button>
+            </form>
+        @endif
+    @endif
     @if($primepaymentsAttempt !== null)
         <h3>{{ __('module-donations::messages.primepayments_invoice_title') }}</h3>
         <p>{{ __('module-donations::messages.primepayments_invoice_id') }}: {{ $primepaymentsAttempt->provider_order_id ?? '—' }} · {{ __('module-donations::messages.primepayments_attempt_'.$primepaymentsAttempt->status) }}</p>

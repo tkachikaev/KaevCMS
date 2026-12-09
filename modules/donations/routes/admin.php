@@ -24,6 +24,8 @@ Route::put('/settings', [AdminDonationController::class, 'update'])->name('setti
 Route::put('/limits', [AdminDonationController::class, 'limits'])->name('limits.update');
 Route::post('/rates', [AdminDonationController::class, 'rate'])->name('rates.store');
 Route::get('/orders', [AdminDonationController::class, 'orders'])->name('orders.index');
+Route::post('/orders/{orderUuid}/pally-recovery', [AdminDonationController::class, 'recoverPally'])
+    ->whereUuid('orderUuid')->middleware('throttle:5,1,donations-pally-recovery')->name('orders.pally.recovery');
 Route::post('/orders/{orderUuid}/primepayments-recovery', [AdminDonationController::class, 'recoverPrimePayments'])
     ->whereUuid('orderUuid')->middleware('throttle:5,1,donations-primepayments-recovery')->name('orders.primepayments.recovery');
 Route::post('/orders/{orderUuid}/lava-recovery', [AdminDonationController::class, 'recoverLava'])

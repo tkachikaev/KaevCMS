@@ -2,10 +2,24 @@
     <span class="setup-logo"><img src="{{ asset('assets/modules/pally.png') }}" alt="" width="40" height="40"></span>
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
-        <p class="setup-status" data-status="off" role="status">{{ __('module-donations::messages.provider_status_off') }}</p>
+        @php($pallyActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())
+        <p class="setup-status" data-status="{{ $pallyActive ? 'live' : 'off' }}" role="status">{{ __('module-donations::messages.provider_status_'.($pallyActive ? 'live' : 'off')) }}</p>
     </div>
 </header>
 <p class="setup-card-help">{{ __('module-donations::messages.pally_setup_help') }}</p>
+<section class="setup-card donations-provider-address">
+    <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_notify_title') }}</h3>
+    <div class="setup-copy-row">
+        <input id="pally-callback-url" type="text" readonly value="{{ $webhookUrl }}" spellcheck="false" aria-label="{{ __('module-donations::messages.provider_notification_address') }}" data-donations-select-copy>
+        <button class="button button-secondary" type="button" data-copy-target="#pally-callback-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
+    </div>
+    <p class="admin-field-help">{{ __('module-donations::messages.pally_return_help') }}</p>
+    <div class="setup-copy-row">
+        <input id="pally-return-url" type="text" readonly value="{{ route('payments.pally.return') }}" spellcheck="false" aria-label="{{ __('module-donations::messages.pally_return_help') }}" data-donations-select-copy>
+        <button class="button button-secondary" type="button" data-copy-target="#pally-return-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
+    </div>
+    @if($webhookIsLocal)<p class="setup-warning">{{ __('module-donations::messages.provider_https_warning') }}</p>@endif
+</section>
 @if($errors->has('provider'))<p class="admin-field-error" role="alert">{{ $errors->first('provider') }}</p>@endif
 <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'pally']) }}" class="settings-form setup-form" autocomplete="off">
     @csrf @method('PUT')
@@ -36,7 +50,7 @@
         </fieldset>
     </section>
     <div class="setup-savebar">
-        <input type="hidden" name="enabled" value="0">
+        <x-admin.toggle id="pally-enabled" name="enabled" :label="__('module-donations::messages.pally_enabled')" :checked="$state['enabled']" :disabled="request()->attributes->get('admin_read_only')" />
         @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
     </div>
 </form>

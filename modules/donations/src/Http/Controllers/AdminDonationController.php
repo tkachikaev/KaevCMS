@@ -30,6 +30,7 @@ use KaevCMS\Modules\Donations\Services\DonationWorkspace;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
 use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
+use KaevCMS\Modules\Donations\Services\PallyVerification;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use KaevCMS\Modules\Donations\Services\PayPalManualReconciliation;
 use LogicException;
@@ -180,6 +181,10 @@ final class AdminDonationController extends Controller
             && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
                 ->where('provider_code', 'primepayments')->exists()
             ? DB::table('module_donation_primepayments_attempts')->where('order_uuid', $orderUuid)->first() : null;
+        $pallyAttempt = Schema::hasTable('module_donation_pally_attempts')
+            && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
+                ->where('provider_code', 'pally')->exists()
+            ? DB::table('module_donation_pally_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $paypalAttempts = PayPalAttempt::query()->where('order_id', $order->id)->orderByDesc('id')->get();
         $paypalNotices = DB::table('module_donation_paypal_webhook_events as e')
             ->join('module_donation_paypal_attempts as p', 'p.id', '=', 'e.attempt_id')
@@ -201,6 +206,10 @@ final class AdminDonationController extends Controller
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.enot.recovery', 'POST', $admin),
             'lavaAttempt' => $lavaAttempt,
             'primepaymentsAttempt' => $primepaymentsAttempt,
+            'pallyAttempt' => $pallyAttempt,
+            'canRecoverPally' => $pallyAttempt !== null
+                && ($pallyAttempt->invoice_id !== null || in_array($pallyAttempt->status, ['creating', 'create_unknown'], true))
+                && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.pally.recovery', 'POST', $admin),
             'canRecoverPrimePayments' => $primepaymentsAttempt !== null
                 && ($primepaymentsAttempt->provider_order_id !== null || in_array($primepaymentsAttempt->status, ['creating', 'create_unknown'], true))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.primepayments.recovery', 'POST', $admin),
@@ -252,6 +261,27 @@ final class AdminDonationController extends Controller
         return redirect()->route('admin.module-pages.donations.orders.show', [
             'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
         ])->with('status', __('module-donations::messages.lava_recovery_'.$status));
+    }
+
+    public function recoverPally(string $orderUuid, Request $request, AdminPathSettings $paths,
+        ModuleAdminAuthorizer $access, PallyVerification $verification): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.orders.pally.recovery', 'POST', $admin);
+        try {
+            $id = $request->input('invoice_id');
+            if ($id !== null && ! is_string($id)) {
+                throw new InvalidArgumentException('Invalid Pally recovery ID.');
+            }
+            $status = $id === null ? $verification->recover($orderUuid) : $verification->recoverUnknown($admin, $orderUuid, $id);
+        } catch (\Throwable) {
+            return back()->withErrors(['pally_recovery' => __('module-donations::messages.pally_recovery_failed')]);
+        }
+
+        return redirect()->route('admin.module-pages.donations.orders.show', [
+            'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
+        ])->with('status', __('module-donations::messages.pally_recovery_'.$status));
     }
 
     public function recoverPrimePayments(string $orderUuid, Request $request, AdminPathSettings $paths,

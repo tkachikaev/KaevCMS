@@ -2,16 +2,21 @@
 
 namespace KaevCMS\Modules\Donations\Providers;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\DeferredCheckoutProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\PallyInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\PallyVerification;
 use LogicException;
+use RuntimeException;
 
-/** Merchant configuration and read-only diagnostics. Checkout contract follows separately. */
-final class PallyProvider implements PaymentProvider
+/** Server-created checkout and independently verified payment settlement. */
+final class PallyProvider implements DeferredCheckoutProvider
 {
     public function code(): string
     {
@@ -58,13 +63,48 @@ final class PallyProvider implements PaymentProvider
         }
     }
 
+    public function referenceForOrder(string $orderUuid): string
+    {
+        if (! Str::isUuid($orderUuid) || $orderUuid !== strtolower($orderUuid)) {
+            throw new InvalidArgumentException('Invalid Pally reference.');
+        }
+
+        return $orderUuid;
+    }
+
+    public function referenceFromCallback(ProviderCallback $callback): string
+    {
+        return $this->referenceForOrder(PallyVerification::payload($callback)['InvId']);
+    }
+
+    public function callbackRouteName(): string
+    {
+        return 'payments.pally.notify';
+    }
+
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        $this->assertConfiguration($credentials, 'live');
+        app(PallyInvoiceOperations::class)->assertCheckout($checkout, $intent, $credentials, $reference);
+    }
+
+    public function createServerCheckout(PaymentIntent $intent, array $credentials, DonationPaymentPreparation $preparation): PaymentCheckout
+    {
+        $this->assertConfiguration($credentials, 'live');
+        try {
+            return app(PallyInvoiceOperations::class)->create($preparation, $intent, $credentials);
+        } catch (RuntimeException) {
+            throw new LogicException('Pally checkout requires reconciliation.');
+        }
+    }
+
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
-        throw new LogicException('Pally checkout is not implemented yet.');
+        throw new LogicException('Pally checkout requires a committed deferred invoice.');
     }
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment
     {
-        throw new LogicException('Pally notification verification is not implemented yet.');
+        throw new LogicException('Pally requires its dedicated verification endpoint.');
     }
 }

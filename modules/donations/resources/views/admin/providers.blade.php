@@ -18,7 +18,7 @@
                 'pally' => __('module-donations::messages.pally_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && $provider['code'] !== 'pally'),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && ($provider['code'] !== 'pally' || $pallyAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

@@ -41,6 +41,7 @@ final class AdminDonationProviderController extends Controller
         $enot = collect($providers)->firstWhere('code', 'enot');
         $lava = collect($providers)->firstWhere('code', 'lava');
         $primepayments = collect($providers)->firstWhere('code', 'primepayments');
+        $pally = collect($providers)->firstWhere('code', 'pally');
 
         return view($view, [
             'adminPath' => $paths->path(),
@@ -52,6 +53,8 @@ final class AdminDonationProviderController extends Controller
                 && $settings->localDiagnostic('lava')['state'] === 'local_ok',
             'primepaymentsAccepting' => is_array($primepayments) && $primepayments['enabled'] && DonationPaymentCheckout::enabled()
                 && $settings->localDiagnostic('primepayments')['state'] === 'local_ok',
+            'pallyAccepting' => is_array($pally) && $pally['enabled'] && DonationPaymentCheckout::enabled()
+                && $settings->localDiagnostic('pally')['state'] === 'local_ok',
         ]);
     }
 
