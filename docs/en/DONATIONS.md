@@ -14,6 +14,10 @@ The bundled Donations module sells CMS wallet coins through YooMoney and can exc
 
 No donation-specific `.env` editing or Artisan commands are needed.
 
+## LAVA Business
+
+In the development branch, LAVA supports configuration and connection diagnostics only. Under Donations → Payment systems → LAVA, enter the shop ID, API secret and additional webhook key, then save. **Check connection** queries merchant tariff records using the saved credentials, without creating an invoice or verifying webhook delivery. Only RUB is in scope. Player checkout and payment settlement are blocked until implemented and verified. [API reference](https://developer.lava.ru/).
+
 ## ENOT.io
 
 Check connection retrieves available shop tariffs using saved credentials without creating a payment or proving webhook delivery. The administrator-only test payment panel can create a separate real RUB invoice for 1–1000 rubles; paying it is voluntary, funds reach the merchant, and no game coins are credited. API and signed webhook statuses are shown separately. Refresh uses read-only lookup, never another Create POST. Save credentials first. A public HTTPS callback is required; no separate sandbox is documented. Apply the Donations 1.17.21 database update for test records.

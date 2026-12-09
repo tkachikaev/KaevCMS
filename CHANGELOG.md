@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- LAVA Business: encrypted merchant settings and administrator-only connection diagnostics. Checkout and payment settlement are not available yet.
+
 ## 0.64.0 - 2026-12-09
 
 Includes the unpublished 0.63.1 and 0.63.2 changes. Apply the Donations 1.17.21 module database update before using the new payment features.

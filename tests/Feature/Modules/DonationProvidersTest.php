@@ -10,7 +10,9 @@ use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderRegistry;
@@ -76,6 +78,70 @@ final class DonationProvidersTest extends TestCase
         $this->assertContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
         $service->save($owner, 'enot', false, 'live', ['RUB']);
         $this->assertNotContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+    }
+
+    public function test_lava_credentials_are_private_and_checkout_cannot_be_enabled(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+        $service = app(DonationProviderSettings::class);
+        $credentials = [
+            'shop_id' => '33908637-00e0-4f0d-a27d-d1d87d2f5033',
+            'api_key' => 'lava-api-key',
+            'webhook_key' => 'lava-webhook-key',
+        ];
+        $url = '/admin/extensions/donations/providers/lava';
+        $this->actingAs($owner, 'admin')->put($url, [
+            'enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => $credentials,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($credentials, $service->credentialsForDriver('lava'));
+        $raw = DB::table('module_donation_provider_settings')->where('provider_code', 'lava')->value('credentials_ciphertext');
+        $this->assertStringNotContainsString('lava-api-key', (string) $raw);
+        $this->assertStringNotContainsString('lava-webhook-key', (string) $raw);
+        $this->get($url)->assertOk()->assertDontSee('lava-api-key')->assertDontSee('lava-webhook-key');
+        $this->put($url, [
+            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
+        ])->assertSessionHasErrors('provider');
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
+
+        // Even a corrupted enabled flag cannot make an unfinished provider routable.
+        DB::table('module_donation_provider_settings')->where('provider_code', 'lava')->update(['enabled' => true]);
+        $this->assertFalse($service->isAvailableForLivePayment('lava', 'RUB'));
+        $this->assertNotContains('lava', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+    }
+
+    public function test_lava_connection_probe_is_signed_read_only_and_restricted_to_managers(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        app(DonationProviderSettings::class)->save($owner, 'lava', false, 'live', [], [
+            'shop_id' => '33908637-00e0-4f0d-a27d-d1d87d2f5033',
+            'api_key' => 'lava-api-key',
+            'webhook_key' => 'lava-webhook-key',
+        ]);
+        $endpoint = 'https://api.lava.ru/business/invoice/get-available-tariffs';
+        Http::preventStrayRequests();
+        Http::fake([$endpoint => Http::sequence()
+            ->push(['status' => 200, 'status_check' => true, 'data' => [
+                ['status' => 1, 'service_id' => 'card', 'currency' => 'RUB'],
+            ]])
+            ->push(['status' => 200, 'status_check' => false, 'data' => []])]);
+        $url = '/admin/extensions/donations/providers/lava/check';
+        $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($owner, 'admin')->post($url)->assertSessionHasNoErrors()->assertSessionHas('lava_check');
+
+        $expectedBody = '{"shopId":"33908637-00e0-4f0d-a27d-d1d87d2f5033"}';
+        Http::assertSent(fn (Request $request): bool => $request->url() === $endpoint
+            && $request->method() === 'POST'
+            && $request->body() === $expectedBody
+            && $request->hasHeader('Signature', hash_hmac('sha256', $expectedBody, 'lava-api-key')));
+        Http::assertSentCount(1);
+
+        $this->post($url)->assertSessionHasErrors('lava_check');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
     }
 
     public function test_multiple_independent_provider_configs_encrypted_and_never_echoed(): void

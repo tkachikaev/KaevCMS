@@ -41,15 +41,19 @@ final class LavaInvoiceApi
             throw new RuntimeException('Invalid LAVA API response.');
         }
 
-        if (! is_array($payload) || ($payload['status'] ?? null) !== 200
+        if (
+            ! is_array($payload) || ($payload['status'] ?? null) !== 200
             || ($payload['status_check'] ?? null) !== true
-            || ! is_array($payload['data'] ?? null) || ! array_is_list($payload['data'])) {
+            || ! is_array($payload['data'] ?? null) || ! array_is_list($payload['data'])
+        ) {
             throw new RuntimeException('Invalid LAVA tariffs response.');
         }
 
         foreach ($payload['data'] as $tariff) {
-            if (! is_array($tariff) || ! is_int($tariff['status'] ?? null)
-                || ! is_string($tariff['service_id'] ?? null) || ! is_string($tariff['currency'] ?? null)) {
+            if (
+                ! is_array($tariff) || ! is_int($tariff['status'] ?? null)
+                || ! is_string($tariff['service_id'] ?? null) || ! is_string($tariff['currency'] ?? null)
+            ) {
                 throw new RuntimeException('Invalid LAVA tariff record.');
             }
         }
