@@ -15,9 +15,10 @@
                 'enot' => __('module-donations::messages.enot_description'),
                 'lava' => __('module-donations::messages.lava_description'),
                 'primepayments' => __('module-donations::messages.primepayments_description'),
+                'pally' => __('module-donations::messages.pally_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && $provider['code'] !== 'pally'),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

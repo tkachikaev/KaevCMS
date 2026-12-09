@@ -1,7 +1,7 @@
 @extends('admin.layouts.panel')
 @section('title', __('module-donations::messages.providers_title'))
 @section('description', __('module-donations::messages.providers_admin_description'))
-@section('docs', in_array($driver->code(), ['lava', 'primepayments'], true) ? 'donations-providers' : 'donations-'.$driver->code())
+@section('docs', in_array($driver->code(), ['lava', 'primepayments', 'pally'], true) ? 'donations-providers' : 'donations-'.$driver->code())
 @section('content')
 @include('module-donations::admin.navigation')
 <section class="form-card donations-provider-setup setup-page" data-testid="donations-provider-detail">
@@ -115,6 +115,8 @@
                 @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
             </div>
         </form>
+    @elseif($driver->code() === 'pally')
+        @include('module-donations::admin.pally')
     @elseif($driver->code() === 'primepayments')
         @include('module-donations::admin.primepayments')
     @elseif($driver->code() === 'lava')

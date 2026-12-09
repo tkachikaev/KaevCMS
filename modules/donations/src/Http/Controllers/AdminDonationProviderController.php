@@ -77,7 +77,7 @@ final class AdminDonationProviderController extends Controller
         $wallet = '';
         $publicMerchantId = '';
         $hasSecret = false;
-        if (in_array($providerCode, ['freekassa', 'enot', 'lava', 'primepayments'], true)) {
+        if (in_array($providerCode, ['freekassa', 'enot', 'lava', 'primepayments', 'pally'], true)) {
             try {
                 $merchantField = match ($providerCode) {
                     'freekassa' => 'merchant_id',

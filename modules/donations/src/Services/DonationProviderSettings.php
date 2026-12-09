@@ -166,6 +166,9 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
+        if ($code === 'pally' && $enabled && ! $driver instanceof \KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider) {
+            throw new InvalidArgumentException('Pally checkout is not implemented yet.');
+        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -420,7 +423,7 @@ final class DonationProviderSettings
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
-            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments'], true) && $credentials !== [])) {
+            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments', 'pally'], true) && $credentials !== [])) {
                 if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }

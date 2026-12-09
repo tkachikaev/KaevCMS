@@ -203,6 +203,66 @@ final class DonationProvidersTest extends TestCase
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => false]);
     }
 
+    public function test_pally_configuration_is_encrypted_and_checkout_is_not_yet_routable(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+        $service = app(DonationProviderSettings::class);
+        $url = '/admin/extensions/donations/providers/pally';
+        $credentials = [
+            'shop_id' => 'FixtureShop123',
+            'api_token' => '123|fixture-api-token',
+            'signature_token' => 'fixture-signature-token',
+        ];
+        $this->actingAs($owner, 'admin')->get($url)->assertOk();
+        $this->put($url, [
+            'enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => $credentials,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($credentials, $service->credentialsForDriver('pally'));
+        $ciphertext = DB::table('module_donation_provider_settings')->where('provider_code', 'pally')->value('credentials_ciphertext');
+        $this->assertStringNotContainsString($credentials['api_token'], (string) $ciphertext);
+        $this->assertStringNotContainsString($credentials['signature_token'], (string) $ciphertext);
+        $this->get($url)->assertOk()->assertDontSee($credentials['api_token'])->assertDontSee($credentials['signature_token']);
+        $this->put($url, [
+            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
+        ])->assertSessionHasErrors('provider');
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'pally', 'enabled' => false]);
+        $this->assertNotContains('pally', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+    }
+
+    public function test_pally_probe_uses_saved_shop_and_bearer_token_without_creating_invoices(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $this->actingAs($owner, 'admin');
+        $credentials = ['shop_id' => 'FixtureShop123', 'api_token' => '123|fixture-api-token'];
+        app(DonationProviderSettings::class)->save($owner, 'pally', false, 'live', ['RUB'], $credentials);
+        Http::preventStrayRequests();
+        Http::fake(['https://pally.info/api/v1/bill/search*' => Http::sequence()
+            ->push(['success' => true, 'data' => []])
+            ->push(['success' => false, 'message' => 'private-provider-message'], 403)
+            ->push(['success' => true, 'data' => 'invalid'])]);
+        $url = '/admin/extensions/donations/providers/pally/check';
+        $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($owner, 'admin')->post($url, ['shop_id' => 'forged-shop'])->assertSessionHasNoErrors()->assertSessionHas('pally_check');
+        $this->post($url)->assertSessionHasErrors('pally_check');
+        $this->assertStringNotContainsString('private-provider-message', session('errors')->first('pally_check'));
+        $this->post($url)->assertSessionHasErrors('pally_check');
+        Http::assertSentCount(3);
+        Http::assertSent(function (Request $request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return $request->method() === 'GET'
+                && str_starts_with($request->url(), 'https://pally.info/api/v1/bill/search?')
+                && $request->hasHeader('Authorization', 'Bearer 123|fixture-api-token')
+                && ($query['shop_id'] ?? null) === 'FixtureShop123' && ($query['per_page'] ?? null) === '1';
+        });
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'pally', 'enabled' => false]);
+    }
+
     public function test_multiple_independent_provider_configs_encrypted_and_never_echoed(): void
     {
         $this->fakeDrivers();
