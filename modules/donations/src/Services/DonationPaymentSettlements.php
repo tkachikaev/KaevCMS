@@ -248,7 +248,7 @@ final class DonationPaymentSettlements
     /** Called only by the authenticated PrimePayments merchant API verifier.
      * @param array<string,string> $credentials
      */
-    public function recordVerifiedPrimePayments(VerifiedPayment $payment, array $credentials): string
+    public function recordVerifiedPrimePayments(VerifiedPayment $payment, array $credentials, bool $apiCurrencyConfirmed): string
     {
         $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
@@ -258,11 +258,11 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Invalid PrimePayments recovery evidence.');
         }
 
-        return $this->record($preparation, $payment, 'primepayments-api-verified:'.$payment->providerPaymentId, $credentials);
+        return $this->record($preparation, $payment, 'primepayments-api-verified:'.$payment->providerPaymentId, $credentials, $apiCurrencyConfirmed);
     }
 
     /** @param array<string,string>|null $primePaymentsCredentials */
-    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null): string
+    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
         $driver = $this->registry->get($providerCode);
@@ -275,7 +275,7 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Unknown payment reference.');
         }
 
-        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials): string {
+        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed): string {
             // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             if (in_array($providerCode, ['lava', 'primepayments'], true)) {
@@ -346,6 +346,7 @@ final class DonationPaymentSettlements
                     || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
                     || $verified->currencyCode !== 'RUB' || PrimePaymentsInvoiceApi::canonicalId($verified->providerPaymentId) !== $verified->providerPaymentId
                     || $attempt->provider_order_id !== $verified->providerPaymentId
+                    || (! $primePaymentsApiCurrencyConfirmed && ! in_array($attempt->signed_create_confirmed ?? false, [true, 1, '1'], true))
                     || ! in_array($attempt->status, ['created_unverified', 'created', 'currency_unverified', 'confirmed', 'closed', 'refund_notified'], true)) {
                     throw new InvalidArgumentException('PrimePayments settlement has no matching attempt.');
                 }

@@ -104,7 +104,6 @@ class DonationPaymentCheckout
         }
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->getKey())->first();
         if (! $preparation instanceof DonationPaymentPreparation
-            || $preparation->provider_code === 'primepayments'
             || $preparation->mode !== 'live'
             || ! in_array($preparation->checkout_method, ['GET', 'POST'], true)
             || $preparation->currency_code !== $order->currency_code
@@ -145,6 +144,13 @@ class DonationPaymentCheckout
                 throw new LogicException('LAVA checkout is unavailable.');
             }
             app(LavaInvoiceOperations::class)->assertOpenable($preparation, $credentials['shop_id']);
+        }
+
+        if ($preparation->provider_code === 'primepayments') {
+            if (! $this->providers->isAvailableForLivePayment('primepayments', $order->currency_code)) {
+                throw new LogicException('PrimePayments checkout is unavailable.');
+            }
+            app(PrimePaymentsInvoiceOperations::class)->assertOpenable($preparation, $credentials['project_id']);
         }
 
         return [$driver, $preparation, $credentials, $intent];

@@ -4,16 +4,19 @@ namespace KaevCMS\Modules\Donations\Providers;
 
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\DeferredCheckoutProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\PrimePaymentsInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use LogicException;
+use RuntimeException;
 
-/** Dedicated verification endpoint; public checkout remains blocked pending acceptance. */
-final class PrimePaymentsProvider implements RoutablePaymentProvider
+/** Server-created checkout and authenticated settlement. */
+final class PrimePaymentsProvider implements DeferredCheckoutProvider
 {
     public function code(): string
     {
@@ -27,7 +30,7 @@ final class PrimePaymentsProvider implements RoutablePaymentProvider
 
     public function supportedCurrencies(): array
     {
-        return ['RUB']; // Restrict initial scope until currency reconciliation is proven.
+        return ['RUB'];
     }
 
     public function supportsTestMode(): bool
@@ -81,12 +84,23 @@ final class PrimePaymentsProvider implements RoutablePaymentProvider
 
     public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
     {
-        throw new LogicException('PrimePayments checkout is disabled pending acceptance.');
+        $this->assertConfiguration($credentials, 'live');
+        app(PrimePaymentsInvoiceOperations::class)->assertCheckout($checkout, $intent, $credentials, $reference);
+    }
+
+    public function createServerCheckout(PaymentIntent $intent, array $credentials, DonationPaymentPreparation $preparation): PaymentCheckout
+    {
+        $this->assertConfiguration($credentials, 'live');
+        try {
+            return app(PrimePaymentsInvoiceOperations::class)->create($preparation, $intent, $credentials);
+        } catch (RuntimeException) {
+            throw new LogicException('PrimePayments checkout requires reconciliation.');
+        }
     }
 
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
-        throw new LogicException('PrimePayments checkout is not implemented.');
+        throw new LogicException('PrimePayments checkout requires a committed deferred invoice.');
     }
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment

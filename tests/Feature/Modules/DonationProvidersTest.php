@@ -141,7 +141,7 @@ final class DonationProvidersTest extends TestCase
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
     }
 
-    public function test_primepayments_setup_cannot_enable_checkout_and_keeps_secrets_private(): void
+    public function test_primepayments_can_enable_and_disable_checkout_and_keeps_secrets_private(): void
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
@@ -163,10 +163,13 @@ final class DonationProvidersTest extends TestCase
         $this->get($url)->assertOk()->assertDontSee('prime-api-secret')->assertDontSee('prime-hook-secret');
         $this->put($url, [
             'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
-        ])->assertSessionHasErrors('provider');
-        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => false]);
-        $this->assertFalse($service->isAvailableForLivePayment('primepayments', 'RUB'));
-        DB::table('module_donation_provider_settings')->where('provider_code', 'primepayments')->update(['enabled' => true]);
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => true]);
+        $this->assertTrue($service->isAvailableForLivePayment('primepayments', 'RUB'));
+        $this->assertContains('primepayments', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->put($url, [
+            'enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'],
+        ])->assertSessionHasNoErrors();
         $this->assertFalse($service->isAvailableForLivePayment('primepayments', 'RUB'));
         $this->assertNotContains('primepayments', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
     }

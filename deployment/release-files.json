@@ -405,6 +405,7 @@
         "modules/donations/database/migrations/2026_12_09_120000_create_lava_admin_tests.php",
         "modules/donations/database/migrations/2026_12_09_130000_create_primepayments_invoice_attempts.php",
         "modules/donations/database/migrations/2026_12_09_140000_create_primepayments_admin_tests.php",
+        "modules/donations/database/migrations/2026_12_09_150000_add_primepayments_create_evidence.php",
         "modules/donations/lang/en/messages.php",
         "modules/donations/lang/ru/messages.php",
         "modules/donations/module.json",

@@ -40,6 +40,7 @@ final class AdminDonationProviderController extends Controller
         $providers = $settings->overview();
         $enot = collect($providers)->firstWhere('code', 'enot');
         $lava = collect($providers)->firstWhere('code', 'lava');
+        $primepayments = collect($providers)->firstWhere('code', 'primepayments');
 
         return view($view, [
             'adminPath' => $paths->path(),
@@ -49,6 +50,8 @@ final class AdminDonationProviderController extends Controller
                 && $settings->localDiagnostic('enot')['state'] === 'local_ok',
             'lavaAccepting' => is_array($lava) && $lava['enabled'] && DonationPaymentCheckout::enabled()
                 && $settings->localDiagnostic('lava')['state'] === 'local_ok',
+            'primepaymentsAccepting' => is_array($primepayments) && $primepayments['enabled'] && DonationPaymentCheckout::enabled()
+                && $settings->localDiagnostic('primepayments')['state'] === 'local_ok',
         ]);
     }
 
@@ -126,7 +129,8 @@ final class AdminDonationProviderController extends Controller
             'publicWalletNumber' => $wallet, 'publicMerchantId' => $publicMerchantId,
             'hasNotificationSecret' => $hasSecret,
             'webhookUrl' => $webhookUrl, 'webhookIsLocal' => $webhookIsLocal,
-            'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests'),
+            'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests')
+                && Schema::hasColumn('module_donation_primepayments_admin_tests', 'signed_create_confirmed'),
             'primepaymentsTests' => $providerCode === 'primepayments' && ! $request->attributes->get('admin_read_only') ? app(PrimePaymentsAdminTests::class)->recent($admin) : collect(),
             'lavaTestInstalled' => $providerCode === 'lava' && Schema::hasTable('module_donation_lava_admin_tests'),
             'lavaTests' => $providerCode === 'lava' && ! $request->attributes->get('admin_read_only') ? app(LavaAdminTests::class)->recent($admin) : collect(),

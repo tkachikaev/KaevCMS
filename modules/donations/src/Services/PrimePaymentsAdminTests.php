@@ -51,7 +51,7 @@ final class PrimePaymentsAdminTests
     public function start(Admin $admin, string $key, string $amount): void
     {
         $this->authorize($admin);
-        if (! Schema::hasTable(self::TABLE) || ! Str::isUuid($key)
+        if (! Schema::hasTable(self::TABLE) || ! Schema::hasColumn(self::TABLE, 'signed_create_confirmed') || ! Str::isUuid($key)
             || preg_match('/\A(?:[1-9][0-9]{0,2}|1000)(?:\.[0-9]{1,2})?\z/D', $amount) !== 1
             || DB::transactionLevel() !== 0 || config('donation-payments.callbacks_enabled') !== true) {
             throw new InvalidArgumentException('Invalid PrimePayments test request.');
@@ -116,7 +116,7 @@ final class PrimePaymentsAdminTests
         }
         // Persist the provider ID before any second HTTP request. Never retry Create.
         if (DB::table(self::TABLE)->where('id', $claim['id'])->where('api_status', 'creating')->update([
-            'provider_order_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
+            'provider_order_id' => $invoice['id'], 'checkout_url' => $invoice['url'], 'signed_create_confirmed' => true,
             'api_status' => 'created_unverified', 'updated_at' => now(),
         ]) !== 1) {
             throw new LogicException('PrimePayments test claim changed.');
@@ -148,7 +148,7 @@ final class PrimePaymentsAdminTests
         }
         $id = $this->knownId($test);
         $remote = $this->api->lookup($id, $reference, (int) $test->amount_minor, $credentials);
-        $this->record($test, $credentials, $id, $this->status($remote), null);
+        $this->record($test, $credentials, $id, $this->status($remote, in_array($test->signed_create_confirmed ?? false, [true, 1, '1'], true)), null);
     }
 
     /** @param array<string,string> $data Reserved namespace, routed before any player settlement. */
@@ -182,17 +182,17 @@ final class PrimePaymentsAdminTests
         if (! $paid && ! in_array($remote['status'], ['-1', '-2'], true)) {
             throw new RuntimeException('PrimePayments test cancellation not confirmed.');
         }
-        $this->record($test, $credentials, $id, $this->status($remote), $paid ? 'success' : 'fail');
+        $this->record($test, $credentials, $id, $this->status($remote, in_array($test->signed_create_confirmed ?? false, [true, 1, '1'], true)), $paid ? 'success' : 'fail');
 
         return 'test';
     }
 
     /** @param array{id:string,status:string,currency_confirmed:bool} $remote */
-    private function status(array $remote): string
+    private function status(array $remote, bool $signedCreateConfirmed = false): string
     {
         return match ($remote['status']) {
             '0' => 'created',
-            '1' => $remote['currency_confirmed'] ? 'success' : 'currency_unverified',
+            '1' => ($remote['currency_confirmed'] || $signedCreateConfirmed) ? 'success' : 'currency_unverified',
             '-1' => 'fail',
             '-2' => 'expired',
             '2' => 'refund_pending',

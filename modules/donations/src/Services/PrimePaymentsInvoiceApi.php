@@ -69,7 +69,7 @@ final class PrimePaymentsInvoiceApi
 
     /**
      * Status lookup requires a known provider ID; innerID is not a lookup key.
-     * Missing currency in the documented response is NOT independent currency proof.
+     * Missing currency is expected; callers may rely on the original authenticated signed Create binding, never an unbound recovered ID.
      *
      * @param  array<string,string>  $credentials
      * @return array{id:string,status:string,currency_confirmed:bool}

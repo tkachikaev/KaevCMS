@@ -15,6 +15,9 @@ use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -52,25 +55,17 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $this->actingAs($owner, 'admin');
         app(DonationSettings::class)->updateVisibility(true, $owner);
         app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
-        app(DonationProviderSettings::class)->save($owner, 'primepayments', false, 'live', ['RUB'], $this->credentials);
+        app(DonationProviderSettings::class)->save($owner, 'primepayments', true, 'live', ['RUB'], $this->credentials);
         config([
             'donation-payments.checkout_enabled' => true,
             'donation-payments.callbacks_enabled' => true,
             'donation-payments.credits_enabled' => true,
             'wallet.enabled_sources.donations' => true,
         ]);
-        // Exercise the internal engine only, with disposable synthetic state.
-        // The actual provider still refuses public checkout and activation.
-        DB::table('module_donation_provider_settings')->where('provider_code', 'primepayments')->update(['enabled' => true]);
-        DB::table('module_donation_live_settings')->where('id', 1)->update(['mode' => 'live']);
+        app(DonationLiveActivation::class)->update($owner, 'live', null);
         $user = User::factory()->create(['email' => 'player@example.test', 'email_verified_at' => now()]);
         $order = app(DonationOrders::class)->createDraft($user, 'RUB', 1, (string) Str::uuid());
-        $this->preparation = new DonationPaymentPreparation;
-        $this->preparation->forceFill([
-            'order_id' => $order->id, 'provider_code' => 'primepayments', 'mode' => 'live',
-            'checkout_method' => 'GET', 'provider_label' => $order->order_uuid,
-            'payer_amount_minor' => $order->total_minor, 'currency_code' => 'RUB',
-        ])->save();
+        $this->preparation = app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'primepayments');
         $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2, '', '');
         Http::preventStrayRequests();
     }
@@ -120,6 +115,40 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         Http::assertSentCount(2);
         $this->assertDatabaseHas('module_donation_primepayments_attempts', ['status' => 'created', 'provider_order_id' => '7654321']);
         $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_public_checkout_and_signed_create_allow_documented_currencyless_status(): void
+    {
+        $order = $this->preparation->order;
+        $user = User::query()->findOrFail($order->user_id);
+        $checkout = app(DonationPaymentCheckout::class);
+        Http::fake([self::API => Http::sequence()
+            ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
+            ->push($this->status())
+            ->push($this->status(['pay_status' => '1', 'currency' => 'USD']))
+            ->push($this->status(['pay_status' => '1']))
+            ->push($this->status(['pay_status' => '1']))]);
+
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('module_donation_primepayments_attempts', [
+            'provider_order_id' => '7654321', 'signed_create_confirmed' => true, 'status' => 'created',
+        ]);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'primepayments', false, 'live', ['RUB'], []);
+        $this->assertFalse($checkout->available($user, $order));
+        // Switching off new payments never drops already issued payment evidence.
+        $this->notify()->assertOk()->assertSeeText('OK');
+        $this->notify()->assertOk();
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+        Http::assertSentCount(5);
     }
 
     public function test_uncertain_create_is_durable_and_not_retried(): void

@@ -17,7 +17,7 @@
                 'primepayments' => __('module-donations::messages.primepayments_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

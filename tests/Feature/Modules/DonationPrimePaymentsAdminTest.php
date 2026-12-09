@@ -116,7 +116,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
         $this->assertIsolated();
     }
 
-    public function test_api_and_webhook_are_separate_and_missing_currency_is_visible(): void
+    public function test_api_and_webhook_are_separate_and_signed_create_confirms_currency(): void
     {
         Http::fake([self::API => Http::sequence()
             ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
@@ -140,7 +140,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
             'CONTENT_TYPE' => 'application/x-www-form-urlencoded',
         ], http_build_query($fields))->assertOk()->assertSeeText('OK');
         $this->assertDatabaseHas('module_donation_primepayments_admin_tests', [
-            'api_status' => 'currency_unverified', 'webhook_status' => 'success',
+            'api_status' => 'success', 'webhook_status' => 'success', 'signed_create_confirmed' => true,
         ]);
         $url = self::PATH.'/'.$this->reference.'/refresh';
         $this->post($url)->assertSessionHasNoErrors();

@@ -16,7 +16,7 @@ use KaevCMS\Modules\Donations\Models\DonationSetting;
 use LogicException;
 use RuntimeException;
 
-/** Internal invoice engine. A2 deliberately has no public checkout route or wallet access. */
+/** Deferred invoice creation. Only settlement may credit wallets. */
 final class PrimePaymentsInvoiceOperations
 {
     private const TABLE = 'module_donation_primepayments_attempts';
@@ -26,6 +26,51 @@ final class PrimePaymentsInvoiceOperations
         private readonly DonationProviderSettings $settings,
         private readonly AuditLogger $audit,
     ) {}
+
+    /** Read-only gate: a page render must never create a remote invoice. */
+    public function assertOpenable(DonationPaymentPreparation $preparation, string $projectId): void
+    {
+        $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->first();
+        if ($attempt === null) {
+            return;
+        }
+        if ($attempt->project_id !== $projectId || $attempt->status !== 'created'
+            || $attempt->order_uuid !== $preparation->provider_label
+            || (int) $attempt->amount_minor !== $preparation->payer_amount_minor
+            || $attempt->currency_code !== $preparation->currency_code
+            || PrimePaymentsInvoiceApi::canonicalId($attempt->provider_order_id) === null
+            || ! is_string($attempt->checkout_url) || ! PrimePaymentsInvoiceApi::validCheckoutUrl($attempt->checkout_url)
+            || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()) {
+            throw new LogicException('PrimePayments invoice requires reconciliation or has expired.');
+        }
+    }
+
+    /** @param array<string,string> $credentials */
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        $order = DonationOrder::query()->where('order_uuid', $reference)->firstOrFail();
+        $order->bonusSnapshot();
+        $user = User::query()->whereKey($order->user_id)->firstOrFail();
+        $prepared = DonationPaymentPreparation::query()->where('order_id', $order->id)->firstOrFail();
+        $attempt = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->first();
+        if (! $user->is_active || ! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
+            || ! app(DonationSettings::class)->isVisibleToPlayers()
+            || ! $this->settings->isAvailableForLivePayment('primepayments', $order->currency_code)
+            || $this->settings->credentialsForDriver('primepayments') !== $credentials
+            || $reference !== $intent->orderUuid || $prepared->provider_code !== 'primepayments'
+            || $prepared->mode !== 'live' || $prepared->provider_label !== $reference || $prepared->checkout_method !== 'GET'
+            || $prepared->payer_amount_minor !== $order->total_minor || $prepared->currency_code !== $order->currency_code
+            || $intent->amountMinor !== $order->total_minor || $intent->currencyCode !== $order->currency_code
+            || $intent->currencyExponent !== $order->exponent || $intent->coins !== $order->coins
+            || $order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
+            || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->exists()
+            || $attempt === null || $checkout->method !== 'GET' || $checkout->fields !== []
+            || $checkout->providerPaymentId === null || $attempt->provider_order_id !== $checkout->providerPaymentId
+            || $attempt->checkout_url !== $checkout->redirectUrl) {
+            throw new LogicException('Untrusted or unavailable PrimePayments checkout.');
+        }
+        $this->assertOpenable($prepared, $credentials['project_id']);
+    }
 
     /** @param array<string,string> $credentials */
     public function create(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials): PaymentCheckout
@@ -43,9 +88,10 @@ final class PrimePaymentsInvoiceOperations
             $order->bonusSnapshot();
             $email = (string) $user->email;
             $this->api->assertTerms($intent, $credentials, $email);
-            if (! $user->is_active || $user->email_verified_at === null
+            if (! $user->is_active
                 || ! DonationPaymentCheckout::enabled() || ! DonationPaymentCheckout::allowedForUser($user)
                 || ! app(DonationSettings::class)->isVisibleToPlayers()
+                || ! $this->settings->isAvailableForLivePayment('primepayments', $order->currency_code)
                 || ! in_array($provider->getRawOriginal('enabled'), [true, 1, '1'], true)
                 || $provider->mode !== 'live' || ! in_array('RUB', $provider->currency_codes ?? [], true)
                 || $this->settings->credentialsForDriver('primepayments') !== $credentials
@@ -105,7 +151,7 @@ final class PrimePaymentsInvoiceOperations
         // Save the provider ID BEFORE the second network request. Even if the
         // URL or subsequent API lookup fails, known evidence is not discarded.
         if (DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')->update([
-            'provider_order_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
+            'provider_order_id' => $invoice['id'], 'checkout_url' => $invoice['url'], 'signed_create_confirmed' => true,
             'status' => 'created_unverified', 'updated_at' => now(),
         ]) !== 1) {
             throw new LogicException('PrimePayments invoice claim changed.');
@@ -142,10 +188,11 @@ final class PrimePaymentsInvoiceOperations
         $user = User::query()->whereKey($order->user_id)->firstOrFail();
         $provider = DonationProviderSetting::query()->whereKey('primepayments')->firstOrFail();
         if ($order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
-            || ! $user->is_active || $user->email_verified_at === null || ! DonationPaymentCheckout::enabled()
+            || ! $user->is_active || ! DonationPaymentCheckout::enabled()
             || ! DonationPaymentCheckout::allowedForUser($user) || ! app(DonationSettings::class)->isVisibleToPlayers()
             || ! in_array($provider->getRawOriginal('enabled'), [true, 1, '1'], true) || $provider->mode !== 'live'
             || ! in_array('RUB', $provider->currency_codes ?? [], true)
+            || $this->settings->isAvailableForLivePayment('primepayments', $order->currency_code) === false
             || $this->settings->credentialsForDriver('primepayments') !== $credentials
             || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->exists()) {
             throw new LogicException('PrimePayments checkout is no longer available.');

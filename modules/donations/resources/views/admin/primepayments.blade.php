@@ -2,7 +2,8 @@
     <span class="setup-logo"><img src="{{ asset('assets/modules/primepayments.png') }}" alt="" width="40" height="40"></span>
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
-        <p class="setup-status" data-status="off" role="status">{{ __('module-donations::messages.provider_status_off') }}</p>
+        @php($primepaymentsActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())
+        <p class="setup-status" data-status="{{ $primepaymentsActive ? 'live' : 'off' }}" role="status">{{ __('module-donations::messages.provider_status_'.($primepaymentsActive ? 'live' : 'off')) }}</p>
     </div>
 </header>
 <p class="setup-card-help">{{ __('module-donations::messages.primepayments_setup_only') }}</p>
@@ -18,8 +19,6 @@
 <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'primepayments']) }}" class="settings-form setup-form" autocomplete="off">
     @csrf @method('PUT')
     <input type="hidden" name="mode" value="live">
-    <input type="hidden" name="enabled" value="0">
-    <input type="hidden" name="currency_codes[]" value="RUB">
     <section class="setup-card">
         <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_credentials_title') }}</h3>
         <div class="donations-provider-fields">
@@ -33,11 +32,21 @@
                 </div>
             @endforeach
         </div>
-        <p class="admin-field-help">{{ __('module-donations::messages.primepayments_currency_help') }}</p>
     </section>
-    @unless(request()->attributes->get('admin_read_only'))
-        <div class="setup-savebar"><button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button></div>
-    @endunless
+    <section class="setup-card">
+        <fieldset class="setup-chips">
+            <legend>{{ __('module-donations::messages.provider_checkout_currencies') }}</legend>
+            <div class="setup-chip-list">
+                @foreach($availableCurrencies as $code)
+                    <label class="setup-chip"><input type="checkbox" name="currency_codes[]" value="{{ $code }}" @checked(in_array($code, $state['currency_codes'], true)) @disabled(request()->attributes->get('admin_read_only'))><span>{{ $code }}</span></label>
+                @endforeach
+            </div>
+        </fieldset>
+    </section>
+    <div class="setup-savebar">
+        <x-admin.toggle id="primepayments-enabled" name="enabled" :label="__('module-donations::messages.primepayments_enabled')" :checked="$state['enabled']" :disabled="request()->attributes->get('admin_read_only')" />
+        @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
+    </div>
 </form>
 @unless(request()->attributes->get('admin_read_only'))
     @include('module-donations::admin.primepayments-tests')

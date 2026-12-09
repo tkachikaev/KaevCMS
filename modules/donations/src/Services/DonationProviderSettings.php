@@ -74,7 +74,7 @@ final class DonationProviderSettings
             $result[] = [
                 'code' => $code,
                 'name' => $driver->name(),
-                'enabled' => $code !== 'primepayments' && $row !== null && $row->getRawOriginal('enabled') !== null
+                'enabled' => $row !== null && $row->getRawOriginal('enabled') !== null
                     && in_array($row->getRawOriginal('enabled'), [true, 1, '1'], true),
                 'mode' => $row?->mode === 'live' ? 'live' : 'test',
                 'currency_codes' => is_array($row?->currency_codes) ? $row->currency_codes : [],
@@ -166,9 +166,6 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
-        if ($code === 'primepayments' && $enabled) {
-            throw new InvalidArgumentException('PrimePayments checkout is not implemented.');
-        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -414,6 +411,9 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
+            if ($code === 'primepayments' && $enabled && ! $this->primePaymentsCheckoutReady()) {
+                throw new InvalidArgumentException('PrimePayments checkout prerequisites are unavailable.');
+            }
             if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
                 throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');
             }
@@ -528,7 +528,8 @@ final class DonationProviderSettings
                 || ($row->mode === 'test' && ! $driver->supportsTestMode())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
-            if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())) {
+            if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())
+                || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -542,9 +543,6 @@ final class DonationProviderSettings
                 }
             }
             $driver->assertConfiguration($credentials, (string) $row->mode);
-            if ($code === 'primepayments') {
-                return ['state' => 'disabled', 'matched_currencies' => []];
-            }
             $supported = $driver->supportedCurrencies();
             $currencies = $row->getAttribute('currency_codes') ?? [];
             if (! is_array($currencies) || $currencies === []
@@ -598,10 +596,24 @@ final class DonationProviderSettings
         }
     }
 
+    /** Same local readiness policy as LAVA; no mandatory remote acceptance flag. */
+    private function primePaymentsCheckoutReady(): bool
+    {
+        try {
+            return Schema::hasTable('module_donation_primepayments_attempts')
+                && Schema::hasColumn('module_donation_primepayments_attempts', 'signed_create_confirmed')
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
-        if ($code === 'primepayments') {
+        if ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) {
             return false;
         }
         if ($code === 'lava' && ! $this->lavaCheckoutReady()) {

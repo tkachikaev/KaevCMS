@@ -248,9 +248,11 @@ final class PrimePaymentsVerification
 
             return 'unpaid';
         }
-        // In the published API example currency is absent, and the callback
-        // signature does not cover it. Never treat a claimed RUB as proof.
-        if (! $remote['currency_confirmed']) {
+        // getOrderInfo is scoped to the merchant and the exact invoice created
+        // with signed RUB terms. A missing currency field is normal for API v2.
+        // A manually recovered ID has no signed Create response binding and needs
+        // explicit API currency proof. A conflicting returned currency is rejected by lookup().
+        if (! $remote['currency_confirmed'] && ! in_array($attempt->signed_create_confirmed ?? false, [true, 1, '1'], true)) {
             $this->mark($order, $preparation, $id, $credentials, 'currency_unverified');
             if ($expectPaid) {
                 throw new RuntimeException('PrimePayments currency is not independently confirmed.');
@@ -263,7 +265,7 @@ final class PrimePaymentsVerification
         }
         $payment = new VerifiedPayment($order->order_uuid, $id, 'received_unsettled', 'RUB', $order->total_minor);
 
-        return app(DonationPaymentSettlements::class)->recordVerifiedPrimePayments($payment, $credentials);
+        return app(DonationPaymentSettlements::class)->recordVerifiedPrimePayments($payment, $credentials, $remote['currency_confirmed']);
     }
 
     /** @param array<string,string> $credentials */
