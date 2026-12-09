@@ -504,4 +504,75 @@ final class DonationAntilopayInvoiceTest extends TestCase
             $this->assertDatabaseCount($isolated, 0);
         }
     }
+
+    public function test_one_failed_refund_does_not_release_another_unresolved_refund(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $first = ['refund_id' => 'FirstRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'FAIL'];
+        $second = ['refund_id' => 'SecondRefund', 'payment_id' => self::ID, 'amount' => '2.00', 'status' => 'FAIL'];
+        $firstPending = array_replace($first, ['status' => 'PENDING']);
+        $secondPending = array_replace($second, ['status' => 'PENDING']);
+        Http::fake(function (Request $request) use ($first, $second, $firstPending, $secondPending) {
+            static $checks = 0;
+            if ($request->url() === self::API.'create') {
+                return Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]);
+            }
+            if ($request->url() === self::API.'check') {
+                return Http::response(match ($checks++) {
+                    0 => $this->status(),
+                    1 => array_replace($this->status('SUCCESS'), ['refunds' => [$firstPending, $secondPending]]),
+                    2 => array_replace($this->status('SUCCESS'), ['refunds' => [$first, $secondPending]]),
+                    default => array_replace($this->status('SUCCESS'), ['refunds' => [$first, $second]]),
+                });
+            }
+            $this->assertSame('https://lk.antilopay.com/api/v1/refund/check', $request->url());
+
+            return Http::response($request['refund_id'] === $first['refund_id'] ? $first : $second);
+        });
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertOk();
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->refundNotify($first)->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'reversal_pending']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->refundNotify($second)->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_admin_test_persists_claim_and_payment_id_before_independent_http(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'antilopay', false, 'live', ['RUB'], $this->credentials);
+        config(['donation-payments.callbacks_enabled' => true]);
+        URL::forceRootUrl('https://cms.test');
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'antilopay-test-'.$key;
+        $this->intent = new PaymentIntent($reference, 0, 'RUB', 1028, 2, '', '');
+        $table = 'module_donation_antilopay_admin_tests';
+        Http::fake(function (Request $request) use ($table, $reference) {
+            $this->assertSame(0, DB::transactionLevel());
+            if ($request->url() === self::API.'create') {
+                $this->assertDatabaseHas($table, ['reference' => $reference, 'api_status' => 'creating', 'payment_id' => null]);
+                $this->assertSame($reference, $request['order_id']);
+                $this->assertSame('https://cms.test', rtrim((string) $request['success_url'], '/'));
+
+                return Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]);
+            }
+            $this->assertSame(self::API.'check', $request->url());
+            $this->assertDatabaseHas($table, ['reference' => $reference, 'payment_id' => self::ID, 'api_status' => 'created_unverified']);
+
+            return Http::response($this->status());
+        });
+        $path = '/admin/extensions/donations/providers/antilopay/test';
+        $form = ['request_key' => $key, 'amount' => '10.28'];
+        $this->post($path, $form)->assertSessionHasNoErrors();
+        $this->post($path, $form)->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas($table, ['reference' => $reference, 'payment_id' => self::ID, 'api_status' => 'created', 'webhook_status' => null]);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
 }

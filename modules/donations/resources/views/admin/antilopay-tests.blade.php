@@ -33,8 +33,11 @@
                 <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.antilopay_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.antilopay_invoice_id') }}: {{ $test->payment_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.antilopay_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.antilopay_test_state_'.$test->webhook_status) : '—' }}</p>
-                @if($test->payment_id === null)<p class="admin-field-help">{{ __('module-donations::messages.antilopay_reconcile_help') }}</p>@endif
-                @if($test->api_status === 'created' && $test->checkout_url === null)<p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_link_unavailable') }}</p>@endif
+                @if($test->payment_id === null)
+                    <p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_reference') }}: {{ $test->reference }}</p>
+                    <p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_reconcile_help') }}</p>
+                @endif
+                @if($test->api_status === 'created_unverified' && $test->payment_id !== null && $test->checkout_url === null)<p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_link_unavailable') }}</p>@endif
                 <div class="setup-copy-row">
                     @if($test->project_id === $publicMerchantId && $test->api_status === 'created' && is_string($test->checkout_url) && is_string($test->payment_id) && \KaevCMS\Modules\Donations\Services\AntilopayInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())
                         <a class="button button-secondary" href="{{ $test->checkout_url }}" target="_blank" rel="noopener noreferrer">{{ __('module-donations::messages.antilopay_test_open') }}</a>

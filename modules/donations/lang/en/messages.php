@@ -782,6 +782,8 @@ return [
     'paypal_live_credentials_title' => 'Live credentials',
     'paypal_sandbox_credentials_note' => 'Checking without real money needs separate test (Sandbox) credentials. Enter them in the Test window; they are not used in live mode.',
     'provider_not_ready' => 'Settings are saved, but payments are still closed: the site is not ready for live payments (HTTPS, production mode, database). See the Payment systems page.',
+    'antilopay_test_reference' => 'Test reference',
+    'antilopay_test_reconcile_help' => 'Check the original test invoice instead of creating a replacement.',
     'antilopay_test_payment' => 'Test payment',
     'antilopay_test_help' => 'Real merchant invoice, not a sandbox. Funds reach the merchant; no coins are credited. Save credentials first. The minimum amount depends on the project. Return to this card after paying.',
     'antilopay_test_amount' => 'Amount, RUB',
