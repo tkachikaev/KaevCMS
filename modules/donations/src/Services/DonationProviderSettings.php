@@ -405,6 +405,15 @@ final class DonationProviderSettings
                     })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments invoices before changing credentials.');
             }
+            if ($code === 'primepayments' && isset($stored['project_id'], $credentials['project_id'])
+                && ($stored['project_id'] !== $credentials['project_id']
+                    || ($stored['secret_1'] ?? '') !== ($credentials['secret_1'] ?? '')
+                    || ($stored['secret_2'] ?? '') !== ($credentials['secret_2'] ?? ''))
+                && Schema::hasTable('module_donation_primepayments_admin_tests')
+                && DB::table('module_donation_primepayments_admin_tests')->where('project_id', $stored['project_id'])
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
+            }
             if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
                 throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');
             }

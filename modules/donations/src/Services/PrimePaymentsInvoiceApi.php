@@ -24,9 +24,11 @@ final class PrimePaymentsInvoiceApi
     public function assertTerms(PaymentIntent $intent, array $credentials, string $email): void
     {
         app(PrimePaymentsProvider::class)->assertConfiguration($credentials, 'live');
-        if (! Str::isUuid($intent->orderUuid) || $intent->orderUuid !== strtolower($intent->orderUuid)
+        $test = self::isTestReference($intent->orderUuid);
+        if (! self::validReference($intent->orderUuid)
             || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
-            || $intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS
+            || ($test ? ($intent->coins !== 0 || $intent->amountMinor < 100 || $intent->amountMinor > 100000)
+                : ($intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS))
             || $intent->amountMinor < 1 || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
             || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             throw new InvalidArgumentException('Invalid PrimePayments invoice terms.');
@@ -46,11 +48,15 @@ final class PrimePaymentsInvoiceApi
         $action = 'initPayment';
         $project = $credentials['project_id'];
         // Do not request directPay or choose a payment channel; stay at the merchant checkout.
-        $data = $this->post([
+        $fields = [
             'action' => $action, 'project' => $project, 'sum' => $sum,
             'currency' => 'RUB', 'innerID' => $intent->orderUuid, 'email' => $email,
             'sign' => md5($credentials['secret_1'].$action.$project.$sum.'RUB'.$intent->orderUuid.$email),
-        ]);
+        ];
+        if (self::isTestReference($intent->orderUuid)) {
+            $fields['needFailNotice'] = '1'; // Documented optional cancellation notification for diagnostics.
+        }
+        $data = $this->post($fields);
         $id = self::canonicalId($data['order_id'] ?? null);
         if ($id === null) {
             throw new RuntimeException('PrimePayments did not return a valid order identifier.');
@@ -71,7 +77,7 @@ final class PrimePaymentsInvoiceApi
     public function lookup(string $id, string $reference, int $amountMinor, array $credentials): array
     {
         app(PrimePaymentsProvider::class)->assertConfiguration($credentials, 'live');
-        if (self::canonicalId($id) !== $id || ! Str::isUuid($reference) || $reference !== strtolower($reference)
+        if (self::canonicalId($id) !== $id || ! self::validReference($reference)
             || $amountMinor < 1 || $amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS) {
             throw new InvalidArgumentException('Invalid PrimePayments lookup terms.');
         }
@@ -107,6 +113,22 @@ final class PrimePaymentsInvoiceApi
         return $this->money->format($minor, 2) === $parts[1].'.'.str_pad($parts[2] ?? '', 2, '0');
     }
 
+    public static function isTestReference(string $reference): bool
+    {
+        return str_starts_with($reference, 'primepayments-test-')
+            && self::validPlayerReference(substr($reference, strlen('primepayments-test-')));
+    }
+
+    public static function validReference(string $reference): bool
+    {
+        return self::validPlayerReference($reference) || self::isTestReference($reference);
+    }
+
+    private static function validPlayerReference(string $reference): bool
+    {
+        return Str::isUuid($reference) && $reference === strtolower($reference);
+    }
+
     public static function canonicalId(mixed $value): ?string
     {
         return (is_string($value) || is_int($value)) && preg_match('/\A[1-9][0-9]{0,19}\z/D', (string) $value) === 1
@@ -126,9 +148,7 @@ final class PrimePaymentsInvoiceApi
             && ($parts['host'] ?? null) === 'pay.primepayments.io'
             && ! isset($parts['user']) && ! isset($parts['pass'])
             && ! isset($parts['port']) && ! isset($parts['fragment'])
-            && preg_match('~\A/API/v2//?[A-Za-z0-9._/-]+\z~D', (string) ($parts['path'] ?? '')) === 1
-            && ! in_array('..', explode('/', (string) $parts['path']), true)
-            && ! in_array('.', explode('/', (string) $parts['path']), true);
+            && in_array($parts['path'] ?? null, ['/API/v2/order_page.html', '/API/v2//order_page.html'], true);
     }
 
     /**

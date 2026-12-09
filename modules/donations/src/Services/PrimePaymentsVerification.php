@@ -58,7 +58,7 @@ final class PrimePaymentsVerification
             $data[$key] = $value;
         }
         $reference = $data['innerID'] ?? '';
-        if (! Str::isUuid($reference) || $reference !== strtolower($reference)
+        if (! PrimePaymentsInvoiceApi::validReference($reference)
             || PrimePaymentsInvoiceApi::canonicalId($data['orderID'] ?? null) === null
             || PrimePaymentsInvoiceApi::canonicalId($data['project'] ?? null) === null
             || ! in_array($data['action'] ?? '', ['order_payed', 'order_cancel'], true)
@@ -72,7 +72,7 @@ final class PrimePaymentsVerification
     /** @param array<string,string> $data
      * @param array<string,string> $credentials
      */
-    private function assertSignature(array $data, array $credentials): void
+    public static function assertSignature(array $data, array $credentials): void
     {
         app(PrimePaymentsProvider::class)->assertConfiguration($credentials, 'live');
         if ($data['project'] !== $credentials['project_id']) {
@@ -132,8 +132,11 @@ final class PrimePaymentsVerification
     public function receive(ProviderCallback $callback): string
     {
         $data = self::payload($callback);
+        if (PrimePaymentsInvoiceApi::isTestReference($data['innerID'])) {
+            return app(PrimePaymentsAdminTests::class)->receive($data);
+        }
         $credentials = $this->settings->credentialsForDriver('primepayments');
-        $this->assertSignature($data, $credentials);
+        self::assertSignature($data, $credentials);
         [$order, $preparation, $attempt] = $this->terms($data['innerID'], $credentials);
         if ($attempt->provider_order_id !== $data['orderID']) {
             throw new InvalidArgumentException('PrimePayments notification invoice mismatch.');

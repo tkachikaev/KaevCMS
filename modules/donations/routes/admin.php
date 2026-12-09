@@ -67,6 +67,10 @@ Route::post('/providers/lava/test/{reference}/refresh', [AdminLavaController::cl
     ->where('reference', 'lava-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-lava-refresh')->name('providers.lava.test.refresh');
 Route::post('/providers/primepayments/check', [AdminPrimePaymentsController::class, 'check'])
     ->middleware('throttle:5,1,donations-primepayments-check')->name('providers.primepayments.check');
+Route::post('/providers/primepayments/test', [AdminPrimePaymentsController::class, 'start'])
+    ->middleware('throttle:5,1,donations-primepayments-test')->name('providers.primepayments.test.start');
+Route::post('/providers/primepayments/test/{reference}/refresh', [AdminPrimePaymentsController::class, 'refresh'])
+    ->where('reference', 'primepayments-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-primepayments-refresh')->name('providers.primepayments.test.refresh');
 Route::get('/providers/{providerCode}', [AdminDonationProviderController::class, 'show'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.show');
 Route::put('/providers/activation', [AdminDonationProviderController::class, 'updateActivation'])->name('providers.activation.update');
 Route::put('/providers/{providerCode}', [AdminDonationProviderController::class, 'update'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.update');

@@ -34,7 +34,7 @@ final class DonationPaymentPreparations
     {
         $result = [];
         foreach ($this->registry->all() as $code => $driver) {
-            if (! $driver instanceof RoutablePaymentProvider) {
+            if ($code === 'primepayments' || ! $driver instanceof RoutablePaymentProvider) {
                 continue; // Unreviewed drivers cannot prepare payments.
             }
             if ($code === 'paypal' && app(DonationLiveActivation::class)->state()['mode'] !== 'live') {
