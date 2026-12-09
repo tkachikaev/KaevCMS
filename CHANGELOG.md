@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- ENOT: protected connection settings and administrative provider card; player payments remain unavailable.
+- Donations 1.17.20: ENOT connection settings, exact-decimal invoice API and durable single-create claims; player payments remain unavailable. Apply the module database update.
 
 - User web inventory administration: item catalogue and icons, audited grants and withdrawals, with immutable original rewards and delivery protection.
 
