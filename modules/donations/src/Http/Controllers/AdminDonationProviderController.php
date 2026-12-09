@@ -352,12 +352,23 @@ final class AdminDonationProviderController extends Controller
                 $proxies = $request->exists('callback_proxy_ips')
                     ? FreeKassaCallbackSecurity::parseSubmitted($request->input('callback_proxy_ips') ?? '', true) : null;
             }
+            $clearSignature = $request->input('clear_pally_signature', '0');
+            if (! in_array($clearSignature, ['0', '1', 0, 1], true)) {
+                throw new InvalidArgumentException('Invalid signature reset.');
+            }
             $settings->save($admin, $providerCode, (string) $enabled === '1', $mode,
-                $codes, $credentials, $senders, $proxies);
+                $codes, $credentials, $senders, $proxies, (string) $clearSignature === '1');
             $opened = (string) $enabled !== '1' || $mode !== 'live'
                 || app(DonationLiveActivation::class)->openForPlayers($admin);
-        } catch (InvalidArgumentException) {
-            return back()->withErrors(['provider' => __('module-donations::messages.provider_invalid_config')]);
+        } catch (InvalidArgumentException $error) {
+            $reason = $providerCode === 'pally' ? match ($error->getMessage()) {
+                'Reconcile outstanding Pally invoices before changing credentials.',
+                'Reconcile outstanding Pally tests before changing credentials.' => 'pally_credentials_pending',
+                'Conflicting Pally signature reset.' => 'pally_signature_conflict',
+                default => 'provider_invalid_config',
+            } : 'provider_invalid_config';
+
+            return back()->withErrors(['provider' => __('module-donations::messages.'.$reason)]);
         }
         if (! $opened) {
             return redirect()->route('admin.module-pages.donations.providers.show', [

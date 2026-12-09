@@ -160,8 +160,12 @@ final class DonationProviderSettings
         array $suppliedCredentials = [],
         ?array $callbackSenderIps = null,
         ?array $callbackProxyIps = null,
+        bool $clearPallySignature = false,
     ): void {
         $this->authorizeManage($admin);
+        if ($clearPallySignature && ($code !== 'pally' || ($suppliedCredentials['signature_token'] ?? '') !== '')) {
+            throw new InvalidArgumentException('Conflicting Pally signature reset.');
+        }
         if ($code === 'paypal' && $this->registry->get('paypal') instanceof PayPalProvider) {
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
@@ -200,7 +204,7 @@ final class DonationProviderSettings
         }
         $currencyCodes = $validatedCurrencies;
         $suppliedCredentials = $validatedCredentials;
-        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver): void {
+        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver, $clearPallySignature): void {
             // Serialize the initial insert too, not only updates to an existing provider row.
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DonationProviderSetting::query()->whereKey($code)->lockForUpdate()->first();
@@ -219,6 +223,9 @@ final class DonationProviderSettings
                 if ($value !== '') {
                     $credentials[$key] = $value;
                 }
+            }
+            if ($clearPallySignature) {
+                unset($credentials['signature_token']);
             }
             // Preserve a bounded, encrypted verification grace for existing live
             // preparations when YooMoney or FreeKassa rotate callback secrets.
@@ -418,7 +425,7 @@ final class DonationProviderSettings
                 && Schema::hasTable('module_donation_pally_attempts')
                 && DB::table('module_donation_pally_attempts')->where('shop_id', $stored['shop_id'])
                     ->where(function ($query): void {
-                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created'])
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'reversal_pending'])
                             ->orWhereExists(function ($receipts): void {
                                 $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
                                     ->whereColumn('r.preparation_id', 'module_donation_pally_attempts.preparation_id')
@@ -433,7 +440,7 @@ final class DonationProviderSettings
                     || ($stored['signature_token'] ?? '') !== ($credentials['signature_token'] ?? ''))
                 && Schema::hasTable('module_donation_pally_admin_tests')
                 && DB::table('module_donation_pally_admin_tests')->where('shop_id', $stored['shop_id'])
-                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid'])->exists()) {
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'reversal_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding Pally tests before changing credentials.');
             }
             if ($code === 'pally' && $enabled && ! $this->pallyCheckoutReady()) {

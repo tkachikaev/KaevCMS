@@ -24,6 +24,7 @@ use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\PallyInvoiceApi;
 use KaevCMS\Modules\Donations\Services\PallyInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\PallyVerification;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -73,7 +74,7 @@ final class DonationPallyInvoiceTest extends TestCase
         ]);
         $api = app(PallyInvoiceApi::class);
         $this->assertSame(['id' => self::BILL, 'url' => self::CHECKOUT], $api->createInvoice($this->intent, $this->credentials, 600));
-        $this->assertSame(['id' => self::BILL, 'status' => 'NEW', 'active' => true], $api->lookup($this->intent, $this->credentials, self::BILL));
+        $this->assertSame(['id' => self::BILL, 'status' => 'NEW', 'active' => true, 'activityKnown' => true], $api->lookup($this->intent, $this->credentials, self::BILL));
         Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
             && $request->url() === self::API.'create'
             && $request->hasHeader('Authorization', 'Bearer fake-pally-token')
@@ -324,6 +325,8 @@ final class DonationPallyInvoiceTest extends TestCase
         Http::fake([]);
         $this->post('/payments/pally/return', ['InvId' => $this->intent->orderUuid, 'OutSum' => '10.28'])
             ->assertStatus(303)->assertRedirect(route('modules.donations.orders.show', ['orderUuid' => $this->intent->orderUuid]));
+        $this->get('/payments/pally/return?InvId='.$this->intent->orderUuid)
+            ->assertStatus(303)->assertRedirect(route('modules.donations.orders.show', ['orderUuid' => $this->intent->orderUuid]));
         Http::assertNothingSent();
         $this->assertDatabaseCount('wallet_entries', 0);
         $this->assertDatabaseCount('module_donation_pally_attempts', 0);
@@ -399,6 +402,99 @@ final class DonationPallyInvoiceTest extends TestCase
         $send($data)->assertOk();
         $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'refund_notified']);
         $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'review']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_explicit_rejection_does_not_lock_credentials_and_never_retries_create(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([self::API.'create' => Http::response(['message' => 'api:error.invalid_amount'], 403)]);
+        try {
+            app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Rejected invoice opened.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'create_rejected', 'invoice_id' => null]);
+        }
+        try {
+            app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Rejected invoice recreated.');
+        } catch (LogicException) {
+            Http::assertSentCount(1);
+        }
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        $settings = app(DonationProviderSettings::class);
+        $settings->save($owner, 'pally', true, 'live', ['RUB'], ['api_token' => 'rotated-fixture-token']);
+        $this->assertSame('rotated-fixture-token', $settings->credentialsForDriver('pally')['api_token']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_pending_reversal_can_clear_after_independent_failed_status_without_duplicate_credit(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['id' => 'RefundPending123', 'entity_type' => 'payment', 'entity_id' => 'PaymentFixture123',
+            'status' => 'PROCESS', 'amount' => '1.00', 'currency' => 'RUB'];
+        $failed = array_replace($refund, ['status' => 'FAIL']);
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::sequence()
+                ->push($this->paymentData(['refunds' => [$refund]]))
+                ->push($this->paymentData(['refunds' => [$failed]]))
+                ->push($this->paymentData(['refunds' => [$failed]])),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'reversal_pending']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertSame('credited', app(PallyVerification::class)->recover($this->intent->orderUuid));
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_underpayment_is_recorded_without_automatic_credit(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'UNDERPAID'])),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify(['Status' => 'UNDERPAID', 'OutSum' => '5.00',
+            'SignatureValue' => strtoupper(md5('5.00:'.$this->intent->orderUuid.':'.$this->credentials['api_token']))])->assertOk();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'underpaid']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_confirmed_reversal_remains_on_review_even_if_later_api_omits_it(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['id' => 'RefundPending123', 'entity_type' => 'payment', 'entity_id' => 'PaymentFixture123',
+            'status' => 'PROCESS', 'amount' => '1.00', 'currency' => 'RUB'];
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::sequence()
+                ->push($this->paymentData(['refunds' => [$refund]]))
+                ->push($this->paymentData(['refunded_amount' => '1.00', 'refunds' => [array_replace($refund, ['status' => 'SUCCESS'])]]))
+                ->push($this->paymentData()),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'reversal_pending']);
+        $this->assertSame('review', app(PallyVerification::class)->recover($this->intent->orderUuid));
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'refund_notified']);
+        $this->assertSame('review', app(PallyVerification::class)->recover($this->intent->orderUuid));
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 }

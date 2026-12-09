@@ -9,12 +9,13 @@
 <p class="setup-card-help">{{ __('module-donations::messages.pally_setup_help') }}</p>
 <section class="setup-card donations-provider-address">
     <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_notify_title') }}</h3>
+    <label for="pally-callback-url">{{ __('module-donations::messages.pally_notify_label') }}</label>
     <div class="setup-copy-row">
         <input id="pally-callback-url" type="text" readonly value="{{ $webhookUrl }}" spellcheck="false" aria-label="{{ __('module-donations::messages.provider_notification_address') }}" data-donations-select-copy>
         <button class="button button-secondary" type="button" data-copy-target="#pally-callback-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
     </div>
     <p class="admin-field-help">{{ __('module-donations::messages.pally_notify_help') }}</p>
-    <p class="admin-field-help">{{ __('module-donations::messages.pally_return_help') }}</p>
+    <label for="pally-return-url">{{ __('module-donations::messages.pally_return_help') }}</label>
     <div class="setup-copy-row">
         <input id="pally-return-url" type="text" readonly value="{{ route('payments.pally.return') }}" spellcheck="false" aria-label="{{ __('module-donations::messages.pally_return_help') }}" data-donations-select-copy>
         <button class="button button-secondary" type="button" data-copy-target="#pally-return-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
@@ -39,6 +40,12 @@
             @endforeach
         </div>
         <p class="admin-field-help">{{ __('module-donations::messages.pally_signature_help') }}</p>
+        @if(in_array('signature_token', $state['configured_fields'], true))
+            <label class="setup-chip">
+                <input type="checkbox" name="clear_pally_signature" value="1" @disabled(request()->attributes->get('admin_read_only'))>
+                <span>{{ __('module-donations::messages.pally_signature_reset') }}</span>
+            </label>
+        @endif
     </section>
     <section class="setup-card">
         <fieldset class="setup-chips">

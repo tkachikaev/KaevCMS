@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JsonException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PallyCreateRejected;
 use KaevCMS\Modules\Donations\Providers\PallyProvider;
 use LogicException;
 use RuntimeException;
@@ -62,7 +63,7 @@ final class PallyInvoiceApi
      * omits shop_id; callers must bind this ID to the original shop at Create.
      *
      * @param  array<string,string>  $credentials
-     * @return array{id:string,status:string,active:bool}
+     * @return array{id:string,status:string,active:bool,activityKnown:bool}
      */
     public function lookup(PaymentIntent $intent, array $credentials, string $invoiceId): array
     {
@@ -84,7 +85,7 @@ final class PallyInvoiceApi
         }
 
         // Older documented examples omit active. Explicit false is never openable.
-        return ['id' => $invoiceId, 'status' => $status, 'active' => $data['active'] ?? true];
+        return ['id' => $invoiceId, 'status' => $status, 'active' => $data['active'] ?? true, 'activityKnown' => array_key_exists('active', $data)];
     }
 
     /**
@@ -92,7 +93,7 @@ final class PallyInvoiceApi
      *
      * @param  array<string,string>  $credentials
      * @param  array<string,string>|null  $dispute
-     * @return array{id:string,paid:bool,review:bool}
+     * @return array{id:string,paid:bool,review:bool,reversal:string,clearEvidence:bool}
      */
     public function lookupPayment(PaymentIntent $intent, array $credentials, string $billId, ?string $paymentId = null, ?array $dispute = null): array
     {
@@ -140,7 +141,7 @@ final class PallyInvoiceApi
             || ($refunded === null && $refunds === null)) {
             throw new RuntimeException('Pally refund evidence is unavailable.');
         }
-        $review = $refunded !== null && ! $this->matchesAmount($refunded, 0);
+        $reversal = $refunded !== null && ! $this->matchesAmount($refunded, 0) ? 'confirmed' : 'none';
         // Failed refund/chargeback attempts are not actual reversals and must
         // not block a normal successful payment.
         $refundRows = $refunds ?? [];
@@ -158,7 +159,11 @@ final class PallyInvoiceApi
                     || ($kind === 'chargeback' && ($item['payment_id'] ?? null) !== $paymentId)) {
                     throw new RuntimeException('Invalid Pally reversal evidence.');
                 }
-                $review = $review || $item['status'] !== 'FAIL';
+                if ($item['status'] === 'SUCCESS') {
+                    $reversal = 'confirmed';
+                } elseif ($reversal === 'none' && in_array($item['status'], ['NEW', 'PROCESS'], true)) {
+                    $reversal = 'pending';
+                }
                 if ($dispute !== null && $kind === $dispute['kind'] && $item['id'] === $dispute['Id']
                     && $item['status'] === $dispute['Status']
                     && ($kind === 'chargeback' || (($item['currency'] ?? null) === $dispute['Currency']
@@ -171,7 +176,8 @@ final class PallyInvoiceApi
             throw new RuntimeException('Pally reversal is not independently confirmed.');
         }
 
-        return ['id' => $paymentId, 'paid' => $payment['status'] === 'SUCCESS', 'review' => $review];
+        return ['id' => $paymentId, 'paid' => $payment['status'] === 'SUCCESS', 'review' => $reversal !== 'none',
+            'reversal' => $reversal, 'clearEvidence' => $refunded !== null && $this->matchesAmount($refunded, 0) && $refunds !== null];
     }
 
     /** @param array<string,string> $credentials */
@@ -282,6 +288,26 @@ final class PallyInvoiceApi
             throw new RuntimeException('Pally connection unavailable.');
         }
         $raw = $response->body();
+        if ($operation === 'create' && strlen($raw) <= 131072 && in_array($response->status(), [401, 403], true)) {
+            $error = json_decode($raw, true, 16);
+            if (is_array($error)
+                && ! array_key_exists('bill_id', $error) && ! array_key_exists('link_page_url', $error)
+                && ! in_array($error['success'] ?? null, [true, 'true', 1, '1'], true)) {
+                $code = $error['error'] ?? $error['message'] ?? $error['code'] ?? null;
+                if ($response->status() === 401 && in_array($code, ['Unauthenticated', 'Unauthenticated.'], true)) {
+                    throw new PallyCreateRejected('access');
+                }
+                if ($response->status() === 403 && $code === 'api:error.invalid_amount') {
+                    throw new PallyCreateRejected('amount');
+                }
+                if ($response->status() === 403 && in_array($code, [
+                    'api:error.merchant_banned', 'api:error.merchant_not_found', 'api:error.shop_not_found',
+                    'api:error.shop_not_enabled', 'api:error.access_denied', 'api:error.ip_access_denied', 'api:error.rate-not-found',
+                ], true)) {
+                    throw new PallyCreateRejected('access');
+                }
+            }
+        }
         if ($response->status() !== 200 || strlen($raw) > 131072) {
             throw new RuntimeException('Pally API did not confirm the request.');
         }

@@ -91,7 +91,13 @@ final class PallyVerification
         }
         [$order, $preparation, $attempt, $intent] = $this->terms($data['InvId'], $credentials);
         if ($data['Status'] !== 'SUCCESS') {
-            return 'unpaid';
+            // Status is not covered by the signature. Persist only the API's
+            // independently confirmed state, not the incoming label.
+            if ($data['TrsId'] !== $attempt->invoice_id || $data['CurrencyIn'] !== 'RUB') {
+                throw new InvalidArgumentException('Pally notification identity mismatch.');
+            }
+
+            return $this->reconcile($order, $preparation, $attempt, $intent, $credentials);
         }
         if ($data['CurrencyIn'] !== 'RUB' || ! $this->api->matchesAmount($data['OutSum'], $order->total_minor)) {
             throw new InvalidArgumentException('Pally notification amount mismatch.');
@@ -138,12 +144,19 @@ final class PallyVerification
         if ($row->invoice_id !== $data['BillId']) {
             throw new InvalidArgumentException('Pally reversal bill mismatch.');
         }
-        $this->api->lookup($intent, $credentials, $data['BillId']);
+        $bill = $this->api->lookup($intent, $credentials, $data['BillId']);
         $payment = $this->api->lookupPayment($intent, $credentials, $data['BillId'], $data['PaymentId'], $data);
         if ($payment['review']) {
-            $this->mark($order, $prepared, $data['BillId'], $credentials, 'refund_notified');
+            $this->mark($order, $prepared, $data['BillId'], $credentials,
+                $payment['reversal'] === 'confirmed' ? 'refund_notified' : 'reversal_pending');
 
             return 'review';
+        }
+        if ($row->status === 'reversal_pending' && $payment['clearEvidence']
+            && $bill['status'] === 'SUCCESS' && $payment['paid']) {
+            $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', 'RUB', $order->total_minor);
+
+            return app(DonationPaymentSettlements::class)->recordVerifiedPally($verified, $credentials, $data['BillId'], true);
         }
 
         return 'ignored';
@@ -233,7 +246,7 @@ final class PallyVerification
             || (int) $row->amount_minor !== $order->total_minor || $prepared->payer_amount_minor !== $order->total_minor
             || (! ($allowUnknown && $this->unknown($row))
                 && (! is_string($row->invoice_id) || ! PallyInvoiceApi::validId($row->invoice_id)
-                    || ! in_array($row->status, ['created_unverified', 'created', 'confirmed', 'closed', 'refund_notified'], true)))) {
+                    || ! in_array($row->status, ['created_unverified', 'created', 'confirmed', 'closed', 'underpaid', 'overpaid', 'reversal_pending', 'refund_notified'], true)))) {
             throw new LogicException('Pally bill is not bound to the original order.');
         }
 
@@ -255,8 +268,15 @@ final class PallyVerification
             if ($notificationId !== null) {
                 throw new RuntimeException('Pally API has not confirmed the bill.');
             }
-            if (! $bill['active'] && ($bill['status'] === 'FAIL'
-                || ($bill['status'] === 'NEW' && CarbonImmutable::parse((string) $row->checkout_until)->isPast()))) {
+            if (in_array($bill['status'], ['UNDERPAID', 'OVERPAID'], true)) {
+                $state = strtolower($bill['status']);
+                $this->mark($order, $prepared, $billId, $credentials, $state);
+
+                return $state;
+            }
+            $expired = CarbonImmutable::parse((string) $row->checkout_until)->isPast();
+            if (($bill['status'] === 'FAIL' && (! $bill['active'] || (! $bill['activityKnown'] && $expired)))
+                || (! $bill['active'] && $bill['status'] === 'NEW' && $expired)) {
                 $this->mark($order, $prepared, $billId, $credentials, 'closed');
             } elseif ($bill['active'] && $bill['status'] === 'NEW' && $row->status === 'created_unverified') {
                 $this->mark($order, $prepared, $billId, $credentials, 'created');
@@ -276,7 +296,8 @@ final class PallyVerification
             throw new InvalidArgumentException('Pally notification identity mismatch.');
         }
         if ($payment['review'] || $row->status === 'refund_notified') {
-            $this->mark($order, $prepared, $billId, $credentials, 'refund_notified');
+            $this->mark($order, $prepared, $billId, $credentials,
+                $row->status === 'refund_notified' || $payment['reversal'] === 'confirmed' ? 'refund_notified' : 'reversal_pending');
 
             return 'review';
         }
@@ -289,7 +310,12 @@ final class PallyVerification
         }
         $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', 'RUB', $order->total_minor);
 
-        return app(DonationPaymentSettlements::class)->recordVerifiedPally($verified, $credentials, $billId);
+        if ($row->status === 'reversal_pending' && ! $payment['clearEvidence']) {
+            return 'review';
+        }
+
+        return app(DonationPaymentSettlements::class)->recordVerifiedPally($verified, $credentials, $billId,
+            $row->status === 'reversal_pending' && $payment['clearEvidence']);
     }
 
     /** @param array<string,string> $credentials */
@@ -306,7 +332,8 @@ final class PallyVerification
                 throw new LogicException('Pally evidence changed.');
             }
             if ($row->status === $status || $row->status === 'refund_notified'
-                || ($row->status === 'confirmed' && $status !== 'refund_notified')) {
+                || ($row->status === 'reversal_pending' && $status !== 'refund_notified')
+                || ($row->status === 'confirmed' && ! in_array($status, ['refund_notified', 'reversal_pending'], true))) {
                 return;
             }
             if ($status === 'created' && ($row->status !== 'created_unverified'

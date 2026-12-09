@@ -174,4 +174,32 @@ final class DonationPallyAdminTest extends TestCase
         Http::assertSentCount(5);
         $this->assertIsolated();
     }
+
+    public function test_rejected_test_allows_signature_reset_and_does_not_recreate(): void
+    {
+        Http::fake([self::API.'create' => Http::response(['message' => 'api:error.invalid_amount'], 403)]);
+        $this->post(self::PATH, $this->form())->assertSessionHasErrors('pally_test');
+        $this->assertDatabaseHas(self::TABLE, ['api_status' => 'create_rejected', 'invoice_id' => null]);
+        $this->post(self::PATH, $this->form())->assertSessionHasNoErrors();
+        $settings = app(DonationProviderSettings::class);
+        $settings->save($this->owner, 'pally', false, 'live', ['RUB'], clearPallySignature: true);
+        $this->assertArrayNotHasKey('signature_token', $settings->credentialsForDriver('pally'));
+        Http::assertSentCount(1);
+        $this->assertIsolated();
+    }
+
+    public function test_owner_can_reconcile_inactive_administrators_test(): void
+    {
+        $creator = Admin::factory()->create(['role' => AdminRole::Administrator]);
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::response($this->bill()),
+        ]);
+        $this->actingAs($creator, 'admin')->post(self::PATH, $this->form())->assertSessionHasNoErrors();
+        $creator->forceFill(['is_active' => false])->save();
+        $this->actingAs($this->owner, 'admin')->post(self::PATH.'/'.$this->reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['admin_id' => $creator->getKey(), 'api_status' => 'created']);
+        Http::assertSentCount(3);
+        $this->assertIsolated();
+    }
 }

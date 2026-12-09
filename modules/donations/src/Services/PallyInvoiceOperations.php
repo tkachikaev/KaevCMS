@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PallyCreateRejected;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
@@ -48,7 +49,7 @@ final class PallyInvoiceOperations
             $invoice = $this->api->createInvoice($intent, $credentials, $claim['seconds']);
         } catch (RuntimeException $error) {
             DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')
-                ->update(['status' => 'create_unknown', 'updated_at' => now()]);
+                ->update(['status' => $error instanceof PallyCreateRejected ? 'create_rejected' : 'create_unknown', 'updated_at' => now()]);
             throw $error;
         }
 

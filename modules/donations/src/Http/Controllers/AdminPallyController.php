@@ -8,6 +8,7 @@ use App\Services\Admin\AdminPathSettings;
 use App\Support\Modules\ModuleAdminAuthorizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use KaevCMS\Modules\Donations\Exceptions\PallyCreateRejected;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\PallyAdminTests;
 use KaevCMS\Modules\Donations\Services\PallyProjectApi;
@@ -51,6 +52,10 @@ final class AdminPallyController extends Controller
         }
         try {
             $tests->start($admin, $key, $amount);
+        } catch (PallyCreateRejected $error) {
+            $reason = $error->reason === 'amount' ? 'pally_create_amount' : 'pally_create_access';
+
+            return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.'.$reason)]);
         } catch (Throwable) {
             return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.pally_test_failed')]);
         }

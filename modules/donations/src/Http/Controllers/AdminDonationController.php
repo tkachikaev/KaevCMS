@@ -208,7 +208,8 @@ final class AdminDonationController extends Controller
             'primepaymentsAttempt' => $primepaymentsAttempt,
             'pallyAttempt' => $pallyAttempt,
             'canRecoverPally' => $pallyAttempt !== null
-                && ($pallyAttempt->invoice_id !== null || in_array($pallyAttempt->status, ['creating', 'create_unknown'], true))
+                && ($pallyAttempt->invoice_id !== null || $pallyAttempt->status === 'create_unknown'
+                    || ($pallyAttempt->status === 'creating' && \Carbon\CarbonImmutable::parse($pallyAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.pally.recovery', 'POST', $admin),
             'canRecoverPrimePayments' => $primepaymentsAttempt !== null
                 && ($primepaymentsAttempt->provider_order_id !== null || in_array($primepaymentsAttempt->status, ['creating', 'create_unknown'], true))

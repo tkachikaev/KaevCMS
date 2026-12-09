@@ -130,7 +130,7 @@ Route::post('/payments/primepayments/notify', PrimePaymentsNotificationControlle
     ->middleware('throttle:60,1,primepayments-notify')->name('payments.primepayments.notify');
 Route::post('/payments/pally/notify', PallyNotificationController::class)
     ->middleware('throttle:60,1,pally-notify')->name('payments.pally.notify');
-Route::post('/payments/pally/return', PallyReturnController::class)
+Route::match(['get', 'post'], '/payments/pally/return', PallyReturnController::class)
     ->middleware('throttle:60,1,pally-return')->name('payments.pally.return');
 
 // The short public invitation address is core-owned so it works with route:cache.

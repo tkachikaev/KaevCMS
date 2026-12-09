@@ -28,17 +28,18 @@
         @endif
         @foreach($pallyTests as $test)
             <div class="setup-result">
-                <strong>{{ \Illuminate\Support\Str::after($test->reference, 'pally-test-') }}</strong>
+                <strong>#{{ $test->id }}</strong>
+                <span class="admin-field-help">{{ \Carbon\CarbonImmutable::parse($test->created_at)->format('Y-m-d H:i') }}</span>
                 <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.pally_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.pally_invoice_id') }}: {{ $test->invoice_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.pally_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.pally_test_state_'.$test->webhook_status) : '—' }}</p>
-                @if($test->invoice_id === null)<p class="admin-field-help">{{ __('module-donations::messages.pally_reconcile_help') }}</p>@endif
+                @if($test->invoice_id === null && $test->api_status !== 'create_rejected')<p class="admin-field-help">{{ __('module-donations::messages.pally_reconcile_help') }}</p>@endif
                 @if($test->api_status === 'created' && $test->checkout_url === null)<p class="admin-field-help">{{ __('module-donations::messages.pally_test_link_unavailable') }}</p>@endif
                 <div class="setup-copy-row">
                     @if($test->shop_id === $publicMerchantId && $test->api_status === 'created' && is_string($test->checkout_url) && is_string($test->invoice_id) && \KaevCMS\Modules\Donations\Services\PallyInvoiceApi::validCheckoutUrl($test->checkout_url, $test->invoice_id) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())
                         <a class="button button-secondary" href="{{ $test->checkout_url }}" target="_blank" rel="noopener noreferrer">{{ __('module-donations::messages.pally_test_open') }}</a>
                     @endif
-                    @if($test->shop_id === $publicMerchantId && $test->invoice_id === null && in_array($test->api_status, ['create_unknown', 'creating'], true))
+                    @if($test->shop_id === $publicMerchantId && $test->invoice_id === null && ($test->api_status === 'create_unknown' || ($test->api_status === 'creating' && \Carbon\CarbonImmutable::parse($test->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))))
                         <form method="POST" action="{{ route('admin.module-pages.donations.providers.pally.test.refresh', ['adminPath' => $adminPath, 'reference' => $test->reference]) }}" class="settings-form">
                             @csrf
                             <div class="form-group">

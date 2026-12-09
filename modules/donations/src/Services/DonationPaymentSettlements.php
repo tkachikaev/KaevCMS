@@ -263,7 +263,7 @@ final class DonationPaymentSettlements
     }
 
     /** @param array<string,string> $credentials */
-    public function recordVerifiedPally(VerifiedPayment $payment, array $credentials, string $billId): string
+    public function recordVerifiedPally(VerifiedPayment $payment, array $credentials, string $billId, bool $releaseHold = false): string
     {
         $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
@@ -274,13 +274,13 @@ final class DonationPaymentSettlements
         }
 
         return $this->record($preparation, $payment, 'pally-api-verified:'.$billId.':'.$payment->providerPaymentId,
-            pallyCredentials: $credentials, pallyBillId: $billId);
+            pallyCredentials: $credentials, pallyBillId: $billId, pallyReleaseHold: $releaseHold);
     }
 
     /** @param array<string,string>|null $primePaymentsCredentials
      * @param array<string,string>|null $pallyCredentials
      */
-    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null): string
+    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
         $driver = $this->registry->get($providerCode);
@@ -293,7 +293,7 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Unknown payment reference.');
         }
 
-        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId): string {
+        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId, $pallyReleaseHold): string {
             // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
             if (in_array($providerCode, ['lava', 'primepayments', 'pally'], true)) {
@@ -388,8 +388,12 @@ final class DonationPaymentSettlements
                     || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
                     || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
                     || $verified->currencyCode !== 'RUB' || ! PallyInvoiceApi::validId($verified->providerPaymentId)
-                    || ! in_array($attempt->status, ['created_unverified', 'created', 'confirmed', 'closed'], true)) {
+                    || (! in_array($attempt->status, ['created_unverified', 'created', 'confirmed', 'closed', 'underpaid', 'overpaid'], true)
+                        && ! ($attempt->status === 'reversal_pending' && $pallyReleaseHold))) {
                     throw new InvalidArgumentException('Pally settlement has no matching attempt.');
+                }
+                if ($attempt->status === 'reversal_pending') {
+                    $this->auditOrFail('donations.pally_reversal_cleared', $order, ['invoice_id' => $pallyBillId]);
                 }
                 if ($attempt->status !== 'confirmed') {
                     DB::table('module_donation_pally_attempts')->where('id', $attempt->id)->update([

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PallyCreateRejected;
 use KaevCMS\Modules\Donations\Models\DonationProviderSetting;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
 use KaevCMS\Modules\Donations\Providers\PallyProvider;
@@ -39,9 +40,14 @@ final class PallyAdminTests
         if (! Schema::hasTable(self::TABLE)) {
             return collect();
         }
-        $query = DB::table(self::TABLE)->where('admin_id', $admin->getKey());
+        $query = DB::table(self::TABLE)->where(function ($query) use ($admin): void {
+            $query->where('admin_id', $admin->getKey());
+            if ($admin->role === AdminRole::Owner) {
+                $query->orWhereNotIn('admin_id', Admin::query()->where('is_active', true)->select('id'));
+            }
+        });
         // Keep old unresolved tests discoverable even after many newer diagnostics.
-        $unresolved = (clone $query)->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'review'])->oldest('id')->limit(10)->get();
+        $unresolved = (clone $query)->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'reversal_pending', 'review'])->oldest('id')->limit(10)->get();
 
         return $unresolved->concat($query->latest('id')->limit(10)->get())->unique('id')->sortByDesc('id')->values();
     }
@@ -105,7 +111,7 @@ final class PallyAdminTests
         try {
             $invoice = $this->api->createInvoice($intent, $claim['credentials'], 1800);
         } catch (RuntimeException|LogicException $error) {
-            $status = 'create_unknown';
+            $status = $error instanceof PallyCreateRejected ? 'create_rejected' : 'create_unknown';
             DB::table(self::TABLE)->where('id', $claim['id'])->where('api_status', 'creating')
                 ->update(['api_status' => $status, 'updated_at' => now()]);
             throw $error;
@@ -124,7 +130,7 @@ final class PallyAdminTests
     {
         $this->authorize($admin);
         $test = $this->find($reference);
-        if ((int) $test->admin_id !== (int) $admin->getKey()) {
+        if (! $this->canManage($admin, $test)) {
             throw new AuthorizationException;
         }
         $credentials = $this->credentials($test);
@@ -139,7 +145,7 @@ final class PallyAdminTests
                 DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
                 $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->first();
                 if ($row === null || ! $this->unknown($row) || $row->reference !== $test->reference
-                    || (int) $row->admin_id !== (int) $admin->getKey()
+                    || ! $this->canManage($admin, $row)
                     || (int) $row->amount_minor !== (int) $test->amount_minor || $this->credentials($row) !== $credentials) {
                     throw new LogicException('Pally test recovery evidence changed.');
                 }
@@ -152,6 +158,11 @@ final class PallyAdminTests
                 }
             }, 3);
             $test = $this->find($reference);
+        }
+        if ((int) $test->admin_id !== (int) $admin->getKey()
+            && $this->audit->success('module', 'donations.pally_orphan_test_checked', $admin,
+                'donations-pally-test', ['reference' => $test->reference, 'original_admin_id' => (int) $test->admin_id]) === null) {
+            throw new RuntimeException('Unable to audit Pally test recovery.');
         }
         $this->check($test, $credentials);
     }
@@ -202,8 +213,10 @@ final class PallyAdminTests
         $intent = $this->intent($test);
         $remote = $this->api->lookup($intent, $credentials, $id);
         $payment = $this->api->lookupPayment($intent, $credentials, $id, $data['PaymentId'], $data);
-        $status = $payment['review'] ? 'review' : ($payment['paid'] && $remote['status'] === 'SUCCESS' ? 'success' : $this->billState($remote));
-        $this->record($test, $credentials, $id, $status, $payment['review'] ? 'review' : null);
+        $status = $payment['review'] ? ($payment['reversal'] === 'confirmed' ? 'review' : 'reversal_pending')
+            : ($payment['paid'] && $remote['status'] === 'SUCCESS' ? 'success' : $this->billState($remote));
+        $this->record($test, $credentials, $id, $status, $payment['review'] ? $status : ($status === 'success' ? 'success' : null),
+            $test->api_status === 'reversal_pending' && $payment['clearEvidence'] && ! $payment['review']);
 
         return 'test';
     }
@@ -215,20 +228,26 @@ final class PallyAdminTests
         $intent = $this->intent($test);
         $remote = $this->api->lookup($intent, $credentials, $id);
         $status = $this->billState($remote);
+        if ($remote['status'] === 'FAIL' && ! $remote['activityKnown'] && CarbonImmutable::parse((string) $test->expires_at)->isPast()) {
+            $status = 'fail';
+        }
+        $releaseHold = false;
         if ($remote['status'] === 'SUCCESS') {
             $payment = $this->api->lookupPayment($intent, $credentials, $id, $notificationId === $id ? null : $notificationId);
             if ($notificationId !== null && $notificationId !== $id && $notificationId !== $payment['id']) {
                 throw new InvalidArgumentException('Pally test notification identity mismatch.');
             }
-            $status = $payment['review'] ? 'review' : ($payment['paid'] ? 'success' : 'created_unverified');
+            $status = $payment['review'] ? ($payment['reversal'] === 'confirmed' ? 'review' : 'reversal_pending')
+                : ($payment['paid'] ? 'success' : 'created_unverified');
+            $releaseHold = $test->api_status === 'reversal_pending' && $payment['clearEvidence'] && ! $payment['review'];
         }
-        if ($notificationId !== null && ! in_array($status, ['success', 'review'], true)) {
+        if ($notificationId !== null && ! in_array($status, ['success', 'review', 'reversal_pending'], true)) {
             throw new RuntimeException('Pally test payment not confirmed.');
         }
-        $this->record($test, $credentials, $id, $status, $notificationId === null ? null : $status);
+        $this->record($test, $credentials, $id, $status, $notificationId === null ? null : $status, $releaseHold);
     }
 
-    /** @param array{id:string,status:string,active:bool} $remote */
+    /** @param array{id:string,status:string,active:bool,activityKnown:bool} $remote */
     private function billState(array $remote): string
     {
         return match ($remote['status']) {
@@ -288,6 +307,13 @@ final class PallyAdminTests
         return $credentials;
     }
 
+    private function canManage(Admin $admin, stdClass $test): bool
+    {
+        return (int) $test->admin_id === (int) $admin->getKey()
+            || ($admin->role === AdminRole::Owner
+                && ! Admin::query()->whereKey($test->admin_id)->where('is_active', true)->exists());
+    }
+
     private function authorize(Admin $admin): void
     {
         $current = auth('admin')->user();
@@ -299,9 +325,9 @@ final class PallyAdminTests
     }
 
     /** @param array<string,string> $credentials */
-    private function record(stdClass $test, array $credentials, string $id, string $status, ?string $webhook): void
+    private function record(stdClass $test, array $credentials, string $id, string $status, ?string $webhook, bool $releaseHold = false): void
     {
-        DB::transaction(function () use ($test, $credentials, $id, $status, $webhook): void {
+        DB::transaction(function () use ($test, $credentials, $id, $status, $webhook, $releaseHold): void {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->first();
             if ($row === null || $row->invoice_id !== $id || $row->reference !== $test->reference
@@ -310,14 +336,16 @@ final class PallyAdminTests
             }
             if ($row->api_status === 'review' || $status === 'review') {
                 $status = 'review';
-            } elseif ($row->api_status === 'success') {
+            } elseif ($row->api_status === 'reversal_pending' && ! ($releaseHold && $status === 'success')) {
+                $status = 'reversal_pending';
+            } elseif ($row->api_status === 'success' && $status !== 'reversal_pending') {
                 $status = 'success';
             } elseif (in_array($row->api_status, ['expired', 'fail'], true) && $status === 'created') {
                 $status = $row->api_status;
             }
             $updates = ['api_status' => $status, 'updated_at' => now()];
             if ($webhook !== null && $row->webhook_status !== $webhook
-                && ($webhook === 'review' || ! in_array($row->webhook_status, ['success', 'review'], true))) {
+                && (in_array($webhook, ['review', 'reversal_pending'], true) || ! in_array($row->webhook_status, ['success', 'review'], true))) {
                 $updates['webhook_status'] = $webhook;
                 $updates['webhook_at'] = now();
             }
