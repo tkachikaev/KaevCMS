@@ -434,6 +434,13 @@ final class DonationProviderSettings
                     })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
             }
+            if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
+                && array_intersect_key($stored, $fields) !== $credentials
+                && Schema::hasTable('module_donation_antilopay_admin_tests')
+                && DB::table('module_donation_antilopay_admin_tests')->where('project_id', $stored['project_id'])
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'reversal_pending'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
+            }
             if ($code === 'pally' && isset($stored['shop_id'], $credentials['shop_id'])
                 && ($stored['shop_id'] !== $credentials['shop_id']
                     || ($stored['api_token'] ?? '') !== ($credentials['api_token'] ?? '')

@@ -457,4 +457,51 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'credited']);
         $this->assertDatabaseCount('wallet_entries', 1);
     }
+
+    public function test_admin_test_isolated_and_recovery_does_not_create_twice(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'antilopay', false, 'live', ['RUB'], $this->credentials);
+        config(['donation-payments.callbacks_enabled' => true]);
+        URL::forceRootUrl('https://cms.test');
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'antilopay-test-'.$key;
+        $this->intent = new PaymentIntent($reference, 0, 'RUB', 1028, 2, '', '');
+        $path = '/admin/extensions/donations/providers/antilopay/test';
+        $form = ['request_key' => $key, 'amount' => '10.28'];
+        $table = 'module_donation_antilopay_admin_tests';
+        $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS'))
+                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]])),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $this->actingAs($auditor, 'admin')->post($path, $form)->assertForbidden();
+        $this->actingAs($owner, 'admin')->post($path, $form)->assertSessionHasErrors('antilopay_test');
+        $this->assertDatabaseHas($table, ['reference' => $reference, 'api_status' => 'create_unknown', 'payment_id' => null]);
+        $this->post($path, $form)->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+        $other = Admin::factory()->create(['role' => AdminRole::Administrator]);
+        $this->actingAs($other, 'admin')->post($path.'/'.$reference.'/refresh')->assertSessionHasErrors('antilopay_test');
+        Http::assertSentCount(1);
+        $this->actingAs($owner, 'admin')->post($path.'/'.$reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas($table, ['api_status' => 'created', 'payment_id' => self::ID, 'webhook_status' => null]);
+        $this->post($path.'/'.$reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas($table, ['api_status' => 'success', 'webhook_status' => null]);
+        $this->notify([], false)->assertStatus(400);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas($table, ['api_status' => 'success', 'webhook_status' => 'success']);
+        $this->refundNotify($refund)->assertOk();
+        $this->assertDatabaseHas($table, ['api_status' => 'review', 'webhook_status' => 'review']);
+        Http::assertSentCount(6);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'antilopay', 'enabled' => false]);
+        foreach (['module_donation_orders', 'module_donation_payment_preparations', 'module_donation_payment_receipts',
+            'module_donation_payment_settlements', 'wallet_entries'] as $isolated) {
+            $this->assertDatabaseCount($isolated, 0);
+        }
+    }
 }

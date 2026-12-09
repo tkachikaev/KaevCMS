@@ -3,6 +3,7 @@
 namespace KaevCMS\Modules\Donations\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
@@ -38,7 +39,7 @@ final class AntilopayVerification
             throw new InvalidArgumentException('Unsupported Antilopay payment event.');
         }
         $reference = $data['order_id'] ?? null;
-        if (! is_string($reference) || ! Str::isUuid($reference) || $reference !== strtolower($reference)
+        if (! is_string($reference) || (! Str::isUuid($reference) && ! AntilopayInvoiceApi::isTestReference($reference)) || $reference !== strtolower($reference)
             || ! AntilopayInvoiceApi::validId($data['payment_id'] ?? null)
             || ($data['currency'] ?? null) !== 'RUB'
             || ! in_array($data['status'] ?? null, ['SUCCESS', 'FAIL', 'CANCEL', 'EXPIRED', 'CHARGEBACK', 'REVERSED'], true)) {
@@ -64,6 +65,9 @@ final class AntilopayVerification
         }
         $data = self::payload($callback);
         $reference = (string) $data['order_id'];
+        if (AntilopayInvoiceApi::isTestReference($reference)) {
+            return app(AntilopayAdminTests::class)->receive($data, $credentials);
+        }
         [$order, $prepared, $intent] = $this->terms($reference);
         if ((array_key_exists('project_identificator', $data) && $data['project_identificator'] !== $credentials['project_id'])
             || (array_key_exists('merchant_extra', $data) && $data['merchant_extra'] !== $reference)) {
@@ -150,8 +154,18 @@ final class AntilopayVerification
         // V1 refund notifications contain payment_id, not the original order ID.
         $attempt = DB::table('module_donation_antilopay_attempts')->where('payment_id', $notice['paymentId'])
             ->where('project_id', $credentials['project_id'])->first();
-        if ($attempt === null) {
+        $test = Schema::hasTable('module_donation_antilopay_admin_tests')
+            ? DB::table('module_donation_antilopay_admin_tests')->where('payment_id', $notice['paymentId'])
+                ->where('project_id', $credentials['project_id'])->first() : null;
+        if ($attempt === null && $test === null) {
             throw new RuntimeException('Antilopay refund payment identity is unavailable.');
+        }
+        if ($test !== null) {
+            if ($attempt !== null) {
+                throw new RuntimeException('Antilopay refund payment identity is ambiguous.');
+            }
+
+            return app(AntilopayAdminTests::class)->receiveRefund((string) $test->reference, $notice, $credentials);
         }
         [$order, $prepared, $intent] = $this->terms((string) $attempt->order_uuid);
 

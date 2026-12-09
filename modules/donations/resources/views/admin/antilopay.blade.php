@@ -62,14 +62,5 @@
     </div>
 </form>
 @unless(request()->attributes->get('admin_read_only'))
-    <section class="setup-card" data-testid="antilopay-tests">
-        <h3 class="setup-card-title">{{ __('module-donations::messages.antilopay_check_title') }}</h3>
-        <p class="admin-field-help">{{ __('module-donations::messages.antilopay_check_help') }}</p>
-        @if(session('antilopay_check'))<p class="setup-status" role="status">{{ session('antilopay_check') }}</p>@endif
-        @error('antilopay_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
-        <form method="POST" action="{{ route('admin.module-pages.donations.providers.antilopay.check', ['adminPath' => $adminPath]) }}">
-            @csrf
-            <button type="submit" class="button button-secondary">{{ __('module-donations::messages.antilopay_check') }}</button>
-        </form>
-    </section>
+    @include('module-donations::admin.antilopay-tests')
 @endunless

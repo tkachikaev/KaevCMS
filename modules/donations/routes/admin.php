@@ -75,6 +75,10 @@ Route::post('/providers/primepayments/check', [AdminPrimePaymentsController::cla
     ->middleware('throttle:5,1,donations-primepayments-check')->name('providers.primepayments.check');
 Route::post('/providers/antilopay/check', [AdminAntilopayController::class, 'check'])
     ->middleware('throttle:5,1,donations-antilopay-check')->name('providers.antilopay.check');
+Route::post('/providers/antilopay/test', [AdminAntilopayController::class, 'start'])
+    ->middleware('throttle:5,1,donations-antilopay-test')->name('providers.antilopay.test.start');
+Route::post('/providers/antilopay/test/{reference}/refresh', [AdminAntilopayController::class, 'refresh'])
+    ->where('reference', 'antilopay-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-antilopay-refresh')->name('providers.antilopay.test.refresh');
 Route::post('/providers/pally/check', [AdminPallyController::class, 'check'])
     ->middleware('throttle:5,1,donations-pally-check')->name('providers.pally.check');
 Route::post('/providers/pally/test', [AdminPallyController::class, 'start'])

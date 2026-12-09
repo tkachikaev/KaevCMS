@@ -43,9 +43,9 @@ final class AntilopayInvoiceApi
             'project_identificator' => $credentials['project_id'],
             'order_id' => $intent->orderUuid,
             'currency' => 'RUB',
-            'product_name' => 'Wallet top-up',
+            'product_name' => self::isTestReference($intent->orderUuid) ? 'Administrator test payment' : 'Wallet top-up',
             'product_type' => 'goods',
-            'description' => 'Donation order '.$intent->orderUuid,
+            'description' => (self::isTestReference($intent->orderUuid) ? 'Administrator test ' : 'Donation order ').$intent->orderUuid,
             'customer' => ['email' => $email],
             'merchant_extra' => $intent->orderUuid,
             'success_url' => $intent->returnUrl,
@@ -149,6 +149,12 @@ final class AntilopayInvoiceApi
         return $status;
     }
 
+    public static function isTestReference(mixed $reference): bool
+    {
+        return is_string($reference) && str_starts_with($reference, 'antilopay-test-')
+            && Str::isUuid(substr($reference, strlen('antilopay-test-'))) && $reference === strtolower($reference);
+    }
+
     public static function validId(mixed $id): bool
     {
         return is_string($id) && preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) === 1;
@@ -201,7 +207,7 @@ final class AntilopayInvoiceApi
     private function assertTerms(PaymentIntent $intent, array $credentials): void
     {
         app(AntilopayProvider::class)->assertConfiguration($credentials, 'live');
-        if ((! Str::isUuid($intent->orderUuid) && preg_match('/\Aantilopay-test-[0-9a-f-]{36}\z/D', $intent->orderUuid) !== 1)
+        if ((! Str::isUuid($intent->orderUuid) && ! self::isTestReference($intent->orderUuid))
             || $intent->orderUuid !== strtolower($intent->orderUuid) || $intent->currencyCode !== 'RUB'
             || $intent->currencyExponent !== 2 || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS) {
