@@ -33,7 +33,7 @@ final class PallyVerification
     ) {}
 
     /** @return array<string,string> */
-    public static function payload(ProviderCallback $callback): array
+    public static function form(ProviderCallback $callback): array
     {
         if ($callback->rawBody === '' || strlen($callback->rawBody) > 16384 || $callback->queryString !== '') {
             throw new InvalidArgumentException('Invalid Pally notification.');
@@ -57,8 +57,15 @@ final class PallyVerification
             }
             $data[$key] = $value;
         }
+        return $data;
+    }
+
+    /** @return array<string,string> */
+    public static function payload(ProviderCallback $callback): array
+    {
+        $data = self::form($callback);
         $reference = $data['InvId'] ?? '';
-        if (! Str::isUuid($reference) || $reference !== strtolower($reference)
+        if ((! Str::isUuid($reference) && ! PallyInvoiceApi::isTestReference($reference)) || $reference !== strtolower($reference)
             || ! PallyInvoiceApi::validId($data['TrsId'] ?? '')
             || ! in_array($data['Status'] ?? '', ['SUCCESS', 'UNDERPAID', 'OVERPAID', 'FAIL'], true)
             || ! in_array($data['CurrencyIn'] ?? '', ['RUB', 'USD', 'EUR'], true)
@@ -72,11 +79,15 @@ final class PallyVerification
 
     public function receive(ProviderCallback $callback): string
     {
+        $form = self::form($callback);
+        if (array_key_exists('Id', $form)) {
+            return $this->receiveDispute($form);
+        }
         $data = self::payload($callback);
         $credentials = $this->settings->credentialsForDriver('pally');
-        $token = ($credentials['signature_token'] ?? '') !== '' ? $credentials['signature_token'] : ($credentials['api_token'] ?? '');
-        if ($token === '' || ! hash_equals(strtoupper(md5($data['OutSum'].':'.$data['InvId'].':'.$token)), strtoupper($data['SignatureValue']))) {
-            throw new InvalidArgumentException('Invalid Pally signature.');
+        self::assertSignature($data['OutSum'].':'.$data['InvId'], $data['SignatureValue'], $credentials);
+        if (PallyInvoiceApi::isTestReference($data['InvId'])) {
+            return app(PallyAdminTests::class)->receive($data, $credentials);
         }
         [$order, $preparation, $attempt, $intent] = $this->terms($data['InvId'], $credentials);
         if ($data['Status'] !== 'SUCCESS') {
@@ -87,6 +98,55 @@ final class PallyVerification
         }
 
         return $this->reconcile($order, $preparation, $attempt, $intent, $credentials, null, $data['TrsId']);
+    }
+
+    /** @param array<string,string> $credentials */
+    public static function assertSignature(string $signed, string $signature, array $credentials): void
+    {
+        $token = ($credentials['signature_token'] ?? '') !== '' ? $credentials['signature_token'] : ($credentials['api_token'] ?? '');
+        if ($token === '' || ! hash_equals(strtoupper(md5($signed.':'.$token)), strtoupper($signature))) {
+            throw new InvalidArgumentException('Invalid Pally signature.');
+        }
+    }
+
+    /** @param array<string,string> $data */
+    private function receiveDispute(array $data): string
+    {
+        $reference = $data['InvId'] ?? '';
+        if ((! Str::isUuid($reference) && ! PallyInvoiceApi::isTestReference($reference)) || $reference !== strtolower($reference)
+            || ! PallyInvoiceApi::validId($data['Id'] ?? '') || ! PallyInvoiceApi::validId($data['BillId'] ?? '')
+            || ! PallyInvoiceApi::validId($data['PaymentId'] ?? '')
+            || ! in_array($data['Status'] ?? '', ['SUCCESS', 'FAIL'], true)
+            || preg_match('/\A[0-9a-f]{32}\z/iD', $data['SignatureValue'] ?? '') !== 1) {
+            throw new InvalidArgumentException('Invalid Pally reversal notification.');
+        }
+        $signed = $data['BillId'].':'.$data['PaymentId'].':'.$data['Id'];
+        $data['kind'] = array_key_exists('Amount', $data) || array_key_exists('Currency', $data) ? 'refund' : 'chargeback';
+        if ($data['kind'] === 'refund') {
+            if (preg_match('/\A(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?\z/D', $data['Amount'] ?? '') !== 1
+                || ! in_array($data['Currency'] ?? '', ['RUB', 'USD', 'EUR', 'USDT'], true)) {
+                throw new InvalidArgumentException('Invalid Pally refund amount.');
+            }
+            $signed = $data['Amount'].':'.$data['Currency'].':'.$signed;
+        }
+        $credentials = $this->settings->credentialsForDriver('pally');
+        self::assertSignature($signed, $data['SignatureValue'], $credentials);
+        if (PallyInvoiceApi::isTestReference($reference)) {
+            return app(PallyAdminTests::class)->receiveDispute($data, $credentials);
+        }
+        [$order, $prepared, $row, $intent] = $this->terms($reference, $credentials);
+        if ($row->invoice_id !== $data['BillId']) {
+            throw new InvalidArgumentException('Pally reversal bill mismatch.');
+        }
+        $this->api->lookup($intent, $credentials, $data['BillId']);
+        $payment = $this->api->lookupPayment($intent, $credentials, $data['BillId'], $data['PaymentId'], $data);
+        if ($payment['review']) {
+            $this->mark($order, $prepared, $data['BillId'], $credentials, 'refund_notified');
+
+            return 'review';
+        }
+
+        return 'ignored';
     }
 
     /** Authorized operator or trusted pending-receipt replay; never creates a new bill. */

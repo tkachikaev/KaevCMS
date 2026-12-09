@@ -9,6 +9,7 @@ use App\Support\Modules\ModuleAdminAuthorizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
+use KaevCMS\Modules\Donations\Services\PallyAdminTests;
 use KaevCMS\Modules\Donations\Services\PallyProjectApi;
 use RuntimeException;
 use Throwable;
@@ -38,5 +39,54 @@ final class AdminPallyController extends Controller
         } catch (Throwable) {
             return $redirect->withErrors(['pally_check' => __('module-donations::messages.pally_check_failed')]);
         }
+    }
+
+    public function start(Request $request, ModuleAdminAuthorizer $access, PallyAdminTests $tests): RedirectResponse
+    {
+        $admin = $this->authorizeTest($request, $access, 'start');
+        $amount = $request->input('amount');
+        $key = $request->input('request_key');
+        if (! is_string($amount) || ! is_string($key)) {
+            return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.pally_test_failed')]);
+        }
+        try {
+            $tests->start($admin, $key, $amount);
+        } catch (Throwable) {
+            return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.pally_test_failed')]);
+        }
+
+        return $this->testRedirect();
+    }
+
+    public function refresh(string $reference, Request $request, ModuleAdminAuthorizer $access, PallyAdminTests $tests): RedirectResponse
+    {
+        $admin = $this->authorizeTest($request, $access, 'refresh');
+        try {
+            $id = $request->input('invoice_id');
+            if ($id !== null && ! is_string($id)) {
+                throw new \InvalidArgumentException('Invalid Pally provider ID.');
+            }
+            $tests->refresh($admin, $reference, $id);
+        } catch (Throwable) {
+            return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.pally_test_failed')]);
+        }
+
+        return $this->testRedirect();
+    }
+
+    private function authorizeTest(Request $request, ModuleAdminAuthorizer $access, string $action): Admin
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.providers.pally.test.'.$action, 'POST', $admin);
+
+        return $admin;
+    }
+
+    private function testRedirect(): RedirectResponse
+    {
+        return redirect()->route('admin.module-pages.donations.providers.show', [
+            'adminPath' => app(AdminPathSettings::class)->path(), 'providerCode' => 'pally',
+        ], 303);
     }
 }

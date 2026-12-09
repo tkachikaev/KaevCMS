@@ -13,6 +13,7 @@
         <input id="pally-callback-url" type="text" readonly value="{{ $webhookUrl }}" spellcheck="false" aria-label="{{ __('module-donations::messages.provider_notification_address') }}" data-donations-select-copy>
         <button class="button button-secondary" type="button" data-copy-target="#pally-callback-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
     </div>
+    <p class="admin-field-help">{{ __('module-donations::messages.pally_notify_help') }}</p>
     <p class="admin-field-help">{{ __('module-donations::messages.pally_return_help') }}</p>
     <div class="setup-copy-row">
         <input id="pally-return-url" type="text" readonly value="{{ route('payments.pally.return') }}" spellcheck="false" aria-label="{{ __('module-donations::messages.pally_return_help') }}" data-donations-select-copy>
@@ -55,14 +56,5 @@
     </div>
 </form>
 @unless(request()->attributes->get('admin_read_only'))
-    <section class="setup-card" data-testid="pally-tests">
-        <h3 class="setup-card-title">{{ __('module-donations::messages.pally_check_title') }}</h3>
-        <p class="admin-field-help">{{ __('module-donations::messages.pally_check_help') }}</p>
-        @if(session('pally_check'))<p class="setup-status" role="status">{{ session('pally_check') }}</p>@endif
-        @error('pally_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
-        <form method="POST" action="{{ route('admin.module-pages.donations.providers.pally.check', ['adminPath' => $adminPath]) }}">
-            @csrf
-            <button type="submit" class="button button-secondary">{{ __('module-donations::messages.pally_check') }}</button>
-        </form>
-    </section>
+    @include('module-donations::admin.pally-tests')
 @endunless

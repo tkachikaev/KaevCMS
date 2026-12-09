@@ -91,9 +91,10 @@ final class PallyInvoiceApi
      * A NORMAL bill has one successful payment. Verify its actual transaction.
      *
      * @param  array<string,string>  $credentials
+     * @param  array<string,string>|null  $dispute
      * @return array{id:string,paid:bool,review:bool}
      */
-    public function lookupPayment(PaymentIntent $intent, array $credentials, string $billId, ?string $paymentId = null): array
+    public function lookupPayment(PaymentIntent $intent, array $credentials, string $billId, ?string $paymentId = null, ?array $dispute = null): array
     {
         $this->assertTerms($intent, $credentials);
         if (! self::validId($billId) || ($paymentId !== null && ! self::validId($paymentId))) {
@@ -114,7 +115,7 @@ final class PallyInvoiceApi
                     $ids[] = $row['id'];
                 }
             }
-            if (count($ids) !== 1) {
+            if (count($ids) !== 1 || ! empty($list['meta']['next_cursor'])) {
                 throw new RuntimeException('Pally requires an unambiguous successful payment.');
             }
             $paymentId = $ids[0];
@@ -139,8 +140,36 @@ final class PallyInvoiceApi
             || ($refunded === null && $refunds === null)) {
             throw new RuntimeException('Pally refund evidence is unavailable.');
         }
-        $review = ($refunded !== null && ! $this->matchesAmount($refunded, 0))
-            || ($refunds !== null && $refunds !== []) || ($chargeback !== null && $chargeback !== []);
+        $review = $refunded !== null && ! $this->matchesAmount($refunded, 0);
+        // Failed refund/chargeback attempts are not actual reversals and must
+        // not block a normal successful payment.
+        $refundRows = $refunds ?? [];
+        if (! array_is_list($refundRows)) {
+            throw new RuntimeException('Invalid Pally refund list.');
+        }
+        $chargeRows = $chargeback === null || $chargeback === [] ? []
+            : (array_is_list($chargeback) ? $chargeback : [$chargeback]);
+        $matched = false;
+        foreach (['refund' => $refundRows, 'chargeback' => $chargeRows] as $kind => $rows) {
+            foreach ($rows as $item) {
+                if (! is_array($item) || ! is_string($item['id'] ?? null) || ! self::validId($item['id'])
+                    || ! in_array($item['status'] ?? null, ['NEW', 'PROCESS', 'SUCCESS', 'FAIL'], true)
+                    || ($kind === 'refund' && (($item['entity_type'] ?? null) !== 'payment' || ($item['entity_id'] ?? null) !== $paymentId))
+                    || ($kind === 'chargeback' && ($item['payment_id'] ?? null) !== $paymentId)) {
+                    throw new RuntimeException('Invalid Pally reversal evidence.');
+                }
+                $review = $review || $item['status'] !== 'FAIL';
+                if ($dispute !== null && $kind === $dispute['kind'] && $item['id'] === $dispute['Id']
+                    && $item['status'] === $dispute['Status']
+                    && ($kind === 'chargeback' || (($item['currency'] ?? null) === $dispute['Currency']
+                        && self::sameDecimal($item['amount'] ?? null, $dispute['Amount'])))) {
+                    $matched = true;
+                }
+            }
+        }
+        if ($dispute !== null && ! $matched) {
+            throw new RuntimeException('Pally reversal is not independently confirmed.');
+        }
 
         return ['id' => $paymentId, 'paid' => $payment['status'] === 'SUCCESS', 'review' => $review];
     }
@@ -175,6 +204,26 @@ final class PallyInvoiceApi
         throw new RuntimeException('Pally bill not found in the original shop.');
     }
 
+    private static function sameDecimal(mixed $left, string $right): bool
+    {
+        if (! is_string($left) || preg_match('/\A(?:0|[1-9][0-9]{0,15})(?:\.[0-9]{1,8})?\z/D', $left) !== 1) {
+            return false;
+        }
+        $normalize = static function (string $value): string {
+            [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '');
+
+            return $whole.'.'.rtrim($fraction, '0');
+        };
+
+        return $normalize($left) === $normalize($right);
+    }
+
+    public static function isTestReference(string $reference): bool
+    {
+        return str_starts_with($reference, 'pally-test-')
+            && Str::isUuid(substr($reference, 11)) && $reference === strtolower($reference);
+    }
+
     public static function validId(string $id): bool
     {
         return preg_match('/\A[A-Za-z0-9_-]{1,128}\z/D', $id) === 1;
@@ -189,9 +238,9 @@ final class PallyInvoiceApi
     private function assertTerms(PaymentIntent $intent, array $credentials): void
     {
         app(PallyProvider::class)->assertConfiguration($credentials, 'live');
-        if (! Str::isUuid($intent->orderUuid) || $intent->orderUuid !== strtolower($intent->orderUuid)
+        if ((! Str::isUuid($intent->orderUuid) && ! self::isTestReference($intent->orderUuid)) || $intent->orderUuid !== strtolower($intent->orderUuid)
             || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
-            || $intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS
+            || (self::isTestReference($intent->orderUuid) ? $intent->coins !== 0 : $intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS)
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS) {
             throw new InvalidArgumentException('Invalid Pally invoice terms.');

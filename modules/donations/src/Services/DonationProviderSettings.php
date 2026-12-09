@@ -427,6 +427,15 @@ final class DonationProviderSettings
                     })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding Pally invoices before changing credentials.');
             }
+            if ($code === 'pally' && isset($stored['shop_id'], $credentials['shop_id'])
+                && ($stored['shop_id'] !== $credentials['shop_id']
+                    || ($stored['api_token'] ?? '') !== ($credentials['api_token'] ?? '')
+                    || ($stored['signature_token'] ?? '') !== ($credentials['signature_token'] ?? ''))
+                && Schema::hasTable('module_donation_pally_admin_tests')
+                && DB::table('module_donation_pally_admin_tests')->where('shop_id', $stored['shop_id'])
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding Pally tests before changing credentials.');
+            }
             if ($code === 'pally' && $enabled && ! $this->pallyCheckoutReady()) {
                 throw new InvalidArgumentException('Pally checkout prerequisites are unavailable.');
             }

@@ -366,4 +366,39 @@ final class DonationPallyInvoiceTest extends TestCase
             && str_contains($request->url(), 'shop_id='.$this->credentials['shop_id']));
         Http::assertSentCount(7);
     }
+
+    public function test_failed_refund_does_not_block_normal_payment_and_confirmed_chargeback_moves_pending_to_review(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $failedRefund = ['id' => 'RefundFailed123', 'entity_type' => 'payment', 'entity_id' => 'PaymentFixture123',
+            'status' => 'FAIL', 'amount' => '1.00', 'currency' => 'RUB'];
+        $chargeback = ['id' => 'DisputeFixture123', 'payment_id' => 'PaymentFixture123', 'status' => 'SUCCESS'];
+        Http::fake([
+            self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::sequence()
+                ->push($this->paymentData(['refunds' => [$failedRefund]]))
+                ->push($this->paymentData(['chargeback' => $chargeback]))
+                ->push($this->paymentData(['chargeback' => $chargeback])),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'pending']);
+        $data = ['InvId' => $this->intent->orderUuid, 'Id' => 'DisputeFixture123', 'BillId' => self::BILL,
+            'PaymentId' => 'PaymentFixture123', 'Status' => 'SUCCESS', 'SignatureValue' => str_repeat('0', 32)];
+        $send = fn (array $fields): TestResponse => $this->call('POST', '/payments/pally/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], http_build_query($fields));
+        $send($data)->assertStatus(400);
+        $data['SignatureValue'] = strtoupper(md5(self::BILL.':PaymentFixture123:DisputeFixture123:'.$this->credentials['api_token']));
+        $send($data)->assertOk();
+        $send($data)->assertOk();
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'review']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
 }
