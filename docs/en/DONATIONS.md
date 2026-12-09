@@ -16,9 +16,9 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 ## LAVA Business
 
-In the development branch, LAVA supports configuration and connection diagnostics only. Under Donations → Payment systems → LAVA, enter the shop ID, API secret and additional webhook key, then save. **Check connection** queries merchant tariff records using the saved credentials, without creating an invoice or verifying webhook delivery. Only RUB is in scope. Player checkout and payment settlement are blocked until implemented and verified. [API reference](https://developer.lava.ru/).
+Alpha integration, disabled by default. Apply pending Donations database updates. In Donations → Payment systems → LAVA, enter the shop ID, API secret and additional webhook key. Select RUB, configure its coin price and save while payments are off. Copy the public HTTPS notification address (`/payments/lava/notify`) to the project settings. Check connection reads shop tariffs without creating an invoice or proving webhook delivery. Before enabling player payments, verify the live API contract and perform a controlled test.
 
-Invoice creation and status lookup are prepared internally, but cannot be started through the player interface. Apply the pending Donations database update to install the LAVA invoice-attempt table. A lost or ambiguous Create response must be reconciled against the original order; another Create is not automatically sent.
+New invoices use the immutable order amount and are independently checked through the merchant API. A lost Create response must be reconciled with the original order; no automatic second Create is sent. Open the order and use **Verify payment with LAVA** to reconcile its status, including after disabling the provider. Only a verified successful payment can credit the promised coins and bonus. Refunds confirmed by the API require review; coins are not automatically debited. Resolve outstanding invoices and pending credits before changing shops. [API reference](https://developer.lava.ru/).
 
 ## ENOT.io
 

@@ -251,6 +251,14 @@
                     }
                     window.location.assign(payload.action);
                     redirecting = true;
+                } else if (provider === 'lava') {
+                    if (payload.method !== 'GET' || Object.keys(fields).length !== 0
+                        || typeof payload.action !== 'string'
+                        || !/^https:\/\/pay\.lava\.ru\/invoice\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(payload.action)) {
+                        throw new Error(order.dataset.failed);
+                    }
+                    window.location.assign(payload.action);
+                    redirecting = true;
                 } else if (provider === 'paypal') {
                     const url = new URL(payload.action);
                     if (payload.method !== 'GET' || Object.keys(fields).length !== 0

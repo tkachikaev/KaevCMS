@@ -1,15 +1,23 @@
 <header class="setup-head">
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
-        <p class="setup-status" data-status="off" role="status">{{ __('module-donations::messages.provider_status_off') }}</p>
+        @php($lavaActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())
+        <p class="setup-status" data-status="{{ $lavaActive ? 'live' : 'off' }}" role="status">{{ __('module-donations::messages.provider_status_'.($lavaActive ? 'live' : 'off')) }}</p>
     </div>
 </header>
 <p class="setup-card-help">{{ __('module-donations::messages.lava_setup_only') }}</p>
+<section class="setup-card donations-provider-address">
+    <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_notify_title') }}</h3>
+    <div class="setup-copy-row">
+        <input id="lava-callback-url" type="text" readonly value="{{ $webhookUrl }}" spellcheck="false" aria-label="{{ __('module-donations::messages.provider_notification_address') }}" data-donations-select-copy>
+        <button class="button button-secondary" type="button" data-copy-target="#lava-callback-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
+    </div>
+    @if($webhookIsLocal)<p class="setup-warning">{{ __('module-donations::messages.provider_https_warning') }}</p>@endif
+</section>
 @if($errors->has('provider'))<p class="admin-field-error" role="alert">{{ $errors->first('provider') }}</p>@endif
 <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'lava']) }}" class="settings-form setup-form" autocomplete="off">
     @csrf @method('PUT')
     <input type="hidden" name="mode" value="live">
-    <input type="hidden" name="enabled" value="0">
     <section class="setup-card">
         <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_credentials_title') }}</h3>
         <div class="donations-provider-fields">
@@ -34,11 +42,10 @@
             </div>
         </fieldset>
     </section>
-    @unless(request()->attributes->get('admin_read_only'))
-        <div class="setup-savebar">
-            <button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>
-        </div>
-    @endunless
+    <div class="setup-savebar">
+        <x-admin.toggle id="lava-enabled" name="enabled" :label="__('module-donations::messages.lava_enabled')" :checked="$state['enabled']" :disabled="request()->attributes->get('admin_read_only')" />
+        @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
+    </div>
 </form>
 @unless(request()->attributes->get('admin_read_only'))
     <section class="setup-card">

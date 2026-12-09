@@ -37,6 +37,7 @@ final class AdminDonationProviderController extends Controller
 
         $providers = $settings->overview();
         $enot = collect($providers)->firstWhere('code', 'enot');
+        $lava = collect($providers)->firstWhere('code', 'lava');
 
         return view($view, [
             'adminPath' => $paths->path(),
@@ -44,6 +45,8 @@ final class AdminDonationProviderController extends Controller
             'yoomoneyAccepting' => app(DonationLiveActivation::class)->state()['mode'] !== 'off',
             'enotAccepting' => is_array($enot) && $enot['enabled'] && DonationPaymentCheckout::enabled()
                 && $settings->localDiagnostic('enot')['state'] === 'local_ok',
+            'lavaAccepting' => is_array($lava) && $lava['enabled'] && DonationPaymentCheckout::enabled()
+                && $settings->localDiagnostic('lava')['state'] === 'local_ok',
         ]);
     }
 

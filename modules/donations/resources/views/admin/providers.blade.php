@@ -16,7 +16,7 @@
                 'lava' => __('module-donations::messages.lava_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['code'] !== 'lava' && $provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

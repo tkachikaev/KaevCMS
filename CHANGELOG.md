@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- LAVA Business: encrypted merchant settings, connection diagnostics, exact-decimal invoice creation and authenticated invoice lookup with durable single-create claims. Apply the pending Donations database update. Player checkout and payment settlement remain disabled.
+- LAVA Business: encrypted merchant settings, connection diagnostics, exact-decimal invoice creation and authenticated invoice lookup with durable single-create claims. Apply the pending Donations database update. Signed payment notifications, authenticated reconciliation, immutable bonus credits and player checkout (Alpha, disabled by default; live acceptance pending).
 
 ## 0.64.0 - 2026-12-09
 

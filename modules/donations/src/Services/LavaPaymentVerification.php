@@ -202,12 +202,12 @@ final class LavaPaymentVerification
 
     /**
      * @param  array<string,string>  $credentials
-     * @param  array<string,mixed>|null  $data
+     * @param  array<string,mixed>  $data
      */
-    private function confirm(string $orderUuid, array $credentials, ?array $data = null): VerifiedPayment
+    private function confirm(string $orderUuid, array $credentials, array $data): VerifiedPayment
     {
-        [$order, , $attempt, $intent] = $this->terms($orderUuid, $credentials, $data);
-        $invoice = $data === null ? $attempt->invoice_id : strtolower((string) $data['invoice_id']);
+        [$order, , , $intent] = $this->terms($orderUuid, $credentials, $data);
+        $invoice = strtolower((string) $data['invoice_id']);
         $remote = $this->api->lookup($intent, $credentials, $invoice);
         if ($remote['status'] !== 'success') {
             // A provider state can lag its webhook. Retry rather than acknowledge.

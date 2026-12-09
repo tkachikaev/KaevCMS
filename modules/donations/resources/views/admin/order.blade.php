@@ -30,6 +30,20 @@
             </form>
         @endif
     @endif
+    @if($lavaAttempt !== null)
+        <h3>{{ __('module-donations::messages.lava_recovery_title') }}</h3>
+        <p>{{ __('module-donations::messages.lava_invoice') }}: {{ $lavaAttempt->invoice_id ?? '—' }} · {{ __('module-donations::messages.lava_attempt_'.$lavaAttempt->status) }}</p>
+        @if($lavaAttempt->status === 'refund_notified')
+            <p class="admin-field-help">{{ __('module-donations::messages.lava_refund_notice') }}</p>
+        @endif
+        @error('lava_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverLava)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.lava.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.lava_recovery_start') }}</button>
+            </form>
+        @endif
+    @endif
     @if($canRecoverFreeKassa)
         <h3>{{ __('module-donations::messages.freekassa_recovery_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.freekassa_recovery_help') }}</p>

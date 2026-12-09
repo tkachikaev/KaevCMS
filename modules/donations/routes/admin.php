@@ -22,6 +22,8 @@ Route::put('/settings', [AdminDonationController::class, 'update'])->name('setti
 Route::put('/limits', [AdminDonationController::class, 'limits'])->name('limits.update');
 Route::post('/rates', [AdminDonationController::class, 'rate'])->name('rates.store');
 Route::get('/orders', [AdminDonationController::class, 'orders'])->name('orders.index');
+Route::post('/orders/{orderUuid}/lava-recovery', [AdminDonationController::class, 'recoverLava'])
+    ->whereUuid('orderUuid')->middleware('throttle:5,1,donations-lava-recovery')->name('orders.lava.recovery');
 Route::post('/orders/{orderUuid}/enot-recovery', [AdminDonationController::class, 'recoverEnot'])
     ->whereUuid('orderUuid')->middleware('throttle:5,1,donations-enot-recovery')->name('orders.enot.recovery');
 Route::post('/orders/{orderUuid}/freekassa-recovery', [AdminDonationController::class, 'recoverFreeKassa'])

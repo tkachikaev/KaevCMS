@@ -9,6 +9,7 @@ use App\Support\Modules\ModuleAdminAuthorizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -27,6 +28,7 @@ use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\DonationWorkspace;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
+use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
 use KaevCMS\Modules\Donations\Services\PayPalManualReconciliation;
 use LogicException;
 
@@ -168,6 +170,10 @@ final class AdminDonationController extends Controller
         $enotAttempt = DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
             ->where('provider_code', 'enot')->exists()
             ? DB::table('module_donation_enot_attempts')->where('order_uuid', $orderUuid)->first() : null;
+        $lavaAttempt = Schema::hasTable('module_donation_lava_attempts')
+            && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
+            ->where('provider_code', 'lava')->exists()
+            ? DB::table('module_donation_lava_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $paypalAttempts = PayPalAttempt::query()->where('order_id', $order->id)->orderByDesc('id')->get();
         $paypalNotices = DB::table('module_donation_paypal_webhook_events as e')
             ->join('module_donation_paypal_attempts as p', 'p.id', '=', 'e.attempt_id')
@@ -187,6 +193,9 @@ final class AdminDonationController extends Controller
             'enotAttempt' => $enotAttempt,
             'canRecoverEnot' => $enotAttempt !== null && $order->status !== 'credited' && $admin instanceof Admin
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.enot.recovery', 'POST', $admin),
+            'lavaAttempt' => $lavaAttempt,
+            'canRecoverLava' => $lavaAttempt !== null && $admin instanceof Admin
+                && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.lava.recovery', 'POST', $admin),
             'canRecoverPayPal' => $admin instanceof Admin && app(ModuleAdminAuthorizer::class)
                 ->can('admin.module-pages.donations.orders.paypal.recovery', 'POST', $admin),
             'events' => $events, 'receipts' => $receipts, 'recovery' => $recovery, 'reviews' => $reviews,
@@ -216,6 +225,23 @@ final class AdminDonationController extends Controller
         return redirect()->route('admin.module-pages.donations.orders.show', [
             'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
         ])->with('status', __('module-donations::messages.enot_recovery_'.$status));
+    }
+
+    public function recoverLava(string $orderUuid, Request $request, AdminPathSettings $paths,
+        ModuleAdminAuthorizer $access, LavaPaymentVerification $verification): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.orders.lava.recovery', 'POST', $admin);
+        try {
+            $status = $verification->recover($orderUuid);
+        } catch (\Throwable) {
+            return back()->withErrors(['lava_recovery' => __('module-donations::messages.lava_recovery_failed')]);
+        }
+
+        return redirect()->route('admin.module-pages.donations.orders.show', [
+            'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
+        ])->with('status', __('module-donations::messages.lava_recovery_'.$status));
     }
 
     public function recoverPayPal(string $orderUuid, int $attemptId, Request $request, AdminPathSettings $paths,
