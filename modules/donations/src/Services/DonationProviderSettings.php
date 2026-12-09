@@ -170,6 +170,9 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
+        if ($code === 'betatransfer' && $enabled) {
+            throw new InvalidArgumentException('BetaTransfer checkout is not implemented.');
+        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -494,7 +497,7 @@ final class DonationProviderSettings
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
-            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments', 'pally', 'antilopay'], true) && $credentials !== [])) {
+            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments', 'pally', 'antilopay', 'betatransfer'], true) && $credentials !== [])) {
                 if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -638,7 +641,7 @@ final class DonationProviderSettings
                 return ['state' => 'no_active_rate', 'matched_currencies' => []];
             }
 
-            return ['state' => $row->enabled ? 'local_ok' : 'disabled', 'matched_currencies' => $matched];
+            return ['state' => $row->enabled && $code !== 'betatransfer' ? 'local_ok' : 'disabled', 'matched_currencies' => $matched];
         } catch (Throwable) {
             return ['state' => 'invalid', 'matched_currencies' => []];
         }
@@ -744,6 +747,9 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'betatransfer') {
+            return false;
+        }
         if ($code === 'antilopay' && ! $this->antilopayCheckoutReady()) {
             return false;
         }

@@ -1,0 +1,117 @@
+<?php
+
+namespace Tests\Feature\Modules;
+
+use App\Auth\AdminRole;
+use App\Models\Admin;
+use App\Support\Modules\ModuleManager;
+use App\Support\Modules\ModuleRuntime;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use InvalidArgumentException;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
+use KaevCMS\Modules\Donations\Services\DonationRates;
+use Tests\Concerns\RefreshDonationIntegrationDatabase;
+use Tests\TestCase;
+
+final class DonationBetaTransferSettingsTest extends TestCase
+{
+    use RefreshDonationIntegrationDatabase;
+
+    private const API = 'https://merchant.betatransfer.io/api/account-info';
+
+    private const PATH = '/admin/extensions/donations/providers/betatransfer';
+
+    private const CREDENTIALS = ['api_key' => 'fixture-public-key', 'api_secret' => 'fixture-private-key'];
+
+    private Admin $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $module = app(ModuleManager::class)->enable('donations');
+        app(ModuleRuntime::class)->bootModule($module);
+        $this->owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($this->owner, 'admin');
+        Http::preventStrayRequests();
+        app(DonationRates::class)->saveRate('RUB', '10', true, $this->owner);
+    }
+
+    public function test_credentials_are_encrypted_and_a1_cannot_enable_checkout(): void
+    {
+        $this->get('/admin/extensions/donations/providers')->assertOk()->assertSee('BetaTransfer');
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => self::CREDENTIALS])
+            ->assertSessionHasNoErrors();
+        $settings = app(DonationProviderSettings::class);
+        $this->assertSame(self::CREDENTIALS, $settings->credentialsForDriver('betatransfer'));
+        $ciphertext = (string) DB::table('module_donation_provider_settings')->where('provider_code', 'betatransfer')->value('credentials_ciphertext');
+        foreach (self::CREDENTIALS as $secret) {
+            $this->assertStringNotContainsString($secret, $ciphertext);
+            $this->get(self::PATH)->assertOk()->assertDontSee($secret);
+        }
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => ['api_key' => '', 'api_secret' => '']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(self::CREDENTIALS, $settings->credentialsForDriver('betatransfer'));
+        $this->put(self::PATH, ['enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasErrors('provider');
+        $this->assertFalse($settings->isAvailableForLivePayment('betatransfer', 'RUB'));
+        $this->assertNotContains('betatransfer', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'betatransfer', 'enabled' => false]);
+        Http::assertNothingSent();
+    }
+
+    public function test_read_only_probe_signs_saved_credentials_and_never_discloses_balance(): void
+    {
+        app(DonationProviderSettings::class)->save($this->owner, 'betatransfer', false, 'live', ['RUB'], self::CREDENTIALS);
+        Http::fake(function (Request $request) {
+            $this->assertSame('GET', $request->method());
+            $this->assertSame(self::API, strtok($request->url(), '?'));
+            $this->assertSame(0, DB::transactionLevel());
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $this->assertSame(['token' => self::CREDENTIALS['api_key'], 'sign' => md5(self::CREDENTIALS['api_key'].self::CREDENTIALS['api_secret'])], $query);
+
+            return Http::response(['account' => ['lockAccount' => false, 'lockWithdrawal' => false], 'balance' => ['RUB' => '123456.78']]);
+        });
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $this->actingAs($auditor, 'admin')->post(self::PATH.'/check')->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($this->owner, 'admin')->post(self::PATH.'/check', ['api_key' => 'untrusted', 'url' => 'https://invalid.test'])
+            ->assertSessionHasNoErrors()->assertSessionHas('betatransfer_check');
+        $this->get(self::PATH)->assertOk()->assertDontSee('123456.78')->assertDontSee(self::CREDENTIALS['api_key']);
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_probe_rejects_locked_accounts_malformed_responses_and_redirects(): void
+    {
+        app(DonationProviderSettings::class)->save($this->owner, 'betatransfer', false, 'live', ['RUB'], self::CREDENTIALS);
+        Http::fake([self::API.'*' => Http::sequence()
+            ->push(['account' => ['lockAccount' => true, 'lockWithdrawal' => false], 'balance' => ['RUB' => '0']])
+            ->push(['account' => ['lockAccount' => false, 'lockWithdrawal' => true], 'balance' => ['RUB' => '0']])
+            ->push(['error' => 'private-provider-message'])
+            ->push('private-provider-message', 403)
+            ->push('', 302, ['Location' => 'https://invalid.test'])]);
+        foreach (['locked', 'withdrawal_locked', 'response', 'access', 'unavailable'] as $reason) {
+            $this->post(self::PATH.'/check')->assertSessionHasErrors([
+                'betatransfer_check' => __('module-donations::messages.betatransfer_check_'.$reason),
+            ]);
+            $this->assertStringNotContainsString('private-provider-message', session('errors')->first('betatransfer_check'));
+        }
+        Http::assertSentCount(5);
+    }
+
+    public function test_incomplete_or_invalid_credentials_are_not_saved(): void
+    {
+        foreach ([['api_key' => 'only-key'], ['api_key' => 'key with spaces', 'api_secret' => 'secret'], ['api_key' => str_repeat('a', 513), 'api_secret' => 'secret']] as $invalid) {
+            try {
+                app(DonationProviderSettings::class)->save($this->owner, 'betatransfer', false, 'live', ['RUB'], $invalid);
+                $this->fail('Invalid credentials saved.');
+            } catch (InvalidArgumentException) {
+                $this->assertDatabaseMissing('module_donation_provider_settings', ['provider_code' => 'betatransfer']);
+            }
+        }
+        Http::assertNothingSent();
+    }
+}
