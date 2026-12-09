@@ -35,7 +35,7 @@ final class EnotAdminTests
         return $this->api->availableCurrencies($this->settings->credentialsForDriver('enot'));
     }
 
-    /** @return Collection<int,stdClass> */
+    /** @return Collection<int, stdClass> */
     public function recent(Admin $admin): Collection
     {
         if (! Schema::hasTable(self::TABLE)) {
@@ -52,11 +52,14 @@ final class EnotAdminTests
         }
         [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
         $minor = (int) $whole * 100 + (int) str_pad($fraction, 2, '0');
-        if ($minor < 100 || $minor > 100000 || config('donation-payments.callbacks_enabled') !== true) {
+        if ($minor < 100 || $minor > 100000 || config('donation-payments.callbacks_enabled') !== true
+            || (! app()->environment('testing') && (! app()->environment('production') || config('app.debug') !== false
+                || config('database.default') !== 'mysql'))) {
             throw new InvalidArgumentException('ENOT test is unavailable.');
         }
         $reference = 'enot-test-'.strtolower($key);
         $intent = new PaymentIntent($reference, 0, 'RUB', $minor, 2, route('payments.enot.notify'), url('/'));
+        /** @var array{id:int,credentials:array<string,string>}|null $claim */
         $claim = DB::transaction(function () use ($admin, $intent, $reference, $minor): ?array {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             DonationProviderSetting::query()->whereKey('enot')->lockForUpdate()->firstOrFail();
@@ -115,7 +118,7 @@ final class EnotAdminTests
         $this->record($test, $remote['id'], $remote['status'], null);
     }
 
-    /** Only the reserved test namespace is dispatched here, never to settlement. */
+    /** @param array<string,mixed> $data Reserved test namespace, never settlement. */
     public function receive(ProviderCallback $callback, array $data): string
     {
         $test = DB::table(self::TABLE)->where('reference', $data['order_id'])->first();
@@ -163,7 +166,7 @@ final class EnotAdminTests
                 throw new LogicException('Conflicting ENOT test invoice.');
             }
             // Out-of-order expiry/create events cannot undo verified success or refund.
-            if ($row->api_status === 'refund' || $webhook === 'refund') {
+            if ($row->api_status === 'refund' || $status === 'refund') {
                 $status = 'refund';
             } elseif ($row->api_status === 'success' && $status !== 'refund') {
                 $status = 'success';

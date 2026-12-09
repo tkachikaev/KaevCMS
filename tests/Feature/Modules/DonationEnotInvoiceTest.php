@@ -122,6 +122,69 @@ final class DonationEnotInvoiceTest extends TestCase
         ], json_encode($body, JSON_THROW_ON_ERROR));
     }
 
+    public function test_admin_connection_check_is_read_only_and_reports_enabled_supported_currencies(): void
+    {
+        $endpoint = 'https://api.enot.io/shops/'.$this->credentials['shop_id'].'/payment-tariffs';
+        Http::fake([$endpoint => Http::response([
+            'status' => 200, 'status_check' => true, 'data' => ['tariffs' => [
+                ['currency' => 'RUB', 'status' => 'enabled'],
+                ['currency' => 'USD', 'status' => 'disabled'],
+                ['currency' => 'RUB', 'status' => 'enabled'],
+            ]],
+        ])]);
+        $this->actingAs($this->owner, 'admin')->post('/admin/extensions/donations/providers/enot/check')
+            ->assertRedirect()->assertSessionHasNoErrors()->assertSessionHas('enot_check');
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === $endpoint && $request->hasHeader('x-api-key', 'fake-api-key'));
+        $this->assertDatabaseCount('module_donation_enot_admin_tests', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->actingAs(Admin::factory()->create(['role' => AdminRole::Auditor]), 'admin')
+            ->post('/admin/extensions/donations/providers/enot/check')->assertForbidden();
+        Http::assertSentCount(1);
+    }
+
+    public function test_admin_test_invoice_replay_and_signed_success_never_create_player_credit(): void
+    {
+        $key = (string) Str::uuid();
+        $reference = 'enot-test-'.$key;
+        $data = ['invoice_id' => self::INVOICE, 'order_id' => $reference,
+            'shop_id' => $this->credentials['shop_id'], 'invoice_amount' => '10.28', 'currency' => 'RUB'];
+        Http::fake([
+            'https://api.enot.io/invoice/create' => Http::response([
+                'status' => 200, 'status_check' => true,
+                'data' => ['id' => self::INVOICE, 'url' => self::URL, 'amount' => '10.28', 'currency' => 'RUB'],
+            ]),
+            'https://api.enot.io/invoice/info*' => Http::sequence()
+                ->push(['status' => 200, 'status_check' => true, 'data' => [...$data, 'status' => 'created']])
+                ->push(['status' => 200, 'status_check' => true, 'data' => [...$data, 'status' => 'success']])
+                ->push(['status' => 200, 'status_check' => true, 'data' => [...$data, 'status' => 'success']]),
+        ]);
+        URL::forceScheme('https');
+        $this->actingAs($this->owner, 'admin');
+        $path = '/admin/extensions/donations/providers/enot/test';
+        $this->post($path, ['request_key' => $key, 'amount' => '10.28'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($path, ['request_key' => $key, 'amount' => '10.28'])->assertRedirect()->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('module_donation_enot_admin_tests', ['reference' => $reference, 'api_status' => 'created']);
+        $this->notify(['order_id' => $reference], forged: true)->assertStatus(400);
+        Http::assertSentCount(2);
+        $this->post($path.'/'.$reference.'/refresh')->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_enot_admin_tests', [
+            'reference' => $reference, 'api_status' => 'success', 'webhook_status' => null,
+        ]);
+        $this->notify(['order_id' => $reference])->assertOk();
+        $this->assertDatabaseHas('module_donation_enot_admin_tests', [
+            'reference' => $reference, 'api_status' => 'success', 'webhook_status' => 'success',
+        ]);
+        $this->assertDatabaseCount('module_donation_enot_admin_tests', 1);
+        $this->assertDatabaseCount('module_donation_orders', 1);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'enot', 'enabled' => false]);
+        Http::assertSentCount(4);
+    }
+
     public function test_signed_success_requires_api_proof_and_credits_the_original_bonus_only_once(): void
     {
         $this->existingAttempt();

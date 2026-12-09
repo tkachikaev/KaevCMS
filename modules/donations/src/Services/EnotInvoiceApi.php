@@ -63,6 +63,7 @@ final class EnotInvoiceApi
             'success_url' => $intent->returnUrl,
             'fail_url' => $intent->returnUrl,
             'expire' => $minutes,
+            ...(str_starts_with($intent->orderUuid, 'enot-test-') ? ['comment' => 'KaevCMS administrator test payment'] : []),
         ], JSON_THROW_ON_ERROR);
         $body = '{"amount":'.$this->money->format($intent->amountMinor, 2).','.substr($payload, 1);
         try {
@@ -131,7 +132,8 @@ final class EnotInvoiceApi
         return $reference === strtolower($reference) && Str::isUuid($reference);
     }
 
-    /** @param array<string,string> $credentials
+    /**
+     * @param array<string,string> $credentials
      * @return list<string>
      */
     public function availableCurrencies(array $credentials): array

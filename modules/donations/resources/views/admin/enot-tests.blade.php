@@ -7,7 +7,7 @@
         @csrf
         <button type="submit" class="button button-secondary">{{ __('module-donations::messages.enot_check') }}</button>
     </form>
-    <details class="setup-more">
+    <details class="setup-more" @if($enotTests->isNotEmpty() || $errors->has('enot_test')) open @endif>
         <summary>{{ __('module-donations::messages.enot_test_payment') }}</summary>
         <p class="admin-field-help">{{ __('module-donations::messages.enot_test_help') }}</p>
         @if($webhookIsLocal)
@@ -22,14 +22,16 @@
                 </div>
                 <div><button type="submit" class="button button-secondary">{{ __('module-donations::messages.enot_test_create') }}</button></div>
             </form>
+        @else
+            <p class="setup-warning">{{ __('module-donations::messages.enot_test_migration') }}</p>
         @endif
         @foreach($enotTests as $test)
             <div class="setup-result">
                 <strong>{{ \Illuminate\Support\Str::after($test->reference, 'enot-test-') }}</strong>
-                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · {{ __('module-donations::messages.enot_test_state_'.$test->api_status) }}</p>
+                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.enot_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.enot_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.enot_test_state_'.$test->webhook_status) : '—' }}</p>
                 <div class="setup-copy-row">
-                    @if($test->api_status === 'created' && is_string($test->checkout_url) && \KaevCMS\Modules\Donations\Services\EnotInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())
+                    @if($test->shop_id === strtolower($publicMerchantId) && $test->api_status === 'created' && is_string($test->checkout_url) && \KaevCMS\Modules\Donations\Services\EnotInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())
                         <a class="button button-secondary" href="{{ $test->checkout_url }}" target="_blank" rel="noopener noreferrer">{{ __('module-donations::messages.enot_test_open') }}</a>
                     @endif
                     <form method="POST" action="{{ route('admin.module-pages.donations.providers.enot.test.refresh', ['adminPath' => $adminPath, 'reference' => $test->reference]) }}">

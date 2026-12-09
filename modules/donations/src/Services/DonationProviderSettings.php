@@ -336,7 +336,7 @@ final class DonationProviderSettings
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
             if ($enabled || ($code === 'enot' && $credentials !== [])) {
-                if ($currencyCodes === []) {
+                if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
                 foreach ($fields as $key => $spec) {

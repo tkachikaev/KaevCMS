@@ -317,6 +317,7 @@ return [
     'provider_off' => 'Disabled',
     'enot_description' => 'ENOT payment service',
     'enot_test_title' => 'Testing',
+    'enot_test_migration' => 'Apply the Donations database update before creating test invoices.',
     'enot_check' => 'Check connection',
     'enot_check_help' => 'Checks saved credentials and payment methods without creating an invoice.',
     'enot_check_ok' => 'Connection confirmed. Available currencies: :currencies. Webhook not checked.',
