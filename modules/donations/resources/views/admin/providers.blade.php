@@ -13,9 +13,10 @@
                 'yoomoney' => __('module-donations::messages.provider_wallet_card'),
                 'freekassa' => __('module-donations::messages.freekassa_provider_description'),
                 'enot' => __('module-donations::messages.enot_description'),
+                'lava' => __('module-donations::messages.lava_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['code'] !== 'lava' && $provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

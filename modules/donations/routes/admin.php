@@ -6,6 +6,7 @@ use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationGameExchangeController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationProviderController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminEnotTestController;
+use KaevCMS\Modules\Donations\Http\Controllers\AdminLavaController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminPayPalController;
 
 Route::get('/', [AdminDonationController::class, 'index'])->name('index');
@@ -53,6 +54,8 @@ Route::post('/providers/enot/test', [AdminEnotTestController::class, 'start'])
     ->middleware('throttle:5,1,donations-enot-test')->name('providers.enot.test.start');
 Route::post('/providers/enot/test/{reference}/refresh', [AdminEnotTestController::class, 'refresh'])
     ->where('reference', 'enot-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-enot-refresh')->name('providers.enot.test.refresh');
+Route::post('/providers/lava/check', [AdminLavaController::class, 'check'])
+    ->middleware('throttle:5,1,donations-lava-check')->name('providers.lava.check');
 Route::get('/providers/{providerCode}', [AdminDonationProviderController::class, 'show'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.show');
 Route::put('/providers/activation', [AdminDonationProviderController::class, 'updateActivation'])->name('providers.activation.update');
 Route::put('/providers/{providerCode}', [AdminDonationProviderController::class, 'update'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.update');

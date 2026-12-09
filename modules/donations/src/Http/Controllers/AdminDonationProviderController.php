@@ -69,9 +69,9 @@ final class AdminDonationProviderController extends Controller
         $wallet = '';
         $publicMerchantId = '';
         $hasSecret = false;
-        if (in_array($providerCode, ['freekassa', 'enot'], true)) {
+        if (in_array($providerCode, ['freekassa', 'enot', 'lava'], true)) {
             try {
-                $publicMerchantId = $settings->credentialsForDriver($providerCode)[$providerCode === 'enot' ? 'shop_id' : 'merchant_id'] ?? '';
+                $publicMerchantId = $settings->credentialsForDriver($providerCode)[$providerCode === 'freekassa' ? 'merchant_id' : 'shop_id'] ?? '';
             } catch (Throwable) {
                 // Public merchant id is optional; never expose decryption errors.
             }

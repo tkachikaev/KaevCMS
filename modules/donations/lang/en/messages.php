@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'lava_description' => 'LAVA Business payments',
+    'lava_setup_only' => 'Configuration and connection checks only. Player payments are not available yet.',
+    'lava_shop_id' => 'Shop ID',
+    'lava_api_key' => 'Secret API key',
+    'lava_webhook_key' => 'Additional webhook key',
+    'lava_check' => 'Check connection',
+    'lava_check_help' => 'Save the credentials first. This checks access to the shop tariffs without creating an invoice or verifying webhook delivery.',
+    'lava_check_ok' => 'Connection confirmed. Returned tariff records: :count. Webhook not checked.',
+    'lava_check_failed' => 'Connection could not be verified. Check saved credentials and API availability.',
     'topup_bonus_line' => 'Bonus :percent% · +:bonus',
     'topup_next_bonus' => 'Next bonus: +:percent% from :amount',
     'order_bonus_summary' => 'Coins: :base + :bonus (:percent% bonus) = :total',

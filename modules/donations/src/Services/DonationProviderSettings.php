@@ -157,6 +157,10 @@ final class DonationProviderSettings
         ?array $callbackProxyIps = null,
     ): void {
         $this->authorizeManage($admin);
+        // LAVA is configuration-only until authenticated settlement is implemented.
+        if ($code === 'lava' && $enabled) {
+            throw new InvalidArgumentException('LAVA checkout is not available.');
+        }
         if ($code === 'paypal' && $this->registry->get('paypal') instanceof PayPalProvider) {
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
@@ -335,7 +339,7 @@ final class DonationProviderSettings
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
-            if ($enabled || ($code === 'enot' && $credentials !== [])) {
+            if ($enabled || (in_array($code, ['enot', 'lava'], true) && $credentials !== [])) {
                 if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -433,6 +437,9 @@ final class DonationProviderSettings
      */
     public function localDiagnostic(string $code): array
     {
+        if ($code === 'lava') {
+            return ['state' => 'disabled', 'matched_currencies' => []];
+        }
         $driver = $this->registry->get($code);
         $row = DonationProviderSetting::query()->find($code);
         if ($row === null) {
@@ -499,6 +506,9 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'lava') {
+            return false;
+        }
         if ($code === 'enot' && ! $this->enotCheckoutReady()) {
             return false;
         }

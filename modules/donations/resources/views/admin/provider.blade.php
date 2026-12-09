@@ -1,7 +1,7 @@
 @extends('admin.layouts.panel')
 @section('title', __('module-donations::messages.providers_title'))
 @section('description', __('module-donations::messages.providers_admin_description'))
-@section('docs', 'donations-'.$driver->code())
+@section('docs', $driver->code() === 'lava' ? 'donations-providers' : 'donations-'.$driver->code())
 @section('content')
 @include('module-donations::admin.navigation')
 <section class="form-card donations-provider-setup setup-page" data-testid="donations-provider-detail">
@@ -115,6 +115,8 @@
                 @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
             </div>
         </form>
+    @elseif($driver->code() === 'lava')
+        @include('module-donations::admin.lava')
     @elseif($driver->code() === 'enot')
         <header class="setup-head">
             <span class="setup-logo"><img src="{{ asset('assets/modules/enot.png') }}" alt="" width="40" height="40"></span>

@@ -1,6 +1,15 @@
 <?php
 
 return [
+    'lava_description' => 'Платёжный сервис LAVA Business',
+    'lava_setup_only' => 'Доступны настройка и проверка подключения. Оплата игроками пока недоступна.',
+    'lava_shop_id' => 'ID проекта',
+    'lava_api_key' => 'Секретный ключ API',
+    'lava_webhook_key' => 'Дополнительный ключ уведомлений',
+    'lava_check' => 'Проверить подключение',
+    'lava_check_help' => 'Сначала сохраните реквизиты. Проверяется доступ к тарифам проекта, без создания счёта и проверки доставки webhook.',
+    'lava_check_ok' => 'Подключение подтверждено. Получено записей тарифов: :count. Webhook не проверен.',
+    'lava_check_failed' => 'Не удалось подтвердить подключение. Проверьте сохранённые реквизиты и доступность API.',
     'topup_bonus_line' => 'Бонус :percent% · +:bonus',
     'topup_next_bonus' => 'Следующий бонус: +:percent% от :amount',
     'order_bonus_summary' => 'Монеты: :base + :bonus (бонус :percent%) = :total',
