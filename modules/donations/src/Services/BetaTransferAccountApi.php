@@ -14,6 +14,8 @@ final class BetaTransferAccountApi
 {
     private const API = 'https://merchant.betatransfer.io/api/account-info';
 
+    private const METHODS_API = 'https://merchant.betatransfer.io/api/payment-system';
+
     /** @param array<string,string> $credentials */
     public function checkConnection(array $credentials): void
     {
@@ -55,8 +57,10 @@ final class BetaTransferAccountApi
             throw new RuntimeException('betatransfer_check_response');
         }
         foreach ($data['balance'] as $currency => $amount) {
-            if (! is_string($currency) || preg_match('/\A[A-Z]{3}\z/D', $currency) !== 1
-                || ! is_string($amount) || preg_match('/\A-?[0-9]{1,18}(?:\.[0-9]{1,12})?\z/D', $amount) !== 1) {
+            // A merchant may hold crypto or other balance units that are not
+            // order currencies. Never use balance keys to select order currencies.
+            if (! is_string($currency) || preg_match('/\A[A-Za-z0-9_-]{1,24}\z/D', $currency) !== 1
+                || ! is_string($amount) || preg_match('/\A-?[0-9]{1,18}(?:\.[0-9]{1,18})?\z/D', $amount) !== 1) {
                 throw new RuntimeException('betatransfer_check_response');
             }
         }
@@ -66,5 +70,77 @@ final class BetaTransferAccountApi
         if ($data['account']['lockWithdrawal']) {
             throw new RuntimeException('betatransfer_check_withdrawal_locked');
         }
+    }
+
+    /**
+     * Read merchant-specific order currencies, not settlement currencies.
+     * The documented response example is a single method object; the
+     * endpoint description also permits a list of method objects.
+     *
+     * @param array<string,string> $credentials
+     * @return list<string>
+     */
+    public function availableOrderCurrencies(array $credentials): array
+    {
+        app(BetaTransferProvider::class)->assertConfiguration($credentials, 'live');
+        if (DB::transactionLevel() !== 0) {
+            throw new RuntimeException('betatransfer_check_failed');
+        }
+        try {
+            $response = Http::acceptJson()
+                ->withOptions(['allow_redirects' => false])
+                ->connectTimeout(4)->timeout(8)->get(self::METHODS_API, [
+                    'token' => $credentials['api_key'],
+                    'sign' => md5($credentials['api_key'].$credentials['api_secret']),
+                ]);
+        } catch (Throwable) {
+            throw new RuntimeException('betatransfer_check_unavailable');
+        }
+        if (in_array($response->status(), [401, 403], true)) {
+            throw new RuntimeException('betatransfer_check_access');
+        }
+        if ($response->status() !== 200 || strlen($response->body()) > 262144) {
+            throw new RuntimeException('betatransfer_check_unavailable');
+        }
+        try {
+            $decoded = json_decode($response->body(), true, 24, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw new RuntimeException('betatransfer_check_response');
+        }
+        if (! is_array($decoded)) {
+            throw new RuntimeException('betatransfer_check_response');
+        }
+        $methods = array_is_list($decoded) ? $decoded : [$decoded];
+        if (count($methods) > 200) {
+            throw new RuntimeException('betatransfer_check_response');
+        }
+        $registry = app(DonationCurrencyRegistry::class);
+        $currencies = [];
+        foreach ($methods as $method) {
+            if (! is_array($method) || ! is_string($method['paymentSystem'] ?? null)
+                || $method['paymentSystem'] === '' || ! is_string($method['type'] ?? null)
+                || ! is_array($method['orderCurrency'] ?? null) || count($method['orderCurrency']) > 200) {
+                throw new RuntimeException('betatransfer_check_response');
+            }
+            // Only pay-in methods. A withdrawal-only method does not prove
+            // that a merchant can create a purchase in a given currency.
+            if (! in_array(strtolower($method['type']), ['deposit', 'payment', 'payin', 'refill'], true)) {
+                continue;
+            }
+            foreach ($method['orderCurrency'] as $code => $details) {
+                if (! is_string($code) || preg_match('/\A[A-Za-z]{3}\z/D', $code) !== 1 || ! is_array($details)) {
+                    // Unknown units (e.g. USDT) are not fiat CMS tariff currencies.
+                    continue;
+                }
+                $code = strtoupper($code);
+                if ($registry->find($code) !== null) {
+                    $currencies[$code] = true;
+                }
+            }
+        }
+        $result = array_keys($currencies);
+        sort($result, SORT_STRING);
+
+        return $result;
     }
 }

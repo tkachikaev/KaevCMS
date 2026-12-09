@@ -825,4 +825,7 @@ return [
     'betatransfer_check_response' => 'API вернул неожиданный ответ.',
     'betatransfer_check_locked' => 'Подключение подтверждено, но аккаунт заблокирован.',
     'betatransfer_check_withdrawal_locked' => 'Подключение подтверждено, но вывод средств заблокирован.',
+    'betatransfer_currency_help' => 'Выберите валюты заказа из настроенных тарифов CMS, доступные вашему мерчанту BetaTransfer. Проверка подключения показывает подтверждённые API валюты; валюта баланса не учитывается.',
+    'betatransfer_currency_available' => 'Доступные валюты заказа по API',
+    'betatransfer_currency_check_failed' => 'Подключение подтверждено, но получить доступные валюты не удалось. Сверьте валюты с кабинетом BetaTransfer.',
 ];

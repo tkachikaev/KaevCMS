@@ -8,6 +8,7 @@ use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Services\DonationCurrencyRegistry;
 use LogicException;
 
 /** A1: credential storage and read-only diagnostics. No routable checkout yet. */
@@ -25,7 +26,10 @@ final class BetaTransferProvider implements PaymentProvider
 
     public function supportedCurrencies(): array
     {
-        return ['RUB'];
+        // BetaTransfer order currencies are merchant-specific, not the
+        // currencies held in the merchant's balance. This is the CMS candidate
+        // set; the account API reports which candidates the merchant can use.
+        return array_column(app(DonationCurrencyRegistry::class)->all(), 'code');
     }
 
     public function supportsTestMode(): bool

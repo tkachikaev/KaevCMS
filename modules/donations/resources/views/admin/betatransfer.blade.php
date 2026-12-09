@@ -33,6 +33,7 @@
                     <label class="setup-chip"><input type="checkbox" name="currency_codes[]" value="{{ $code }}" @checked(in_array($code, $state['currency_codes'], true)) @disabled(request()->attributes->get('admin_read_only'))><span>{{ $code }}</span></label>
                 @endforeach
             </div>
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_currency_help') }}</p>
         </fieldset>
     </section>
     <div class="setup-savebar">
@@ -45,6 +46,11 @@
         <h3 class="setup-card-title">{{ __('module-donations::messages.betatransfer_check_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_check_help') }}</p>
         @if(session('betatransfer_check'))<p class="setup-status" role="status">{{ session('betatransfer_check') }}</p>@endif
+        @if(session()->has('betatransfer_order_currencies'))
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_currency_available') }}: {{ implode(', ', session('betatransfer_order_currencies')) ?: '—' }}</p>
+        @elseif(session('betatransfer_currency_check_failed'))
+            <p class="setup-warning">{{ __('module-donations::messages.betatransfer_currency_check_failed') }}</p>
+        @endif
         @error('betatransfer_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
         <form method="POST" action="{{ route('admin.module-pages.donations.providers.betatransfer.check', ['adminPath' => $adminPath]) }}">
             @csrf

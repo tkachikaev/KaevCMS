@@ -505,6 +505,7 @@
         "modules/donations/src/Services/AntilopayReversalEvidence.php",
         "modules/donations/src/Services/AntilopayVerification.php",
         "modules/donations/src/Services/BetaTransferAccountApi.php",
+        "modules/donations/src/Services/BetaTransferMoney.php",
         "modules/donations/src/Services/DonationBonusSettings.php",
         "modules/donations/src/Services/DonationCurrencyRegistry.php",
         "modules/donations/src/Services/DonationGameExchange.php",

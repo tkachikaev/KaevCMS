@@ -27,9 +27,23 @@ final class AdminBetaTransferController extends Controller
         ], 303);
 
         try {
-            $api->checkConnection($settings->credentialsForDriver('betatransfer'));
+            $credentials = $settings->credentialsForDriver('betatransfer');
+            $api->checkConnection($credentials);
+            $redirect->with('betatransfer_check', __('module-donations::messages.betatransfer_check_ok'));
+            try {
+                $currencies = $api->availableOrderCurrencies($credentials);
+                // Do not show a stale result after an overlapping credential update.
+                if ($settings->credentialsForDriver('betatransfer') !== $credentials) {
+                    throw new RuntimeException('BetaTransfer credentials changed.');
+                }
+                $redirect->with('betatransfer_order_currencies', $currencies);
+            } catch (Throwable) {
+                // A failed methods query is not proof that the account is
+                // invalid, nor evidence that all currencies are supported.
+                $redirect->with('betatransfer_currency_check_failed', true);
+            }
 
-            return $redirect->with('betatransfer_check', __('module-donations::messages.betatransfer_check_ok'));
+            return $redirect;
         } catch (RuntimeException $error) {
             $reason = in_array($error->getMessage(), [
                 'betatransfer_check_unavailable', 'betatransfer_check_access', 'betatransfer_check_response',

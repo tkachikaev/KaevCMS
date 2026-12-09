@@ -16,7 +16,7 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 ## BetaTransfer
 
-Alpha, settings only. Save API Key and API Secret under Donations → Payment systems → BetaTransfer. The API key must allow account information requests. Check connection reads account status using saved credentials; it does not display balances, create payments or enable checkout. Player payments are not available in this stage. Initial currency: RUB. [Official API documentation](https://docs.betatransfer.io/).
+Alpha, settings only. Save API Key and API Secret under Donations → Payment systems → BetaTransfer. The API key must allow account information requests. Check connection reads account status using saved credentials; it does not display balances, create payments or enable checkout. Player payments are not available in this stage. The CMS fiat currency registry provides candidate currencies; select configured rates supported by your merchant. The connection check also queries /api/payment-system and displays order currencies, not settlement currencies. An unavailable methods endpoint does not confirm all currencies. Merchant settlement crypto is not a CMS order currency. [Official API documentation](https://docs.betatransfer.io/).
 
 ## Antilopay
 

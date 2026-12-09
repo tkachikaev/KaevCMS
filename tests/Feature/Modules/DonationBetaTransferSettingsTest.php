@@ -66,20 +66,31 @@ final class DonationBetaTransferSettingsTest extends TestCase
         app(DonationProviderSettings::class)->save($this->owner, 'betatransfer', false, 'live', ['RUB'], self::CREDENTIALS);
         Http::fake(function (Request $request) {
             $this->assertSame('GET', $request->method());
-            $this->assertSame(self::API, strtok($request->url(), '?'));
+            $this->assertContains(strtok($request->url(), '?'), [self::API, 'https://merchant.betatransfer.io/api/payment-system']);
             $this->assertSame(0, DB::transactionLevel());
             parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
             $this->assertSame(['token' => self::CREDENTIALS['api_key'], 'sign' => md5(self::CREDENTIALS['api_key'].self::CREDENTIALS['api_secret'])], $query);
 
-            return Http::response(['account' => ['lockAccount' => false, 'lockWithdrawal' => false], 'balance' => ['RUB' => '123456.78']]);
+            if (strtok($request->url(), '?') === 'https://merchant.betatransfer.io/api/payment-system') {
+                return Http::response([
+                    ['type' => 'deposit', 'paymentSystem' => 'Fixture', 'orderCurrency' => [
+                        'eur' => ['balanceCurrency' => 'USD'], 'KZT' => ['balanceCurrency' => 'USDT'],
+                        'JPY' => ['balanceCurrency' => 'USD'], 'USDT' => ['balanceCurrency' => 'USDT'],
+                    ]],
+                    ['type' => 'withdrawal', 'paymentSystem' => 'Withdraw', 'orderCurrency' => ['RUB' => ['balanceCurrency' => 'RUB']]],
+                ]);
+            }
+
+            return Http::response(['account' => ['lockAccount' => false, 'lockWithdrawal' => false], 'balance' => ['USD' => '123456.78', 'USDT' => '0.12345678']]);
         });
         $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
         $this->actingAs($auditor, 'admin')->post(self::PATH.'/check')->assertForbidden();
         Http::assertNothingSent();
         $this->actingAs($this->owner, 'admin')->post(self::PATH.'/check', ['api_key' => 'untrusted', 'url' => 'https://invalid.test'])
-            ->assertSessionHasNoErrors()->assertSessionHas('betatransfer_check');
+            ->assertSessionHasNoErrors()->assertSessionHas('betatransfer_check')
+            ->assertSessionHas('betatransfer_order_currencies', ['EUR', 'JPY', 'KZT']);
         $this->get(self::PATH)->assertOk()->assertDontSee('123456.78')->assertDontSee(self::CREDENTIALS['api_key']);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
         $this->assertDatabaseCount('module_donation_orders', 0);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
@@ -100,6 +111,22 @@ final class DonationBetaTransferSettingsTest extends TestCase
             $this->assertStringNotContainsString('private-provider-message', session('errors')->first('betatransfer_check'));
         }
         Http::assertSentCount(5);
+    }
+
+    public function test_multiple_currencies_can_be_saved_without_enabling_player_checkout(): void
+    {
+        $codes = ['RUB', 'EUR', 'USD', 'KZT', 'UAH', 'JPY', 'KWD'];
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => $codes, 'credentials' => self::CREDENTIALS])
+            ->assertSessionHasNoErrors();
+        $settings = app(DonationProviderSettings::class);
+        $state = collect($settings->overview())->firstWhere('code', 'betatransfer');
+        $this->assertSame($codes, $state['currency_codes']);
+        foreach ($codes as $currency) {
+            $this->assertFalse($settings->isAvailableForLivePayment('betatransfer', $currency));
+        }
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['USDT']])
+            ->assertSessionHasErrors('provider');
+        Http::assertNothingSent();
     }
 
     public function test_incomplete_or_invalid_credentials_are_not_saved(): void
