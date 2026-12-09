@@ -211,6 +211,20 @@ final class DonationPaymentSettlements
         return $this->record($preparation, $verified, 'freekassa-api-recovery:'.$orderUuid.':'.$canonicalId);
     }
 
+    /** Called only by the authenticated ENOT merchant API recovery service. */
+    public function recordVerifiedEnot(VerifiedPayment $payment): string
+    {
+        $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'enot')->firstOrFail();
+        if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
+            || $payment->testNotification || $payment->environment !== 'live') {
+            throw new InvalidArgumentException('Invalid ENOT recovery evidence.');
+        }
+
+        return $this->record($preparation, $payment, 'enot-api-verified:'.$payment->providerPaymentId);
+    }
+
     private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
@@ -234,6 +248,26 @@ final class DonationPaymentSettlements
                 || $preparation->provider_label !== $driver->referenceForOrder($verified->orderUuid)
                 || $order->order_uuid !== $verified->orderUuid) {
                 throw new InvalidArgumentException('Mismatched payment reference.');
+            }
+            $enotRefundNotified = false;
+            if ($providerCode === 'enot') {
+                $attempt = DB::table('module_donation_enot_attempts')->where('preparation_id', $preparation->id)
+                    ->lockForUpdate()->first();
+                if ($attempt === null || $attempt->order_uuid !== $order->order_uuid
+                    || (int) $attempt->amount_minor !== $order->total_minor
+                    || $attempt->currency_code !== $order->currency_code
+                    || $verified->amountMinor !== $order->total_minor || $verified->currencyCode !== $order->currency_code
+                    || ! \Illuminate\Support\Str::isUuid($verified->providerPaymentId)
+                    || ($attempt->invoice_id !== null && $attempt->invoice_id !== $verified->providerPaymentId)
+                    || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified'], true)) {
+                    throw new InvalidArgumentException('ENOT settlement has no matching attempt.');
+                }
+                $enotRefundNotified = $attempt->status === 'refund_notified';
+                if (! $enotRefundNotified && $attempt->status !== 'confirmed') {
+                    DB::table('module_donation_enot_attempts')->where('id', $attempt->id)->update([
+                        'status' => 'confirmed', 'invoice_id' => $verified->providerPaymentId, 'updated_at' => now(),
+                    ]);
+                }
             }
             $existing = DB::table('module_donation_payment_receipts')
                 ->where('provider_code', $providerCode)->where('provider_payment_id', $verified->providerPaymentId)
@@ -270,7 +304,9 @@ final class DonationPaymentSettlements
             // already attached to an order. Credential rotation is a separate
             // concern and must retain the ability to verify prior signatures.
             $reason = null;
-            if ($verified->testNotification || $preparation->mode !== 'live' || $verified->environment !== 'live') {
+            if ($enotRefundNotified) {
+                $reason = 'enot_refund_notified';
+            } elseif ($verified->testNotification || $preparation->mode !== 'live' || $verified->environment !== 'live') {
                 $reason = 'test_notification';
             } elseif ($verified->status !== 'received_unsettled' || $verified->currencyCode !== $order->currency_code
                 || $verified->currencyCode !== $preparation->currency_code

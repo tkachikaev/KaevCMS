@@ -12,7 +12,6 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
 use KaevCMS\Modules\Donations\Services\DonationProviderRegistry;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
@@ -56,8 +55,6 @@ final class DonationProvidersTest extends TestCase
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
         $service = app(DonationProviderSettings::class);
-        $driver = app(DonationProviderRegistry::class)->get('enot');
-        $this->assertNotInstanceOf(RoutablePaymentProvider::class, $driver);
         $this->actingAs($owner, 'admin')->get('/admin/extensions/donations/providers/enot')->assertOk();
         $credentials = [
             'shop_id' => '33908637-00e0-4f0d-a27d-d1d87d2f5033',

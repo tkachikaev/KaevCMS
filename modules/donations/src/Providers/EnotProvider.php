@@ -4,15 +4,16 @@ namespace KaevCMS\Modules\Donations\Providers;
 
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use LogicException;
 
-/** Connection settings only; no reviewed payment or notification flow yet. */
-final class EnotProvider implements PaymentProvider
+/** Signed settlement and recovery; new checkout remains blocked until acceptance. */
+final class EnotProvider implements RoutablePaymentProvider
 {
     public function code(): string
     {
@@ -51,10 +52,34 @@ final class EnotProvider implements PaymentProvider
 
         foreach (['api_key', 'webhook_key'] as $field) {
             $value = $credentials[$field] ?? '';
-            if (preg_match('/\A[\x21-\x7e]{1,1024}\z/D', $value) !== 1) {
+            if (preg_match('/\A[\x21-\x7e]{8,1024}\z/D', $value) !== 1) {
                 throw new InvalidArgumentException('Invalid ENOT configuration.');
             }
         }
+    }
+
+    public function referenceForOrder(string $orderUuid): string
+    {
+        if (! Str::isUuid($orderUuid) || $orderUuid !== strtolower($orderUuid)) {
+            throw new InvalidArgumentException('Invalid ENOT reference.');
+        }
+
+        return $orderUuid;
+    }
+
+    public function referenceFromCallback(ProviderCallback $callback): string
+    {
+        return $this->referenceForOrder((string) EnotPaymentVerification::payload($callback)['order_id']);
+    }
+
+    public function callbackRouteName(): string
+    {
+        return 'payments.enot.notify';
+    }
+
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        throw new LogicException('ENOT player checkout is not available.');
     }
 
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
@@ -64,6 +89,6 @@ final class EnotProvider implements PaymentProvider
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment
     {
-        throw new LogicException('ENOT notifications are not available.');
+        return app(EnotPaymentVerification::class)->verifySuccess($callback, $credentials, $mode);
     }
 }

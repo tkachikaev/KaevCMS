@@ -116,6 +116,9 @@ class DonationPaymentCheckout
             || ! in_array($order->currency_code, $providerSetting->currency_codes ?? [], true)) {
             throw new LogicException('Payment provider is not available for checkout.');
         }
+        if ($preparation->provider_code === 'enot') {
+            throw new LogicException('ENOT player checkout is not available.');
+        }
         $driver = $this->registry->get((string) $preparation->provider_code);
         if (! $driver instanceof RoutablePaymentProvider) {
             throw new LogicException('Unexpected payment driver.');

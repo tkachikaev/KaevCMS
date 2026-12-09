@@ -16,6 +16,20 @@
         <p>{{ __('module-donations::messages.order_bonus_summary', ['base' => $order->coins, 'percent' => $bonus['bonus_percent'], 'bonus' => $bonus['bonus_coins'], 'total' => $bonus['total_coins']]) }}</p>
     @endif
     <p>{{ __('module-donations::messages.order_expires_at') }}: {{ $order->expires_at->format('Y-m-d H:i') }}</p>
+    @if($enotAttempt !== null)
+        <h3>{{ __('module-donations::messages.enot_recovery_title') }}</h3>
+        <p>{{ __('module-donations::messages.enot_invoice') }}: {{ $enotAttempt->invoice_id ?? '—' }} · {{ __('module-donations::messages.enot_attempt_'.$enotAttempt->status) }}</p>
+        @if($enotAttempt->status === 'refund_notified')
+            <p class="admin-field-help">{{ __('module-donations::messages.enot_refund_notice') }}</p>
+        @endif
+        @error('enot_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverEnot)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.enot.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.enot_recovery_start') }}</button>
+            </form>
+        @endif
+    @endif
     @if($canRecoverFreeKassa)
         <h3>{{ __('module-donations::messages.freekassa_recovery_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.freekassa_recovery_help') }}</p>

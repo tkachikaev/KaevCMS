@@ -8,14 +8,19 @@ use App\Models\User;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleRuntime;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
+use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\EnotInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use LogicException;
 use RuntimeException;
 use Tests\Concerns\RefreshDonationIntegrationDatabase;
@@ -37,6 +42,8 @@ final class DonationEnotInvoiceTest extends TestCase
 
     private PaymentIntent $intent;
 
+    private Admin $owner;
+
     private DonationPaymentPreparation $preparation;
 
     protected function setUp(): void
@@ -44,9 +51,19 @@ final class DonationEnotInvoiceTest extends TestCase
         parent::setUp();
         $module = app(ModuleManager::class)->enable('donations');
         app(ModuleRuntime::class)->bootModule($module);
-        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
-        app(DonationSettings::class)->updateVisibility(true, $owner);
-        app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
+        $this->owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(DonationSettings::class)->updateVisibility(true, $this->owner);
+        app(DonationRates::class)->saveRate('RUB', '10.28', true, $this->owner);
+        config([
+            'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true,
+            'donation-payments.bonus_quotes_enabled' => true,
+            'wallet.enabled_sources.donations' => true,
+        ]);
+        app(DonationProviderSettings::class)->save($this->owner, 'enot', false, 'live', ['RUB'], $this->credentials);
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '10.28', 'percent' => '100']],
+            $bonuses->read()['snapshot'], $this->owner);
         $order = app(DonationOrders::class)->createDraft(User::factory()->create(), 'RUB', 1, (string) Str::uuid());
         $this->preparation = new DonationPaymentPreparation;
         $this->preparation->forceFill([
@@ -57,6 +74,115 @@ final class DonationEnotInvoiceTest extends TestCase
         $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2,
             'https://cms.test/payments/enot/notify', 'https://cms.test/orders/'.$order->order_uuid);
         Http::preventStrayRequests();
+    }
+
+    /** Existing durable claim, as if a worker completed or lost its Create request. */
+    private function existingAttempt(bool $unknown = false): void
+    {
+        DB::table('module_donation_enot_attempts')->insert([
+            'preparation_id' => $this->preparation->id, 'order_uuid' => $this->intent->orderUuid,
+            'shop_id' => $this->credentials['shop_id'], 'amount_minor' => 1028, 'currency_code' => 'RUB',
+            'status' => $unknown ? 'create_unknown' : 'created',
+            'invoice_id' => $unknown ? null : self::INVOICE,
+            'checkout_url' => $unknown ? null : self::URL,
+            'checkout_until' => now()->addMinutes(30), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private function fakePaidLookup(string $status = 'success', string $amount = '10.28'): void
+    {
+        Http::fake(['https://api.enot.io/invoice/info*' => Http::response([
+            'status' => 200, 'status_check' => true, 'data' => [
+                'invoice_id' => self::INVOICE, 'order_id' => $this->intent->orderUuid,
+                'shop_id' => $this->credentials['shop_id'], 'status' => $status,
+                'invoice_amount' => $amount, 'currency' => 'RUB',
+            ],
+        ])]);
+    }
+
+    /** @param array<string,mixed> $overrides */
+    private function notify(array $overrides = [], bool $forged = false): \Illuminate\Testing\TestResponse
+    {
+        $body = [
+            'invoice_id' => self::INVOICE, 'status' => 'success', 'amount' => '10.28',
+            'currency' => 'RUB', 'order_id' => $this->intent->orderUuid, 'type' => 1, 'code' => 1,
+            'credited' => '9.00', 'custom_fields' => (object) [],
+        ];
+        $body = array_replace($body, $overrides);
+        $sorted = $body;
+        ksort($sorted, SORT_STRING);
+        $signature = hash_hmac('sha256', json_encode($sorted, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            $forged ? 'untrusted-key' : $this->credentials['webhook_key']);
+
+        return $this->call('POST', '/payments/enot/notify', [], [], [], [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_X_API_SHA256_SIGNATURE' => $signature,
+        ], json_encode($body, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_signed_success_requires_api_proof_and_credits_the_original_bonus_only_once(): void
+    {
+        $this->existingAttempt();
+        $this->fakePaidLookup();
+        // Rotated key is eligible only for already prepared orders; disabled
+        // provider settings do not discard previously promised payments.
+        app(DonationProviderSettings::class)->save($this->owner, 'enot', false, 'live', ['RUB'], [
+            'webhook_key' => 'rotated-webhook-key',
+        ]);
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(false, [], $bonuses->read()['snapshot'], $this->owner);
+        $this->notify(forged: true)->assertStatus(400);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertNothingSent();
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$this->intent->orderUuid, 'amount' => 2]);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+        $this->assertDatabaseHas('module_donation_payment_receipts', [
+            'provider_code' => 'enot', 'provider_payment_id' => self::INVOICE, 'status' => 'credited',
+        ]);
+        // A subsequent refund must not remove the credited coins.
+        $this->notify(['status' => 'refund', 'type' => 2, 'code' => 20, 'refund_amount' => '10.28'])->assertOk();
+        $this->assertDatabaseHas('module_donation_enot_attempts', ['status' => 'refund_notified']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_signed_notification_with_wrong_api_amount_never_credits(): void
+    {
+        $this->existingAttempt();
+        $this->fakePaidLookup('success', '10.29');
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_lost_create_and_webhook_are_recovered_by_order_id_without_another_post(): void
+    {
+        $this->existingAttempt(true);
+        $this->fakePaidLookup();
+        $service = app(EnotPaymentVerification::class);
+        $this->assertSame('credited', $service->recover($this->intent->orderUuid));
+        $this->notify()->assertOk();
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && str_contains($request->url(), 'order_id='.$this->intent->orderUuid));
+        Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+        $this->assertDatabaseHas('module_donation_enot_attempts', ['invoice_id' => self::INVOICE, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_refund_stops_pending_credit_even_after_the_credit_guard_reopens(): void
+    {
+        $this->existingAttempt();
+        $this->fakePaidLookup();
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'pending']);
+        $this->notify(['status' => 'refund', 'type' => 2, 'code' => 20, 'refund_amount' => '10.28'])->assertOk();
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'review', 'review_reason' => 'enot_refund_notified']);
+        $this->assertDatabaseCount('wallet_entries', 0);
     }
 
     public function test_create_checks_exact_terms_and_reuses_the_committed_invoice(): void

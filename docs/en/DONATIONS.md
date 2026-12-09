@@ -16,7 +16,7 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 ## ENOT
 
-ENOT connection settings include the shop ID, API secret, additional webhook key and RUB, USD, EUR or UAH currencies with configured rates. Internal invoice preparation verifies the amount, currency, shop and order. An uncertain creation result blocks further POST requests for the same order. Apply the Donations 1.17.20 database update for the new attempt table. Payments and notifications are not yet available. [API documentation](https://docs.enot.io/e/new/authentication).
+ENOT connection settings include the shop ID, API secret, additional webhook key and RUB, USD, EUR or UAH currencies with configured rates. Internal invoice preparation verifies the amount, currency, shop and order. An uncertain creation result blocks further POST requests for the same order. Apply the Donations 1.17.20 database update for the new attempt table. New player payments remain disabled pending acceptance. The `/payments/enot/notify` endpoint verifies HMAC and confirms the amount, currency, shop and invoice through the merchant API before crediting. Admin order details allow read-only payment recovery without creating an invoice. Refund notices never debit wallets automatically; pending credits require review. Up to four previous signing keys are encrypted and retained for 24 hours for preparations of the same shop. Reconciliation of old invoices after changing shops requires valid original-shop credentials. [API documentation](https://docs.enot.io/e/new/authentication).
 
 ## Top-up bonuses
 

@@ -113,7 +113,7 @@ final class EnotInvoiceApi
             || ($data['order_id'] ?? null) !== $intent->orderUuid
             || ($data['currency'] ?? null) !== $intent->currencyCode
             || ! $this->matchesAmount($data['invoice_amount'] ?? null, $intent->amountMinor)
-            || ! is_string($status) || ! in_array($status, ['created', 'success', 'fail', 'expired'], true)) {
+            || ! is_string($status) || ! in_array($status, ['created', 'success', 'fail', 'expired', 'refund'], true)) {
             throw new RuntimeException('ENOT lookup does not match the order.');
         }
 
@@ -165,7 +165,7 @@ final class EnotInvoiceApi
         return $payload['data'];
     }
 
-    private function matchesAmount(mixed $value, int $minor): bool
+    public function matchesAmount(mixed $value, int $minor): bool
     {
         if (! is_string($value) || preg_match('/\A(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,8}))?\z/D', $value, $parts) !== 1) {
             return false;

@@ -12,6 +12,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Localization\LocaleController;
 use App\Http\Controllers\NewsController;
 use App\Http\Controllers\PageController;
+use App\Http\Controllers\Payments\EnotNotificationController;
 use App\Http\Controllers\Payments\FreeKassaNotificationController;
 use App\Http\Controllers\Payments\PayPalNotificationController;
 use App\Http\Controllers\Payments\YooMoneyNotificationController;
@@ -116,6 +117,9 @@ Route::post('/payments/freekassa/notify', FreeKassaNotificationController::class
 // Core-owned, signature-verified and durable PayPal callback, independent of player checkout visibility.
 Route::post('/payments/paypal/notify', PayPalNotificationController::class)
     ->middleware('throttle:60,1,paypal-notify')->name('payments.paypal.notify');
+
+Route::post('/payments/enot/notify', EnotNotificationController::class)
+    ->middleware('throttle:60,1,enot-notify')->name('payments.enot.notify');
 
 // The short public invitation address is core-owned so it works with route:cache.
 // The module gate rejects disabled or uninstalled referrals before controller resolution.

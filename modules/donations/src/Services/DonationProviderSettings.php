@@ -37,6 +37,10 @@ final class DonationProviderSettings
 
     private const FREEKASSA_API_NONCE = '_freekassa_api_last_nonce';
 
+    private const ENOT_RETIRED_KEYS = '_enot_retired_webhook_keys';
+
+    private const ENOT_GRACE_HOURS = 24;
+
     public function __construct(
         private readonly DonationProviderRegistry $registry,
         private readonly AuditLogger $audit,
@@ -108,19 +112,27 @@ final class DonationProviderSettings
         $stored = $this->readCredentials($row);
         $current = array_intersect_key($stored, $driver->credentialFields());
         $result = [$current];
-        if ($preparation->mode !== 'live' || ! in_array($code, ['yoomoney', 'freekassa'], true)) {
+        if ($preparation->mode !== 'live' || ! in_array($code, ['yoomoney', 'freekassa', 'enot'], true)) {
             return $result;
         }
         $now = CarbonImmutable::now();
-        $retiredKeys = $code === 'yoomoney' ? $this->readRetiredYooMoneyKeys($stored)
-            : $this->readRetiredFreeKassaKeys($stored);
+        $retiredKeys = match ($code) {
+            'yoomoney' => $this->readRetiredYooMoneyKeys($stored),
+            'freekassa' => $this->readRetiredFreeKassaKeys($stored),
+            default => $this->readRetiredKeys($stored, self::ENOT_RETIRED_KEYS),
+        };
+        $field = match ($code) {
+            'yoomoney' => 'notification_secret',
+            'freekassa' => 'secret_2',
+            default => 'webhook_key',
+        };
         foreach ($retiredKeys as $retired) {
             $expiresAt = CarbonImmutable::parse($retired['expires_at']);
             // The serialized provider-settings lock also guards preparation.
             // Compare the immutable ID boundary, not seconds-precision timestamps.
             if ((int) $preparation->getKey() <= $retired['max_preparation_id']
                 && $now->lessThan($expiresAt)) {
-                $result[] = [...$current, $code === 'yoomoney' ? 'notification_secret' : 'secret_2' => $retired['secret']];
+                $result[] = [...$current, $field => $retired['secret']];
             }
         }
 
@@ -280,6 +292,34 @@ final class DonationProviderSettings
                     throw new InvalidArgumentException('Cannot enable FreeKassa with no trusted callback addresses.');
                 }
             }
+            // Retain previous ENOT signing keys only for the same merchant
+            // and existing preparations; a shop change cannot inherit trust.
+            if ($code === 'enot' && isset($stored['shop_id'], $credentials['shop_id'])
+                && strtolower($stored['shop_id']) === strtolower($credentials['shop_id'])) {
+                $now = CarbonImmutable::now();
+                $retiredEnot = [];
+                foreach ($this->readRetiredKeys($stored, self::ENOT_RETIRED_KEYS) as $entry) {
+                    if ($now->lessThan(CarbonImmutable::parse($entry['expires_at']))) {
+                        $retiredEnot[] = $entry;
+                    }
+                }
+                $oldEnotKey = $stored['webhook_key'] ?? '';
+                if (strlen($oldEnotKey) >= 8 && isset($credentials['webhook_key'])
+                    && $oldEnotKey !== $credentials['webhook_key']) {
+                    $retiredEnot[] = [
+                        'secret' => $oldEnotKey,
+                        'rotated_at' => $now->toIso8601String(),
+                        'max_preparation_id' => (int) (DonationPaymentPreparation::query()
+                            ->where('provider_code', 'enot')->max('id') ?? 0),
+                        'expires_at' => $now->addHours(self::ENOT_GRACE_HOURS)->toIso8601String(),
+                    ];
+                }
+                if ($retiredEnot !== []) {
+                    $credentials[self::ENOT_RETIRED_KEYS] = json_encode(
+                        array_slice($retiredEnot, -4), JSON_THROW_ON_ERROR,
+                    );
+                }
+            }
             if ($enabled || $code === 'enot') {
                 if ($currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
@@ -378,6 +418,9 @@ final class DonationProviderSettings
      */
     public function localDiagnostic(string $code): array
     {
+        if ($code === 'enot') {
+            return ['state' => 'disabled', 'matched_currencies' => []];
+        }
         $driver = $this->registry->get($code);
         $row = DonationProviderSetting::query()->find($code);
         if ($row === null) {
