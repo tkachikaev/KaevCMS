@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use App\Services\Wallet\WalletSource;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
@@ -257,7 +258,7 @@ final class DonationPaymentSettlements
                     || (int) $attempt->amount_minor !== $order->total_minor
                     || $attempt->currency_code !== $order->currency_code
                     || $verified->amountMinor !== $order->total_minor || $verified->currencyCode !== $order->currency_code
-                    || ! \Illuminate\Support\Str::isUuid($verified->providerPaymentId)
+                    || ! Str::isUuid($verified->providerPaymentId)
                     || ($attempt->invoice_id !== null && $attempt->invoice_id !== $verified->providerPaymentId)
                     || ! in_array($attempt->status, ['creating', 'create_unknown', 'created', 'confirmed', 'refund_notified', 'closed'], true)) {
                     throw new InvalidArgumentException('ENOT settlement has no matching attempt.');

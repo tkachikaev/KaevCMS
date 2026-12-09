@@ -28,7 +28,7 @@ final class EnotInvoiceOperations
      * One durable create claim per CMS order. ENOT does not document POST
      * idempotency; an uncertain result can only be investigated by GET.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function create(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials): PaymentCheckout
     {
@@ -121,7 +121,7 @@ final class EnotInvoiceOperations
     }
 
     /**
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:int,minutes:int,checkout:PaymentCheckout|null}
      */
     private function claim(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials): array
@@ -157,8 +157,11 @@ final class EnotInvoiceOperations
                     throw new LogicException('ENOT invoice requires reconciliation; a new POST is forbidden.');
                 }
 
-                return ['id' => (int) $existing->id, 'minutes' => 0,
-                    'checkout' => new PaymentCheckout($existing->invoice_id, $existing->checkout_url)];
+                return [
+                    'id' => (int) $existing->id,
+                    'minutes' => 0,
+                    'checkout' => new PaymentCheckout($existing->invoice_id, $existing->checkout_url),
+                ];
             }
             // The provider accepts whole minutes. Leave room for network latency
             // so the remote invoice lifetime fits inside the local order window.

@@ -214,8 +214,8 @@ final class EnotPaymentVerification
     }
 
     /**
-     * @param array<string,string> $credentials
-     * @param array<string,mixed>|null $data
+     * @param  array<string,string>  $credentials
+     * @param  array<string,mixed>|null  $data
      */
     private function confirm(string $orderUuid, array $credentials, ?array $data = null): VerifiedPayment
     {
@@ -234,8 +234,8 @@ final class EnotPaymentVerification
     }
 
     /**
-     * @param array<string,string> $credentials
-     * @param array<string,mixed>|null $data
+     * @param  array<string,string>  $credentials
+     * @param  array<string,mixed>|null  $data
      * @return array{DonationOrder,DonationPaymentPreparation,stdClass,PaymentIntent}
      */
     private function terms(string $orderUuid, array $credentials, ?array $data): array

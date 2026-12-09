@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
@@ -104,7 +105,7 @@ final class DonationEnotInvoiceTest extends TestCase
     }
 
     /** @param array<string,mixed> $overrides */
-    private function notify(array $overrides = [], bool $forged = false): \Illuminate\Testing\TestResponse
+    private function notify(array $overrides = [], bool $forged = false): TestResponse
     {
         $body = [
             'invoice_id' => self::INVOICE, 'status' => 'success', 'amount' => '10.28',

@@ -48,7 +48,7 @@ final class EnotInvoiceApi
      * Called only after a durable local create claim. JSON amount is emitted as
      * an exact decimal numeric token, not a PHP float or browser-supplied value.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:string,url:string}
      */
     public function createInvoice(PaymentIntent $intent, array $credentials, int $minutes): array
@@ -87,7 +87,7 @@ final class EnotInvoiceApi
      * Authenticated read-only lookup, not proof of settlement by itself.
      * With no invoice ID, look up the immutable merchant order ID for recovery.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:string,status:string}
      */
     public function lookup(PaymentIntent $intent, array $credentials, ?string $invoiceId = null): array
@@ -133,7 +133,7 @@ final class EnotInvoiceApi
     }
 
     /**
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return list<string>
      */
     public function availableCurrencies(array $credentials): array
@@ -165,6 +165,7 @@ final class EnotInvoiceApi
     private static function matchesSiteOrigin(array $parts): bool
     {
         $configured = parse_url((string) config('app.url'));
+
         return is_array($configured) && ($configured['scheme'] ?? null) === 'https'
             && strtolower((string) ($parts['host'] ?? '')) === strtolower((string) ($configured['host'] ?? ''))
             && ($parts['port'] ?? 443) === ($configured['port'] ?? 443);

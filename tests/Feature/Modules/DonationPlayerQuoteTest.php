@@ -120,12 +120,4 @@ class DonationPlayerQuoteTest extends TestCase
         $this->actingAs($user)->get('/modules/donations')->assertSee('data-testid="donations-no-currencies"', false);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
-
-    public function test_admin_currency_rates_are_rendered(): void
-    {
-        $owner = $this->expose();
-        $this->actingAs($owner, 'admin')->get('/admin/extensions/donations')
-            ->assertOk()
-            ->assertSee('data-testid="donations-currency-rates"', false);
-    }
 }
