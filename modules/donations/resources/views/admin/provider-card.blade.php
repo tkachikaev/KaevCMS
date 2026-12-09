@@ -2,6 +2,7 @@
     'yoomoney' => 'yoomoney.svg',
     'freekassa' => 'freekassa.png',
     'paypal' => 'paypal.svg',
+    'enot' => 'enot.png',
     default => null,
 })
 <x-admin.card class="donations-provider-card" data-provider="{{ $code }}">

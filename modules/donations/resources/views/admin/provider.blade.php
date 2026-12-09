@@ -117,6 +117,7 @@
         </form>
     @elseif($driver->code() === 'enot')
         <header class="setup-head">
+            <span class="setup-logo"><img src="{{ asset('assets/modules/enot.png') }}" alt="" width="40" height="40"></span>
             <div class="setup-head-copy">
                 <h2>{{ $driver->name() }}</h2>
                 @php($enotActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && $activation['mode'] !== 'off')
