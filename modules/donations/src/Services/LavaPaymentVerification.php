@@ -49,7 +49,7 @@ final class LavaPaymentVerification
         $invoice = $data['invoice_id'] ?? null;
         $status = $data['status'] ?? null;
         if (
-            ! is_string($order) || ! Str::isUuid($order) || $order !== strtolower($order)
+            ! is_string($order) || ! LavaInvoiceApi::validReference($order)
             || ! is_string($invoice) || ! Str::isUuid($invoice)
             || ! is_string($status) || ! in_array($status, ['success', 'fail', 'expired', 'refund'], true)
             || ($data['type'] ?? null) !== 1
@@ -86,6 +86,9 @@ final class LavaPaymentVerification
     public function receive(ProviderCallback $callback): string
     {
         $data = self::payload($callback);
+        if (LavaInvoiceApi::isTestReference((string) $data['order_id'])) {
+            return app(LavaAdminTests::class)->receive($callback, $data);
+        }
         if ($data['status'] === 'success') {
             return app(DonationPaymentSettlements::class)->receive($callback, 'lava');
         }

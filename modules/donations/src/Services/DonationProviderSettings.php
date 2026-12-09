@@ -379,6 +379,13 @@ final class DonationProviderSettings
                     })->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding LAVA invoices before changing shops.');
             }
+            if ($code === 'lava' && isset($stored['shop_id'], $credentials['shop_id'])
+                && strtolower($stored['shop_id']) !== strtolower($credentials['shop_id'])
+                && Schema::hasTable('module_donation_lava_admin_tests')
+                && DB::table('module_donation_lava_admin_tests')->where('shop_id', strtolower($stored['shop_id']))
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding LAVA test invoices before changing shops.');
+            }
             if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
                 throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');
             }

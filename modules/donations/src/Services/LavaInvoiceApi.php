@@ -122,6 +122,17 @@ final class LavaInvoiceApi
         return ['id' => strtolower($id), 'status' => $status];
     }
 
+    public static function isTestReference(string $reference): bool
+    {
+        return str_starts_with($reference, 'lava-test-')
+            && $reference === strtolower($reference) && Str::isUuid(substr($reference, 10));
+    }
+
+    public static function validReference(string $reference): bool
+    {
+        return $reference === strtolower($reference) && (Str::isUuid($reference) || self::isTestReference($reference));
+    }
+
     public static function validCheckoutUrl(string $url, string $invoiceId): bool
     {
         return Str::isUuid($invoiceId)
@@ -155,7 +166,8 @@ final class LavaInvoiceApi
     {
         app(LavaProvider::class)->assertConfiguration($credentials, 'live');
         if (
-            ! Str::isUuid($intent->orderUuid) || $intent->orderUuid !== strtolower($intent->orderUuid)
+            ! self::validReference($intent->orderUuid)
+            || (self::isTestReference($intent->orderUuid) ? ($intent->coins !== 0 || $intent->amountMinor < 100 || $intent->amountMinor > 100000) : $intent->coins < 1)
             || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
