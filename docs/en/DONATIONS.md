@@ -16,7 +16,7 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 ## Antilopay
 
-Alpha (configuration only). Under Donations → Payment systems → Antilopay, save Project ID, Secret ID, the private RSA Secret Key and the Antilopay public Callback Key; keys may be pasted as PEM or Base64 without headers. OpenSSL is required. The connection check signs a read-only request for the selected project; it does not create payments, disclose balances or verify webhook delivery. Player payment and notification processing are not yet available. [Antilopay website](https://antilopay.com/).
+Alpha (configuration and invoice API). Under Donations → Payment systems → Antilopay, save Project ID, Secret ID, the private RSA Secret Key and the Antilopay public Callback Key; keys may be pasted as PEM or Base64 without headers. OpenSSL is required. The connection check signs a read-only request for the selected project; it does not create payments, disclose balances or verify webhook delivery. The invoice API creates RUB payments with a signed numeric amount, preserves payment IDs before status verification and checks the original order amount separately from the reported amount and fee. Uncertain creation is reconciled by the original order ID without repeating Create. Player payment and notification processing are not yet available. [Antilopay website](https://antilopay.com/).
 
 ## Pally (PayPalych)
 

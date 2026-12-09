@@ -185,6 +185,10 @@ final class AdminDonationController extends Controller
             && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
                 ->where('provider_code', 'pally')->exists()
             ? DB::table('module_donation_pally_attempts')->where('order_uuid', $orderUuid)->first() : null;
+        $antilopayAttempt = Schema::hasTable('module_donation_antilopay_attempts')
+            && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
+                ->where('provider_code', 'antilopay')->exists()
+            ? DB::table('module_donation_antilopay_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $paypalAttempts = PayPalAttempt::query()->where('order_id', $order->id)->orderByDesc('id')->get();
         $paypalNotices = DB::table('module_donation_paypal_webhook_events as e')
             ->join('module_donation_paypal_attempts as p', 'p.id', '=', 'e.attempt_id')
@@ -207,6 +211,7 @@ final class AdminDonationController extends Controller
             'lavaAttempt' => $lavaAttempt,
             'primepaymentsAttempt' => $primepaymentsAttempt,
             'pallyAttempt' => $pallyAttempt,
+            'antilopayAttempt' => $antilopayAttempt,
             'canRecoverPally' => $pallyAttempt !== null
                 && ($pallyAttempt->invoice_id !== null || $pallyAttempt->status === 'create_unknown'
                     || ($pallyAttempt->status === 'creating' && \Carbon\CarbonImmutable::parse($pallyAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))

@@ -44,6 +44,18 @@
             </form>
         @endif
     @endif
+    @if($antilopayAttempt !== null)
+        <h3>{{ __('module-donations::messages.antilopay_invoice_title') }}</h3>
+        <p>{{ __('module-donations::messages.antilopay_invoice_id') }}: {{ $antilopayAttempt->payment_id ?? '—' }} · {{ __('module-donations::messages.antilopay_attempt_'.$antilopayAttempt->status) }}</p>
+        @if($antilopayAttempt->remote_amount_minor !== null)
+            <p class="admin-field-help">{{ __('module-donations::messages.antilopay_remote_amount') }}: {{ $money->format((int) $antilopayAttempt->remote_amount_minor, 2) }} RUB@if($antilopayAttempt->remote_fee_minor !== null) · {{ __('module-donations::messages.antilopay_remote_fee') }}: {{ $money->format((int) $antilopayAttempt->remote_fee_minor, 2) }} RUB@endif</p>
+        @endif
+        @if(in_array($antilopayAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
+            <p class="admin-field-help">{{ __('module-donations::messages.antilopay_reconcile_help') }}</p>
+        @elseif(in_array($antilopayAttempt->status, ['reversal_pending', 'refund_notified'], true))
+            <p class="admin-field-help">{{ __('module-donations::messages.antilopay_refund_notice') }}</p>
+        @endif
+    @endif
     @if($pallyAttempt !== null)
         <h3>{{ __('module-donations::messages.pally_invoice_title') }}</h3>
         <p>{{ __('module-donations::messages.pally_invoice_id') }}: {{ $pallyAttempt->invoice_id ?? '—' }} · {{ __('module-donations::messages.pally_attempt_'.$pallyAttempt->status) }}</p>

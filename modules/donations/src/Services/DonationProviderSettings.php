@@ -423,6 +423,20 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
+            if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
+                && array_intersect_key($stored, $fields) !== $credentials
+                && Schema::hasTable('module_donation_antilopay_attempts')
+                && DB::table('module_donation_antilopay_attempts')->where('project_id', $stored['project_id'])
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_verified', 'reversal_pending'])
+                            ->orWhereExists(function ($receipts): void {
+                                $receipts->selectRaw('1')->from('module_donation_payment_receipts as r')
+                                    ->whereColumn('r.preparation_id', 'module_donation_antilopay_attempts.preparation_id')
+                                    ->where('r.provider_code', 'antilopay')->where('r.status', 'pending');
+                            });
+                    })->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding Antilopay invoices before changing credentials.');
+            }
             if ($code === 'pally' && isset($stored['shop_id'], $credentials['shop_id'])
                 && ($stored['shop_id'] !== $credentials['shop_id']
                     || ($stored['api_token'] ?? '') !== ($credentials['api_token'] ?? '')
