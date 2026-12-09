@@ -378,11 +378,15 @@ final class AdminDonationProviderController extends Controller
                 'Reconcile outstanding Pally tests before changing credentials.' => 'pally_credentials_pending',
                 'Conflicting Pally signature reset.' => 'pally_signature_conflict',
                 default => 'provider_invalid_config',
+            } : ($providerCode === 'betatransfer' ? match ($error->getMessage()) {
+                'Reconcile outstanding BetaTransfer invoices before changing credentials.' => 'betatransfer_credentials_pending',
+                'BetaTransfer checkout is not implemented.' => 'betatransfer_checkout_unavailable',
+                default => 'provider_invalid_config',
             } : ($providerCode === 'antilopay' ? match ($error->getMessage()) {
                 'Reconcile outstanding Antilopay invoices before changing credentials.' => 'antilopay_credentials_pending',
                 'Antilopay replacement API credentials could not be verified.' => 'antilopay_credentials_recovery_failed',
                 default => 'provider_invalid_config',
-            } : 'provider_invalid_config');
+            } : 'provider_invalid_config'));
 
             return back()->withErrors(['provider' => __('module-donations::messages.'.$reason)]);
         }

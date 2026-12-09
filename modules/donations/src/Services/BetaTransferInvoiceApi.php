@@ -78,6 +78,16 @@ final class BetaTransferInvoiceApi
             || ($notify['port'] ?? 443) !== ($return['port'] ?? 443)) {
             throw new InvalidArgumentException('BetaTransfer callback origin mismatch.');
         }
+        if (! app()->environment('testing')) {
+            $origin = parse_url((string) config('app.url'));
+            if (! app()->environment('production') || config('app.debug') !== false || config('database.default') !== 'mysql'
+                || ! is_array($origin) || ($origin['scheme'] ?? null) !== 'https'
+                || strtolower((string) ($origin['host'] ?? '')) !== strtolower((string) $notify['host'])
+                || ($origin['port'] ?? 443) !== ($notify['port'] ?? 443)
+                || config('donation-payments.callbacks_enabled') !== true) {
+                throw new InvalidArgumentException('BetaTransfer checkout environment is unavailable.');
+            }
+        }
     }
 
     /** @param array<string,string> $credentials */

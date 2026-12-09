@@ -16,7 +16,7 @@ return new class extends Migration
             $table->string('merchant_reference', 64)->unique();
             $table->char('merchant_key_hash', 64);
             $table->unsignedBigInteger('amount_minor');
-            $table->string('currency_code', 3);
+            $table->char('currency_code', 3);
             $table->unsignedTinyInteger('currency_exponent');
             $table->string('payment_id', 32)->nullable()->unique();
             $table->text('checkout_url')->nullable();
@@ -33,7 +33,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (DB::table('module_donation_betatransfer_attempts')->exists()) {
+        if (Schema::hasTable('module_donation_betatransfer_attempts') && DB::table('module_donation_betatransfer_attempts')->exists()) {
             throw new RuntimeException('Cannot roll back BetaTransfer payment evidence.');
         }
         Schema::dropIfExists('module_donation_betatransfer_attempts');

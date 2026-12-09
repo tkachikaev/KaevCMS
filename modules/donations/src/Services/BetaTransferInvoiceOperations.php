@@ -169,10 +169,12 @@ final class BetaTransferInvoiceOperations
         $user = User::query()->whereKey($order->user_id)->firstOrFail();
         $this->assertTerms($order, $preparation, $intent, $credentials);
         $this->assertNewCheckoutAllowed($user, $order, $credentials);
-        $this->assertAttempt($row, $intent, $credentials);
-        $this->assertReusable($row);
+        // A recovery or callback may have changed the attempt since the claim.
+        $current = DB::table(self::TABLE)->where('id', $row->id)->where('preparation_id', $preparation->id)->firstOrFail();
+        $this->assertAttempt($current, $intent, $credentials);
+        $this->assertReusable($current);
 
-        return new PaymentCheckout((string) $row->payment_id, (string) $row->checkout_url);
+        return new PaymentCheckout((string) $current->payment_id, (string) $current->checkout_url);
     }
 
     /** @param array<string,string> $credentials */

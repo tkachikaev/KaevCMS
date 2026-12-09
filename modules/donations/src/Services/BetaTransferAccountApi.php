@@ -116,6 +116,7 @@ final class BetaTransferAccountApi
         }
         $registry = app(DonationCurrencyRegistry::class);
         $currencies = [];
+        $recognizedTypes = 0;
         foreach ($methods as $method) {
             if (! is_array($method) || ! is_string($method['paymentSystem'] ?? null)
                 || $method['paymentSystem'] === '' || ! is_string($method['type'] ?? null)
@@ -124,9 +125,16 @@ final class BetaTransferAccountApi
             }
             // Only pay-in methods. A withdrawal-only method does not prove
             // that a merchant can create a purchase in a given currency.
-            if (! in_array(strtolower($method['type']), ['deposit', 'payment', 'payin', 'refill'], true)) {
+            $type = strtolower($method['type']);
+            if (in_array($type, ['withdrawal', 'withdraw', 'payout'], true)) {
+                $recognizedTypes++;
                 continue;
             }
+            if (! in_array($type, ['deposit', 'payment', 'payin', 'refill'], true)) {
+                // Unknown direction cannot confirm available purchase currencies.
+                continue;
+            }
+            $recognizedTypes++;
             foreach ($method['orderCurrency'] as $code => $details) {
                 if (! is_string($code) || preg_match('/\A[A-Za-z]{3}\z/D', $code) !== 1 || ! is_array($details)) {
                     // Unknown units (e.g. USDT) are not fiat CMS tariff currencies.
@@ -137,6 +145,9 @@ final class BetaTransferAccountApi
                     $currencies[$code] = true;
                 }
             }
+        }
+        if ($recognizedTypes !== count($methods)) {
+            throw new RuntimeException('betatransfer_check_response');
         }
         $result = array_keys($currencies);
         sort($result, SORT_STRING);

@@ -828,4 +828,6 @@ return [
     'betatransfer_currency_help' => 'Выберите валюты заказа из настроенных тарифов CMS, доступные вашему мерчанту BetaTransfer. Проверка подключения показывает подтверждённые API валюты; валюта баланса не учитывается.',
     'betatransfer_currency_available' => 'Доступные валюты заказа по API',
     'betatransfer_currency_check_failed' => 'Подключение подтверждено, но получить доступные валюты не удалось. Сверьте валюты с кабинетом BetaTransfer.',
+    'betatransfer_credentials_pending' => 'Перед сменой API-реквизитов сверьте незавершённые счета BetaTransfer.',
+    'betatransfer_checkout_unavailable' => 'Приём платежей BetaTransfer пока недоступен.',
 ];

@@ -828,4 +828,6 @@ return [
     'betatransfer_currency_help' => 'Select order currencies from configured CMS rates that your BetaTransfer merchant supports. The connection check displays API-reported currencies, not balance currencies.',
     'betatransfer_currency_available' => 'Order currencies reported by API',
     'betatransfer_currency_check_failed' => 'Connection confirmed, but available currencies could not be retrieved. Check currencies in the BetaTransfer dashboard.',
+    'betatransfer_credentials_pending' => 'Reconcile outstanding BetaTransfer invoices before changing API credentials.',
+    'betatransfer_checkout_unavailable' => 'BetaTransfer player payments are not available yet.',
 ];

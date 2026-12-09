@@ -181,4 +181,26 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
         Http::assertSentCount(4);
     }
+
+    public function test_create_signs_original_jpy_and_three_decimal_order_amounts(): void
+    {
+        $api = app(BetaTransferInvoiceApi::class);
+        $cases = [['JPY', 0, '1028.00'], ['KWD', 3, '1.028']];
+        foreach ($cases as [$currency, $exponent, $amount]) {
+            $intent = new PaymentIntent((string) Str::uuid(), 1, $currency, 1028, $exponent,
+                $this->intent->notificationUrl, $this->intent->returnUrl);
+            $reference = BetaTransferInvoiceApi::reference($intent->orderUuid);
+            Http::fake(function (Request $request) use ($intent, $reference, $currency, $amount) {
+                parse_str($request->body(), $form);
+                $this->assertSame($amount, $form['amount']);
+                $this->assertSame(strtolower($currency), $form['currency']);
+                $this->assertSame($reference, $form['orderId']);
+                $this->assertSame(md5($amount.strtolower($currency).$reference.$intent->notificationUrl
+                    .$intent->returnUrl.$intent->returnUrl.self::CREDENTIALS['api_secret']), $form['sign']);
+
+                return Http::response(['id' => self::ID, 'orderId' => $reference, 'status' => 'success', 'url' => self::URL]);
+            });
+            $this->assertSame(self::ID, $api->createInvoice($intent, self::CREDENTIALS)['id']);
+        }
+    }
 }

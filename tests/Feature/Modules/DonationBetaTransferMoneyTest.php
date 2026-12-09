@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Modules;
 
+use App\Support\Modules\ModuleManager;
+use App\Support\Modules\ModuleRuntime;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Services\BetaTransferMoney;
 use KaevCMS\Modules\Donations\Services\DonationCurrencyRegistry;
@@ -11,6 +14,15 @@ use Tests\TestCase;
 
 final class DonationBetaTransferMoneyTest extends TestCase
 {
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $module = app(ModuleManager::class)->enable('donations');
+        app(ModuleRuntime::class)->bootModule($module);
+    }
+
     public function test_order_currency_precision_is_preserved_without_conversion(): void
     {
         $money = new BetaTransferMoney(new DonationCurrencyRegistry, new DonationMoney);
