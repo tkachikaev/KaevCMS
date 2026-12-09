@@ -678,4 +678,20 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
         $this->assertDatabaseCount('module_donation_orders', 0);
     }
+
+    public function test_known_refund_hold_is_confirmed_when_payment_list_is_missing(): void
+    {
+        $preparation = $this->attempt('reversal_pending', self::ID);
+        DB::table(self::TABLE)->where('preparation_id', $preparation->id)
+            ->update(['reversal_holds' => json_encode(['refund:KnownRefund'], JSON_THROW_ON_ERROR)]);
+        $refund = ['refund_id' => 'KnownRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'check' => Http::response($this->status('SUCCESS')),
+            'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
+        ]);
+        $result = app(AntilopayInvoiceOperations::class)->reconcile($preparation, $this->intent, $this->credentials);
+        $this->assertSame('refund_notified', $result['localStatus']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(2);
+    }
 }

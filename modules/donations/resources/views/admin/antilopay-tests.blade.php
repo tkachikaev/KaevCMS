@@ -54,6 +54,7 @@
                     @if($test->project_id === $publicMerchantId && ($test->api_status !== 'creating' || \Carbon\CarbonImmutable::parse($test->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))
                         <form method="POST" action="{{ route('admin.module-pages.donations.providers.antilopay.test.refresh', ['adminPath' => $adminPath, 'reference' => $test->reference]) }}">
                             @csrf
+                            <input type="hidden" name="test_page" value="{{ $antilopayTestPage }}">
                             <button type="submit" class="button button-secondary">{{ __('module-donations::messages.antilopay_test_refresh') }}</button>
                         </form>
                     @endif

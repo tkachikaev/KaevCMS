@@ -104,8 +104,14 @@ final class AntilopayReversalEvidence
                 if (str_starts_with($key, 'refund:') && ($refund === null || $refund['status'] === 'FAIL')
                     && ! $inbox->hasNotice($credentials['project_id'], $remote['id'], substr($key, 7)) && $checks++ < 3) {
                     try {
-                        if ($this->api->lookupRefund($credentials, $remote['id'], substr($key, 7), $refund['amountMinor'] ?? null) === 'FAIL') {
+                        $status = $this->api->lookupRefund($credentials, $remote['id'], substr($key, 7), $refund['amountMinor'] ?? null);
+                        if ($status === 'FAIL') {
                             continue;
+                        }
+                        if ($status === 'COMPLETE' && $refund === null) {
+                            // The payment identity was independently checked.
+                            // Missing list entries are not contrary evidence.
+                            return ['reversal' => 'confirmed', 'holds' => $holds];
                         }
                     } catch (RuntimeException) {
                         // Retain the hold when the provider cannot verify it.

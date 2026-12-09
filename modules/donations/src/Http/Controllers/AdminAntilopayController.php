@@ -61,13 +61,14 @@ final class AdminAntilopayController extends Controller
     public function refresh(string $reference, Request $request, ModuleAdminAuthorizer $access, AntilopayAdminTests $tests): RedirectResponse
     {
         $admin = $this->authorizeTest($request, $access, 'refresh');
+        $page = max(1, min(10000, $request->integer('test_page', 1)));
         try {
             $tests->refresh($admin, $reference);
         } catch (Throwable) {
-            return $this->testRedirect()->withErrors(['antilopay_test' => __('module-donations::messages.antilopay_test_failed')]);
+            return $this->testRedirect($page)->withErrors(['antilopay_test' => __('module-donations::messages.antilopay_test_failed')]);
         }
 
-        return $this->testRedirect();
+        return $this->testRedirect($page);
     }
 
     private function authorizeTest(Request $request, ModuleAdminAuthorizer $access, string $action): Admin
@@ -79,10 +80,13 @@ final class AdminAntilopayController extends Controller
         return $admin;
     }
 
-    private function testRedirect(): RedirectResponse
+    private function testRedirect(int $page = 1): RedirectResponse
     {
-        return redirect()->route('admin.module-pages.donations.providers.show', [
-            'adminPath' => app(AdminPathSettings::class)->path(), 'providerCode' => 'antilopay',
-        ], 303);
+        $parameters = ['adminPath' => app(AdminPathSettings::class)->path(), 'providerCode' => 'antilopay'];
+        if ($page > 1) {
+            $parameters['test_page'] = $page;
+        }
+
+        return redirect()->route('admin.module-pages.donations.providers.show', $parameters, 303);
     }
 }
