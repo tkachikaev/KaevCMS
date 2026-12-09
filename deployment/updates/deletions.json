@@ -905,5 +905,10 @@
   "0.63.2": [
     "core/deployment/windows/apply-0.63.0.ps1",
     "core/deployment/windows/apply-0.63.1.ps1"
+  ],
+  "0.64.0": [
+    "core/deployment/windows/apply-0.63.0.ps1",
+    "core/deployment/windows/apply-0.63.1.ps1",
+    "core/deployment/windows/apply-0.63.2.ps1"
   ]
 }

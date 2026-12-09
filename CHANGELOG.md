@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.64.0 - 2026-12-09
+
+Includes the unpublished 0.63.1 and 0.63.2 changes. Apply the Donations 1.17.21 module database update before using the new payment features.
 
 - Donations 1.17.21: ENOT.io connection check and isolated administrator test invoices (no wallet credits).
 - Donations 1.17.20: ENOT.io checkout (alpha), encrypted provider settings, exact-decimal invoices, durable single-create claims, authenticated payment confirmation and administrative recovery. Disabled by default; live acceptance is pending. Apply the module database update.
