@@ -44,6 +44,13 @@
             </form>
         @endif
     @endif
+    @if($primepaymentsAttempt !== null)
+        <h3>{{ __('module-donations::messages.primepayments_invoice_title') }}</h3>
+        <p>{{ __('module-donations::messages.primepayments_invoice_id') }}: {{ $primepaymentsAttempt->provider_order_id ?? '—' }} · {{ __('module-donations::messages.primepayments_attempt_'.$primepaymentsAttempt->status) }}</p>
+        @if(in_array($primepaymentsAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
+            <p class="admin-field-help">{{ __('module-donations::messages.primepayments_reconcile_help') }}</p>
+        @endif
+    @endif
     @if($canRecoverFreeKassa)
         <h3>{{ __('module-donations::messages.freekassa_recovery_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.freekassa_recovery_help') }}</p>

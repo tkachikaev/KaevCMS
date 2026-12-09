@@ -33,7 +33,7 @@
 </form>
 @unless(request()->attributes->get('admin_read_only'))
     <section class="setup-card">
-        <h3 class="setup-card-title">{{ __('module-donations::messages.lava_test_title') }}</h3>
+        <h3 class="setup-card-title">{{ __('module-donations::messages.primepayments_check_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.primepayments_check_help') }}</p>
         @if(session('primepayments_check'))<p class="setup-status" role="status">{{ session('primepayments_check') }}</p>@endif
         @error('primepayments_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror

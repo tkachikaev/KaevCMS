@@ -16,7 +16,7 @@ No donation-specific `.env` editing or Artisan commands are needed.
 
 ## PrimePayments
 
-Alpha integration: settings and connection diagnostics only. In Donations → Payment systems → PrimePayments, save the project ID and two distinct secret words. Secrets are encrypted. The signed API v2 getProjectInfo POST reports project status and the number of RUB payment methods. It does not create invoices or verify the notification secret or webhook delivery. Player payments remain blocked server-side; public test credentials are not accepted as merchant credentials. [API reference](https://primepayments.ru/doc/?page=api_v2).
+Alpha integration: settings and connection diagnostics only. In Donations → Payment systems → PrimePayments, save the project ID and two distinct secret words. Secrets are encrypted. The signed API v2 getProjectInfo POST reports project status and the number of RUB payment methods. It does not create invoices or verify the notification secret or webhook delivery. Player payments remain blocked server-side; public test credentials are not accepted as merchant credentials. The internal RUB invoice engine records a durable attempt before initPayment and stores the provider ID before getOrderInfo. A second Create is forbidden. A missing provider ID requires reconciliation in the merchant dashboard; the API does not document lookup by innerID. Webhook handling, currency proof and acceptance remain prerequisites for public activation. [API reference](https://primepayments.ru/doc/?page=api_v2).
 
 ## LAVA Business
 

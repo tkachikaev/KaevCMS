@@ -389,6 +389,13 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding LAVA test invoices before changing shops.');
             }
+            if ($code === 'primepayments' && isset($stored['project_id'], $credentials['project_id'])
+                && $stored['project_id'] !== $credentials['project_id']
+                && Schema::hasTable('module_donation_primepayments_attempts')
+                && DB::table('module_donation_primepayments_attempts')->where('project_id', $stored['project_id'])
+                    ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding PrimePayments invoices before changing projects.');
+            }
             if ($code === 'lava' && $enabled && ! $this->lavaCheckoutReady()) {
                 throw new InvalidArgumentException('LAVA checkout prerequisites are unavailable.');
             }

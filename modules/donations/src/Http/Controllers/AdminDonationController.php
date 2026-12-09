@@ -174,6 +174,10 @@ final class AdminDonationController extends Controller
             && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
             ->where('provider_code', 'lava')->exists()
             ? DB::table('module_donation_lava_attempts')->where('order_uuid', $orderUuid)->first() : null;
+        $primepaymentsAttempt = Schema::hasTable('module_donation_primepayments_attempts')
+            && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
+                ->where('provider_code', 'primepayments')->exists()
+            ? DB::table('module_donation_primepayments_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $paypalAttempts = PayPalAttempt::query()->where('order_id', $order->id)->orderByDesc('id')->get();
         $paypalNotices = DB::table('module_donation_paypal_webhook_events as e')
             ->join('module_donation_paypal_attempts as p', 'p.id', '=', 'e.attempt_id')
@@ -194,6 +198,7 @@ final class AdminDonationController extends Controller
             'canRecoverEnot' => $enotAttempt !== null && $order->status !== 'credited' && $admin instanceof Admin
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.enot.recovery', 'POST', $admin),
             'lavaAttempt' => $lavaAttempt,
+            'primepaymentsAttempt' => $primepaymentsAttempt,
             'canRecoverLava' => $lavaAttempt !== null && $admin instanceof Admin
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.lava.recovery', 'POST', $admin),
             'canRecoverPayPal' => $admin instanceof Admin && app(ModuleAdminAuthorizer::class)
