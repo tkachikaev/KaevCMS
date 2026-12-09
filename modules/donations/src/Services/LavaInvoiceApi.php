@@ -168,7 +168,7 @@ final class LavaInvoiceApi
      * LAVA Business invoice amounts are RUB. Its SDK does not expose a currency
      * field in the invoice DTO; reject any contradictory currency if present.
      *
-     * @param  array<string,mixed>  $data
+     * @param  array<array-key,mixed>  $data
      * @param  array<string,string>  $credentials
      */
     private function matchesShopAndAmount(array $data, PaymentIntent $intent, array $credentials): bool
@@ -211,7 +211,7 @@ final class LavaInvoiceApi
         return $response->body();
     }
 
-    /** @return array<mixed> */
+    /** @return array<array-key,mixed> */
     private function decode(string $raw, bool $exactAmounts = false): array
     {
         try {

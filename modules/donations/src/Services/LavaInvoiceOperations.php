@@ -79,8 +79,19 @@ final class LavaInvoiceOperations
     public function assertOpenable(DonationPaymentPreparation $preparation, string $shopId): void
     {
         $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->first();
-        if ($attempt !== null && ($attempt->shop_id !== strtolower($shopId)
-            || $attempt->status !== 'created' || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast())) {
+        if ($attempt === null) {
+            return;
+        }
+
+        if (
+            $attempt->shop_id !== strtolower($shopId) || $attempt->status !== 'created'
+            || $attempt->order_uuid !== $preparation->provider_label
+            || (int) $attempt->amount_minor !== $preparation->payer_amount_minor
+            || $attempt->currency_code !== $preparation->currency_code
+            || ! is_string($attempt->invoice_id) || ! is_string($attempt->checkout_url)
+            || ! LavaInvoiceApi::validCheckoutUrl($attempt->checkout_url, $attempt->invoice_id)
+            || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()
+        ) {
             throw new LogicException('LAVA invoice requires reconciliation or has expired.');
         }
     }
