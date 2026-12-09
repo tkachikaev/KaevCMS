@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Models\DonationProviderSetting;
@@ -93,9 +94,11 @@ final class PrimePaymentsInvoiceOperations
 
         try {
             $invoice = $this->api->initPayment($intent, $credentials, $claim['email']);
-        } catch (RuntimeException $error) {
+        } catch (RuntimeException|LogicException $error) {
+            $status = $error instanceof PrimePaymentsApiException && $error->definitelyRejectedCreate()
+                ? 'create_rejected' : 'create_unknown';
             DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')
-                ->update(['status' => 'create_unknown', 'updated_at' => now()]);
+                ->update(['status' => $status, 'updated_at' => now()]);
             throw $error;
         }
 

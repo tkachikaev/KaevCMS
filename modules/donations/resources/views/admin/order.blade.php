@@ -58,6 +58,12 @@
         @if($canRecoverPrimePayments)
             <form method="POST" action="{{ route('admin.module-pages.donations.orders.primepayments.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
                 @csrf
+                @if($primepaymentsAttempt->provider_order_id === null)
+                    <div class="form-group">
+                        <label for="primepayments-recovery-id">{{ __('module-donations::messages.primepayments_invoice_id') }}</label>
+                        <input id="primepayments-recovery-id" name="provider_order_id" type="text" inputmode="numeric" maxlength="20" autocomplete="off" required>
+                    </div>
+                @endif
                 <button type="submit" class="button button-secondary">{{ __('module-donations::messages.primepayments_recovery_start') }}</button>
             </form>
         @endif

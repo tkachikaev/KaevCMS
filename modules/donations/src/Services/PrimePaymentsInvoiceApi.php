@@ -9,9 +9,9 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use JsonException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Providers\PrimePaymentsProvider;
 use LogicException;
-use RuntimeException;
 
 /** Merchant API only: no credit, payout, refund, or automatic Create retries. */
 final class PrimePaymentsInvoiceApi
@@ -59,7 +59,7 @@ final class PrimePaymentsInvoiceApi
         $data = $this->post($fields);
         $id = self::canonicalId($data['order_id'] ?? null);
         if ($id === null) {
-            throw new RuntimeException('PrimePayments did not return a valid order identifier.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
         $url = $data['result'] ?? null;
 
@@ -94,11 +94,11 @@ final class PrimePaymentsInvoiceApi
             || ! $this->matchesAmount($data['sum'] ?? null, $amountMinor)
             || (array_key_exists('project', $data) && self::canonicalId($data['project']) !== $project)
             || (array_key_exists('currency', $data) && $data['currency'] !== 'RUB')) {
-            throw new RuntimeException('PrimePayments order evidence does not match the original invoice.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::MISMATCH);
         }
         $status = $data['pay_status'] ?? null;
         if ((! is_int($status) && ! is_string($status)) || ! in_array((string) $status, ['-2', '-1', '0', '1', '2', '3'], true)) {
-            throw new RuntimeException('Unknown PrimePayments order status.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
 
         return ['id' => $id, 'status' => (string) $status, 'currency_confirmed' => ($data['currency'] ?? null) === 'RUB'];
@@ -165,18 +165,29 @@ final class PrimePaymentsInvoiceApi
                 ->withOptions(['allow_redirects' => false])
                 ->connectTimeout(4)->timeout(8)->post(self::API, $fields);
         } catch (ConnectionException) {
-            throw new RuntimeException('PrimePayments connection unavailable.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::UNAVAILABLE);
         }
-        if ($response->status() !== 200 || strlen($response->body()) > 131072) {
-            throw new RuntimeException('PrimePayments did not confirm the request.');
+        if ($response->status() !== 200) {
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::UNAVAILABLE);
+        }
+        if (strlen($response->body()) > 131072) {
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
         try {
             $data = json_decode($response->body(), true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         } catch (JsonException) {
-            throw new RuntimeException('Invalid PrimePayments API response.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
+        }
+        if (is_array($data) && ($data['status'] ?? null) === 'ERROR') {
+            // Do not assume arbitrary ERROR messages prove no invoice exists.
+            // The documented initPayment minimum-amount failure is explicit.
+            $minimum = $fields['action'] === 'initPayment' && ! array_key_exists('order_id', $data)
+                && is_string($data['result'] ?? null)
+                && preg_match('/\AMinimal amount: [0-9]{1,12}(?:\.[0-9]{1,2})? RUB\z/D', $data['result']) === 1;
+            throw new PrimePaymentsApiException($minimum ? PrimePaymentsApiException::MINIMUM : PrimePaymentsApiException::REJECTED);
         }
         if (! is_array($data) || ($data['status'] ?? null) !== 'OK') {
-            throw new RuntimeException('PrimePayments did not confirm the request.');
+            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
 
         return $data;

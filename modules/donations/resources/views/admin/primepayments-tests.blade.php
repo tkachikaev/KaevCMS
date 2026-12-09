@@ -32,7 +32,7 @@
                 <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.primepayments_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.primepayments_invoice_id') }}: {{ $test->provider_order_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.primepayments_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.primepayments_test_state_'.$test->webhook_status) : '—' }}</p>
-                @if($test->provider_order_id === null)<p class="admin-field-help">{{ __('module-donations::messages.primepayments_reconcile_help') }}</p>@endif
+                @if($test->provider_order_id === null && $test->api_status !== 'create_rejected')<p class="admin-field-help">{{ __('module-donations::messages.primepayments_reconcile_help') }}</p>@endif
                 @if($test->api_status === 'created' && $test->checkout_url === null)<p class="admin-field-help">{{ __('module-donations::messages.primepayments_test_link_unavailable') }}</p>@endif
                 <div class="setup-copy-row">
                     @if($test->project_id === $publicMerchantId && $test->api_status === 'created' && is_string($test->checkout_url) && is_string($test->provider_order_id) && \KaevCMS\Modules\Donations\Services\PrimePaymentsInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())

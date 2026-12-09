@@ -171,4 +171,33 @@ final class DonationPrimePaymentsAdminTest extends TestCase
         Http::assertSentCount(3);
         $this->assertIsolated();
     }
+
+    public function test_documented_minimum_rejection_allows_rotation_but_uncertain_create_blocks_it(): void
+    {
+        Http::fake([self::API => Http::sequence()
+            ->push(['status' => 'ERROR', 'result' => 'Minimal amount: 50 RUB'])
+            ->push(['status' => 'ERROR', 'result' => 'Unclassified provider error'])]);
+        $this->post(self::PATH, $this->form())->assertSessionHasErrors('primepayments_test');
+        $this->assertDatabaseHas('module_donation_primepayments_admin_tests', [
+            'reference' => $this->reference, 'api_status' => 'create_rejected', 'provider_order_id' => null,
+        ]);
+        $this->post(self::PATH, $this->form())->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+
+        $settings = app(DonationProviderSettings::class);
+        $new = array_replace($this->credentials, ['secret_1' => 'rotated-fixture-key']);
+        $settings->save($this->owner, 'primepayments', false, 'live', ['RUB'], $new);
+        $this->assertSame($new, $settings->credentialsForDriver('primepayments'));
+
+        $this->post(self::PATH, ['request_key' => (string) Str::uuid(), 'amount' => '10.28'])->assertSessionHasErrors('primepayments_test');
+        $this->assertDatabaseHas('module_donation_primepayments_admin_tests', ['api_status' => 'create_unknown']);
+        try {
+            $settings->save($this->owner, 'primepayments', false, 'live', ['RUB'], $this->credentials);
+            $this->fail('Uncertain Create allowed credential rotation.');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame($new, $settings->credentialsForDriver('primepayments'));
+        }
+        Http::assertSentCount(2);
+        $this->assertIsolated();
+    }
 }

@@ -8,6 +8,7 @@ use App\Services\Admin\AdminPathSettings;
 use App\Support\Modules\ModuleAdminAuthorizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsProjectApi;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsAdminTests;
@@ -33,6 +34,8 @@ final class AdminPrimePaymentsController extends Controller
                 'status' => __('module-donations::messages.primepayments_status_'.$info['status']),
                 'count' => $info['rub_methods'],
             ]));
+        } catch (PrimePaymentsApiException $error) {
+            return $redirect->withErrors(['primepayments_check' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
         } catch (Throwable) {
             return $redirect->withErrors(['primepayments_check' => __('module-donations::messages.primepayments_check_failed')]);
         }
@@ -48,6 +51,8 @@ final class AdminPrimePaymentsController extends Controller
         }
         try {
             $tests->start($admin, $key, $amount);
+        } catch (PrimePaymentsApiException $error) {
+            return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
         } catch (Throwable) {
             return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_test_failed')]);
         }
@@ -64,6 +69,8 @@ final class AdminPrimePaymentsController extends Controller
                 throw new \InvalidArgumentException('Invalid PrimePayments provider ID.');
             }
             $tests->refresh($admin, $reference, $id);
+        } catch (PrimePaymentsApiException $error) {
+            return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
         } catch (Throwable) {
             return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_test_failed')]);
         }

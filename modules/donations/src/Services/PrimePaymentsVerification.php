@@ -2,8 +2,12 @@
 
 namespace KaevCMS\Modules\Donations\Services;
 
+use App\Auth\AdminRole;
+use App\Models\Admin;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -101,7 +105,7 @@ final class PrimePaymentsVerification
     /** @param array<string,string> $credentials
      * @return array{DonationOrder,DonationPaymentPreparation,stdClass}
      */
-    private function terms(string $reference, array $credentials): array
+    private function terms(string $reference, array $credentials, bool $allowUnknown = false): array
     {
         if (config('donation-payments.callbacks_enabled') !== true || DB::transactionLevel() !== 0
             || ! Str::isUuid($reference) || $reference !== strtolower($reference)) {
@@ -120,8 +124,9 @@ final class PrimePaymentsVerification
             || $preparation->currency_code !== 'RUB' || $attempt->currency_code !== 'RUB'
             || $preparation->payer_amount_minor !== $order->total_minor
             || (int) $attempt->amount_minor !== $order->total_minor
-            || PrimePaymentsInvoiceApi::canonicalId($attempt->provider_order_id) === null
-            || ! in_array($attempt->status, ['created_unverified', 'created', 'currency_unverified', 'confirmed', 'closed', 'refund_notified'], true)) {
+            || (! ($allowUnknown && $this->canRecoverUnknown($attempt))
+                && (PrimePaymentsInvoiceApi::canonicalId($attempt->provider_order_id) === null
+                    || ! in_array($attempt->status, ['created_unverified', 'created', 'currency_unverified', 'confirmed', 'closed', 'refund_notified'], true)))) {
             // A callback cannot assign a previously unknown provider order ID.
             throw new LogicException('PrimePayments invoice is not bound to the original order.');
         }
@@ -161,6 +166,65 @@ final class PrimePaymentsVerification
         return $this->reconcile($order, $preparation, $attempt, $credentials, false);
     }
 
+    /** Operator supplies a candidate ID, not payment evidence. Only the authenticated API may bind it. */
+    public function recoverUnknown(Admin $admin, string $reference, string $id): string
+    {
+        $current = auth('admin')->user();
+        if (! $current instanceof Admin || ! $admin->exists || ! $admin->is_active
+            || (int) $current->getKey() !== (int) $admin->getKey()
+            || ! in_array($admin->role, [AdminRole::Owner, AdminRole::Administrator], true)) {
+            throw new AuthorizationException;
+        }
+        if (PrimePaymentsInvoiceApi::canonicalId($id) !== $id) {
+            throw new InvalidArgumentException('Invalid PrimePayments recovery ID.');
+        }
+        $credentials = $this->settings->credentialsForDriver('primepayments');
+        [$order, $preparation, $attempt] = $this->terms($reference, $credentials, true);
+        if (! $this->canRecoverUnknown($attempt)) {
+            throw new LogicException('A known PrimePayments invoice cannot be replaced.');
+        }
+        // This verifies the merchant-scoped ID, exact original reference and amount.
+        // Missing currency still cannot authorize credit.
+        $this->api->lookup($id, $reference, $order->total_minor, $credentials);
+        DB::transaction(function () use ($admin, $order, $preparation, $attempt, $id, $credentials): void {
+            User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $prepared = DonationPaymentPreparation::query()->whereKey($preparation->id)->lockForUpdate()->firstOrFail();
+            $row = DB::table(self::TABLE)->where('id', $attempt->id)->lockForUpdate()->first();
+            if ($row === null || ! $this->canRecoverUnknown($row)
+                || $this->settings->credentialsForDriver('primepayments') !== $credentials
+                || $row->project_id !== $credentials['project_id'] || $row->order_uuid !== $locked->order_uuid
+                || (int) $row->preparation_id !== $prepared->id || $prepared->order_id !== $locked->id
+                || $prepared->provider_code !== 'primepayments' || $prepared->provider_label !== $locked->order_uuid
+                || $prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
+                || $locked->currency_code !== 'RUB' || $locked->exponent !== 2
+                || $prepared->currency_code !== 'RUB' || $row->currency_code !== 'RUB'
+                || (int) $row->amount_minor !== $locked->total_minor || $prepared->payer_amount_minor !== $locked->total_minor
+                || DB::table('module_donation_payment_receipts')->where('order_id', $locked->id)->exists()) {
+                throw new LogicException('PrimePayments recovery evidence changed.');
+            }
+            // Never fabricate a checkout URL or reissue Create.
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'provider_order_id' => $id, 'status' => 'created_unverified', 'updated_at' => now(),
+            ]);
+            if ($this->audit->success('module', 'donations.primepayments_invoice_recovered', $admin,
+                'donation-order', ['order_uuid' => $locked->order_uuid, 'provider_order_id' => $id]) === null) {
+                throw new RuntimeException('Unable to audit PrimePayments invoice recovery.');
+            }
+        }, 3);
+
+        // Fetch fresh authenticated evidence again before settling, not stale recovery input.
+        return $this->recover($reference);
+    }
+
+    private function canRecoverUnknown(stdClass $attempt): bool
+    {
+        return $attempt->provider_order_id === null
+            && ($attempt->status === 'create_unknown' || ($attempt->status === 'creating'
+                && CarbonImmutable::parse((string) $attempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))));
+    }
+
     /** @param array<string,string> $credentials */
     private function reconcile(DonationOrder $order, DonationPaymentPreparation $preparation, stdClass $attempt, array $credentials, bool $expectPaid, bool $allowSettlement = true): string
     {
@@ -174,6 +238,9 @@ final class PrimePaymentsVerification
         if ($remote['status'] !== '1') {
             if (in_array($remote['status'], ['-1', '-2'], true)) {
                 $this->mark($order, $preparation, $id, $credentials, 'closed');
+            }
+            if ($remote['status'] === '0' && ! $expectPaid && $allowSettlement) {
+                $this->mark($order, $preparation, $id, $credentials, 'created');
             }
             if ($expectPaid) {
                 throw new RuntimeException('PrimePayments API has not confirmed payment.');
@@ -212,6 +279,12 @@ final class PrimePaymentsVerification
                 || $attempt->provider_order_id !== $id || $attempt->order_uuid !== $locked->order_uuid
                 || (int) $attempt->amount_minor !== $locked->total_minor || $attempt->currency_code !== 'RUB') {
                 throw new LogicException('PrimePayments invoice evidence changed.');
+            }
+            if ($status === 'created' && ($attempt->status !== 'created_unverified'
+                || ! is_string($attempt->checkout_url) || ! PrimePaymentsInvoiceApi::validCheckoutUrl($attempt->checkout_url)
+                || $locked->status !== DonationOrder::DRAFT || $locked->expires_at === null || $locked->expires_at->isPast()
+                || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast())) {
+                return;
             }
             if ($attempt->status === 'refund_notified' || $attempt->status === $status
                 || ($status !== 'refund_notified' && $attempt->status === 'confirmed')

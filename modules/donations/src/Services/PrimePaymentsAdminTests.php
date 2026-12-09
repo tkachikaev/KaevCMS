@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Models\DonationProviderSetting;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
 use KaevCMS\Modules\Donations\Providers\PrimePaymentsProvider;
@@ -37,9 +38,14 @@ final class PrimePaymentsAdminTests
     {
         $this->authorize($admin);
 
-        return Schema::hasTable(self::TABLE)
-            ? DB::table(self::TABLE)->where('admin_id', $admin->getKey())->latest('id')->limit(10)->get()
-            : collect();
+        if (! Schema::hasTable(self::TABLE)) {
+            return collect();
+        }
+        $query = DB::table(self::TABLE)->where('admin_id', $admin->getKey());
+        // Keep old unresolved tests discoverable even after many newer diagnostics.
+        $unresolved = (clone $query)->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'currency_unverified', 'refund_pending'])->oldest('id')->limit(10)->get();
+
+        return $unresolved->concat($query->latest('id')->limit(10)->get())->unique('id')->sortByDesc('id')->values();
     }
 
     public function start(Admin $admin, string $key, string $amount): void
@@ -101,10 +107,12 @@ final class PrimePaymentsAdminTests
 
         try {
             $invoice = $this->api->initPayment($intent, $claim['credentials'], $email);
-        } catch (RuntimeException|LogicException) {
+        } catch (RuntimeException|LogicException $error) {
+            $status = $error instanceof PrimePaymentsApiException && $error->definitelyRejectedCreate()
+                ? 'create_rejected' : 'create_unknown';
             DB::table(self::TABLE)->where('id', $claim['id'])->where('api_status', 'creating')
-                ->update(['api_status' => 'create_unknown', 'updated_at' => now()]);
-            throw new RuntimeException('PrimePayments test creation requires reconciliation.');
+                ->update(['api_status' => $status, 'updated_at' => now()]);
+            throw $error;
         }
         // Persist the provider ID before any second HTTP request. Never retry Create.
         if (DB::table(self::TABLE)->where('id', $claim['id'])->where('api_status', 'creating')->update([

@@ -283,4 +283,60 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         Http::assertSentCount(1);
         $this->assertDatabaseCount('wallet_entries', 1);
     }
+
+    public function test_admin_recovers_unknown_player_invoice_only_after_authenticated_lookup(): void
+    {
+        $this->bindInvoice();
+        DB::table('module_donation_primepayments_attempts')->update([
+            'provider_order_id' => null, 'checkout_url' => null, 'status' => 'create_unknown',
+        ]);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $url = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/primepayments-recovery';
+        $fields = ['provider_order_id' => '7654321'];
+        Http::fake([self::API => Http::sequence()
+            ->push($this->status(['innerID' => 'unrelated']))
+            ->push($this->status(['pay_status' => '1']))
+            ->push($this->status(['pay_status' => '1']))
+            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))]);
+
+        $this->actingAs($auditor, 'admin')->post($url, $fields)->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($owner, 'admin')->post($url, $fields)->assertSessionHasErrors('primepayments_recovery');
+        $this->assertDatabaseHas('module_donation_primepayments_attempts', ['status' => 'create_unknown', 'provider_order_id' => null]);
+        $this->post($url, $fields)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_primepayments_attempts', [
+            'status' => 'currency_unverified', 'provider_order_id' => '7654321', 'checkout_url' => null,
+        ]);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->post($url, ['provider_order_id' => '7654322'])->assertSessionHasErrors('primepayments_recovery');
+        $this->post($url)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(4);
+        Http::assertNotSent(fn (Request $request): bool => $request['action'] !== 'getOrderInfo');
+    }
+
+    public function test_documented_minimum_rejection_does_not_hold_player_credentials_hostage(): void
+    {
+        Http::fake([self::API => Http::response(['status' => 'ERROR', 'result' => 'Minimal amount: 50 RUB'])]);
+        $service = app(PrimePaymentsInvoiceOperations::class);
+        try {
+            $service->create($this->preparation, $this->intent, $this->credentials);
+            $this->fail('Rejected Create was accepted.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas('module_donation_primepayments_attempts', ['status' => 'create_rejected', 'provider_order_id' => null]);
+        }
+        try {
+            $service->create($this->preparation, $this->intent, $this->credentials);
+            $this->fail('Rejected Create was repeated.');
+        } catch (LogicException) {
+            Http::assertSentCount(1);
+        }
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        $new = array_replace($this->credentials, ['secret_1' => 'rotated-fixture-key']);
+        app(DonationProviderSettings::class)->save($owner, 'primepayments', false, 'live', ['RUB'], $new);
+        $this->assertSame($new, app(DonationProviderSettings::class)->credentialsForDriver('primepayments'));
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
 }

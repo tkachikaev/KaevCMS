@@ -445,6 +445,7 @@
         "modules/donations/src/Data/VerifiedPayment.php",
         "modules/donations/src/Data/VerifiedReceiptEnvelope.php",
         "modules/donations/src/Exceptions/InvalidPaymentSignature.php",
+        "modules/donations/src/Exceptions/PrimePaymentsApiException.php",
         "modules/donations/src/Http/Controllers/AdminDonationBonusController.php",
         "modules/donations/src/Http/Controllers/AdminDonationController.php",
         "modules/donations/src/Http/Controllers/AdminDonationGameExchangeController.php",

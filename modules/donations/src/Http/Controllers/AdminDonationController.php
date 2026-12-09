@@ -29,6 +29,7 @@ use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\DonationWorkspace;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use KaevCMS\Modules\Donations\Services\PayPalManualReconciliation;
 use LogicException;
@@ -200,7 +201,8 @@ final class AdminDonationController extends Controller
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.enot.recovery', 'POST', $admin),
             'lavaAttempt' => $lavaAttempt,
             'primepaymentsAttempt' => $primepaymentsAttempt,
-            'canRecoverPrimePayments' => $primepaymentsAttempt !== null && $primepaymentsAttempt->provider_order_id !== null
+            'canRecoverPrimePayments' => $primepaymentsAttempt !== null
+                && ($primepaymentsAttempt->provider_order_id !== null || in_array($primepaymentsAttempt->status, ['creating', 'create_unknown'], true))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.primepayments.recovery', 'POST', $admin),
             'canRecoverLava' => $lavaAttempt !== null && $admin instanceof Admin
                 && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.lava.recovery', 'POST', $admin),
@@ -259,7 +261,13 @@ final class AdminDonationController extends Controller
         abort_unless($admin instanceof Admin, 403);
         $access->authorize('admin.module-pages.donations.orders.primepayments.recovery', 'POST', $admin);
         try {
-            $status = $verification->recover($orderUuid);
+            $id = $request->input('provider_order_id');
+            if ($id !== null && ! is_string($id)) {
+                throw new InvalidArgumentException('Invalid PrimePayments recovery ID.');
+            }
+            $status = $id === null ? $verification->recover($orderUuid) : $verification->recoverUnknown($admin, $orderUuid, $id);
+        } catch (PrimePaymentsApiException $error) {
+            return back()->withErrors(['primepayments_recovery' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
         } catch (\Throwable) {
             return back()->withErrors(['primepayments_recovery' => __('module-donations::messages.primepayments_recovery_failed')]);
         }
