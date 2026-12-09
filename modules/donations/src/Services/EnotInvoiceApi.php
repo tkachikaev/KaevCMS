@@ -26,19 +26,24 @@ final class EnotInvoiceApi
     public function preflight(PaymentIntent $intent, array $credentials, int $minutes): void
     {
         app(EnotProvider::class)->assertConfiguration($credentials, 'live');
-        if (! self::validReference($intent->orderUuid) || $intent->currencyExponent !== 2
-            || ! in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true)
+        if (
+            self::validReference($intent->orderUuid) === false
+            || $intent->currencyExponent !== 2
+            || in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true) === false
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
-            || $minutes < 1 || $minutes > 60) {
+            || $minutes < 1 || $minutes > 60
+        ) {
             throw new InvalidArgumentException('Invalid ENOT invoice terms.');
         }
         foreach ([[$intent->notificationUrl, 500], [$intent->returnUrl, 255]] as [$url, $max]) {
             $parts = parse_url($url);
-            if (strlen($url) > $max || filter_var($url, FILTER_VALIDATE_URL) === false
-                || ! is_array($parts) || ($parts['scheme'] ?? null) !== 'https'
+            if (
+                strlen($url) > $max || filter_var($url, FILTER_VALIDATE_URL) === false
+                || is_array($parts) === false || ($parts['scheme'] ?? null) !== 'https'
                 || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
-                || (! app()->environment('testing') && ! self::matchesSiteOrigin($parts))) {
+                || (app()->environment('testing') === false && self::matchesSiteOrigin($parts) === false)
+            ) {
                 throw new InvalidArgumentException('Invalid ENOT return or webhook URL.');
             }
         }
@@ -55,7 +60,7 @@ final class EnotInvoiceApi
     {
         $this->preflight($intent, $credentials, $minutes);
         $this->assertOutsideTransaction();
-        $payload = json_encode([
+        $fields = [
             'shop_id' => $credentials['shop_id'],
             'order_id' => $intent->orderUuid,
             'currency' => $intent->currencyCode,
@@ -63,8 +68,11 @@ final class EnotInvoiceApi
             'success_url' => $intent->returnUrl,
             'fail_url' => $intent->returnUrl,
             'expire' => $minutes,
-            ...(str_starts_with($intent->orderUuid, 'enot-test-') ? ['comment' => 'KaevCMS administrator test payment'] : []),
-        ], JSON_THROW_ON_ERROR);
+        ];
+        if (str_starts_with($intent->orderUuid, 'enot-test-')) {
+            $fields['comment'] = 'KaevCMS administrator test payment';
+        }
+        $payload = json_encode($fields, JSON_THROW_ON_ERROR);
         $body = '{"amount":'.$this->money->format($intent->amountMinor, 2).','.substr($payload, 1);
         try {
             $response = $this->request($credentials)->withBody($body, 'application/json')->post(self::API.'create');
@@ -74,9 +82,12 @@ final class EnotInvoiceApi
         $data = $this->decode($response);
         $id = $data['id'] ?? null;
         $url = $data['url'] ?? null;
-        if (! is_string($id) || ! Str::isUuid($id) || ! is_string($url) || ! self::validCheckoutUrl($url)
+        if (
+            is_string($id) === false || Str::isUuid($id) === false
+            || is_string($url) === false || self::validCheckoutUrl($url) === false
             || ($data['currency'] ?? null) !== $intent->currencyCode
-            || ! $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor)) {
+            || $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor) === false
+        ) {
             throw new RuntimeException('ENOT invoice response does not match the order.');
         }
 
@@ -94,9 +105,12 @@ final class EnotInvoiceApi
     {
         app(EnotProvider::class)->assertConfiguration($credentials, 'live');
         $this->assertOutsideTransaction();
-        if (! self::validReference($intent->orderUuid) || ($invoiceId !== null && ! Str::isUuid($invoiceId))
+        if (
+            self::validReference($intent->orderUuid) === false
+            || ($invoiceId !== null && Str::isUuid($invoiceId) === false)
             || $intent->currencyExponent !== 2 || $intent->amountMinor < 1
-            || ! in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true)) {
+            || in_array($intent->currencyCode, app(EnotProvider::class)->supportedCurrencies(), true) === false
+        ) {
             throw new InvalidArgumentException('Invalid ENOT lookup terms.');
         }
         $query = ['shop_id' => $credentials['shop_id']];
@@ -110,12 +124,15 @@ final class EnotInvoiceApi
         $id = $data['invoice_id'] ?? null;
         $shop = $data['shop_id'] ?? null;
         $status = $data['status'] ?? null;
-        if (! is_string($id) || ! Str::isUuid($id) || ($invoiceId !== null && strtolower($id) !== strtolower($invoiceId))
-            || ! is_string($shop) || strtolower($shop) !== strtolower($credentials['shop_id'])
+        if (
+            is_string($id) === false || Str::isUuid($id) === false
+            || ($invoiceId !== null && strtolower($id) !== strtolower($invoiceId))
+            || is_string($shop) === false || strtolower($shop) !== strtolower($credentials['shop_id'])
             || ($data['order_id'] ?? null) !== $intent->orderUuid
             || ($data['currency'] ?? null) !== $intent->currencyCode
-            || ! $this->matchesAmount($data['invoice_amount'] ?? null, $intent->amountMinor)
-            || ! is_string($status) || ! in_array($status, ['created', 'success', 'fail', 'expired', 'refund'], true)) {
+            || $this->matchesAmount($data['invoice_amount'] ?? null, $intent->amountMinor) === false
+            || is_string($status) === false || in_array($status, ['created', 'success', 'fail', 'expired', 'refund'], true) === false
+        ) {
             throw new RuntimeException('ENOT lookup does not match the order.');
         }
 
@@ -147,13 +164,15 @@ final class EnotInvoiceApi
         }
         $data = $this->decode($response);
         $tariffs = $data['tariffs'] ?? null;
-        if (! is_array($tariffs) || ! array_is_list($tariffs)) {
+        if (is_array($tariffs) === false || array_is_list($tariffs) === false) {
             throw new RuntimeException('Invalid ENOT tariffs response.');
         }
         $currencies = [];
         foreach ($tariffs as $tariff) {
-            if (is_array($tariff) && ($tariff['status'] ?? null) === 'enabled'
-                && in_array($tariff['currency'] ?? null, app(EnotProvider::class)->supportedCurrencies(), true)) {
+            if (
+                is_array($tariff) && ($tariff['status'] ?? null) === 'enabled'
+                && in_array($tariff['currency'] ?? null, app(EnotProvider::class)->supportedCurrencies(), true)
+            ) {
                 $currencies[] = $tariff['currency'];
             }
         }
@@ -200,16 +219,18 @@ final class EnotInvoiceApi
                 static fn (array $match): string => $match[0][0] === '"' ? $match[0] : '"'.$match[0].'"',
                 $raw,
             );
-            if (! is_string($protected)) {
+            if (is_string($protected) === false) {
                 throw new RuntimeException('Invalid ENOT API response.');
             }
             $payload = json_decode($protected, true, 32, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             throw new RuntimeException('Invalid ENOT API JSON.');
         }
-        if (! is_array($payload) || ($payload['status'] ?? null) !== '200'
+        if (
+            is_array($payload) === false || ($payload['status'] ?? null) !== '200'
             || ($payload['status_check'] ?? null) !== true
-            || ! is_array($payload['data'] ?? null) || array_is_list($payload['data'])) {
+            || is_array($payload['data'] ?? null) === false || array_is_list($payload['data'])
+        ) {
             throw new RuntimeException('ENOT API did not confirm the request.');
         }
 
@@ -218,7 +239,7 @@ final class EnotInvoiceApi
 
     public function matchesAmount(mixed $value, int $minor): bool
     {
-        if (! is_string($value) || preg_match('/\A(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,8}))?\z/D', $value, $parts) !== 1) {
+        if (is_string($value) === false || preg_match('/\A(0|[1-9][0-9]{0,15})(?:\.([0-9]{1,8}))?\z/D', $value, $parts) !== 1) {
             return false;
         }
         $fraction = rtrim($parts[2] ?? '', '0');
