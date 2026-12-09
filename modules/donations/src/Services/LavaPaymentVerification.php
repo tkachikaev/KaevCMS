@@ -4,6 +4,7 @@ namespace KaevCMS\Modules\Donations\Services;
 
 use App\Models\User;
 use App\Services\AuditLogger;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -175,6 +176,8 @@ final class LavaPaymentVerification
         if ($remote['status'] !== 'success') {
             if (in_array($remote['status'], ['fail', 'expired'], true)) {
                 $this->markClosed($order, $preparation, $remote['id']);
+            } elseif ($remote['status'] === 'created') {
+                $this->restoreOpenInvoice($order, $preparation, $remote['id']);
             }
 
             return 'unpaid';
@@ -183,6 +186,41 @@ final class LavaPaymentVerification
             $order->currency_code, $order->total_minor);
 
         return app(DonationPaymentSettlements::class)->recordVerifiedLava($payment);
+    }
+
+    /** Restore only an independently confirmed, still-open original invoice. */
+    private function restoreOpenInvoice(DonationOrder $order, DonationPaymentPreparation $preparation, string $invoice): void
+    {
+        DB::transaction(function () use ($order, $preparation, $invoice): void {
+            User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $locked = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $attempt = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->lockForUpdate()->first();
+            if ($attempt === null || $attempt->shop_id !== strtolower($this->settings->credentialsForDriver('lava')['shop_id'] ?? '')
+                || $attempt->order_uuid !== $locked->order_uuid || (int) $attempt->amount_minor !== $locked->total_minor
+                || $attempt->currency_code !== $locked->currency_code
+                || ($attempt->invoice_id !== null && $attempt->invoice_id !== $invoice)) {
+                throw new LogicException('Conflicting LAVA invoice reference.');
+            }
+            if (! in_array($attempt->status, ['creating', 'create_unknown', 'created'], true)
+                || $locked->status !== DonationOrder::DRAFT || $locked->expires_at === null || $locked->expires_at->isPast()
+                || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()
+                || DB::table('module_donation_payment_receipts')->where('order_id', $locked->id)->exists()) {
+                return;
+            }
+            $url = LavaInvoiceApi::checkoutUrl($invoice);
+            if ($attempt->status === 'created' && $attempt->invoice_id === $invoice && $attempt->checkout_url === $url) {
+                return;
+            }
+            DB::table(self::TABLE)->where('id', $attempt->id)->update([
+                'invoice_id' => $invoice, 'checkout_url' => $url, 'status' => 'created', 'updated_at' => now(),
+            ]);
+            if ($this->audit->system('module', 'donations.lava_invoice_recovered', 'donation-order', [
+                'order_uuid' => $locked->order_uuid, 'invoice_id' => $invoice,
+            ]) === null) {
+                throw new RuntimeException('Unable to audit LAVA invoice recovery.');
+            }
+        }, 3);
     }
 
     private function markClosed(DonationOrder $order, DonationPaymentPreparation $preparation, string $invoice): void

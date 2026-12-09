@@ -354,6 +354,30 @@ final class DonationLavaInvoiceTest extends TestCase
         $this->assertDatabaseCount('module_donation_payment_settlements', 1);
     }
 
+    public function test_unknown_creation_recovers_original_open_checkout_without_another_create(): void
+    {
+        [$owner, $user, $order] = $this->preparePlayerOrder();
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'status' => Http::response($this->responseBody($this->statusData())),
+        ]);
+        $checkout = app(DonationPaymentCheckout::class);
+        try {
+            $checkout->build($user, $order);
+            $this->fail('Uncertain Create was exposed.');
+        } catch (LogicException) {
+            Http::assertSentCount(1);
+        }
+        $this->actingAs($owner, 'admin')->post('/admin/extensions/donations/orders/'.$order->order_uuid.'/lava-recovery')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_lava_attempts', [
+            'order_uuid' => $order->order_uuid, 'status' => 'created', 'invoice_id' => self::INVOICE,
+            'checkout_url' => self::CHECKOUT,
+        ]);
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
     public function test_pending_credit_is_rechecked_against_api_and_refund_blocks_credit(): void
     {
         [, $user, $order] = $this->preparePlayerOrder();
@@ -432,6 +456,33 @@ final class DonationLavaInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
         Http::assertSentCount(4);
+    }
+
+    public function test_admin_unknown_create_recovers_original_open_invoice_link(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        config(['donation-payments.callbacks_enabled' => true]);
+        app(DonationProviderSettings::class)->save($owner, 'lava', false, 'live', [], $this->credentials);
+        URL::forceScheme('https');
+        $key = (string) Str::uuid();
+        $reference = 'lava-test-'.$key;
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'status' => Http::response($this->responseBody(array_replace($this->statusData(), ['order_id' => $reference]))),
+        ]);
+        $path = '/admin/extensions/donations/providers/lava/test';
+        $payload = ['request_key' => $key, 'amount' => '10.28'];
+        $this->post($path, $payload)->assertSessionHasErrors('lava_test');
+        $this->post($path.'/'.$reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_lava_admin_tests', [
+            'reference' => $reference, 'api_status' => 'created', 'invoice_id' => self::INVOICE,
+            'checkout_url' => self::CHECKOUT, 'webhook_status' => null,
+        ]);
+        $this->post($path, $payload)->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_orders', 0);
     }
 
     public function test_admin_unknown_create_can_only_be_reconciled_without_another_create(): void

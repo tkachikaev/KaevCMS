@@ -133,10 +133,18 @@ final class LavaInvoiceApi
         return $reference === strtolower($reference) && (Str::isUuid($reference) || self::isTestReference($reference));
     }
 
+    public static function checkoutUrl(string $invoiceId): string
+    {
+        if (! Str::isUuid($invoiceId)) {
+            throw new InvalidArgumentException('Invalid LAVA invoice ID.');
+        }
+
+        return 'https://pay.lava.ru/invoice/'.strtolower($invoiceId);
+    }
+
     public static function validCheckoutUrl(string $url, string $invoiceId): bool
     {
-        return Str::isUuid($invoiceId)
-            && $url === 'https://pay.lava.ru/invoice/'.strtolower($invoiceId);
+        return Str::isUuid($invoiceId) && $url === self::checkoutUrl($invoiceId);
     }
 
     /** @param array<string,string> $credentials */

@@ -53,12 +53,12 @@ final class LavaInvoiceOperations
             throw $error;
         }
 
-        if (DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')->update([
+        // A concurrent authenticated recovery may already have stored the same
+        // invoice. The full checkout assertion below verifies that exact binding.
+        DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')->update([
             'status' => 'created', 'invoice_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
             'updated_at' => now(),
-        ]) !== 1) {
-            throw new LogicException('LAVA invoice claim changed.');
-        }
+        ]);
 
         // Persist provider evidence even if the player cancelled while HTTP
         // was in flight, but never offer an already closed/expired checkout.

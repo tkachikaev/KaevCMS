@@ -187,12 +187,18 @@ final class LavaAdminTests
                 $status = 'success';
             }
             $updates = ['invoice_id' => $invoice, 'api_status' => $status, 'updated_at' => now()];
+            // A merchant-confirmed open invoice can be recovered even when Create
+            // timed out or its response arrived after this status lookup.
+            if ($status === 'created') {
+                $updates['checkout_url'] = LavaInvoiceApi::checkoutUrl($invoice);
+            }
             if ($webhook !== null && ($row->webhook_status !== 'refund'
                 && ($row->webhook_status !== 'success' || $webhook === 'refund'))) {
                 $updates['webhook_status'] = $webhook;
                 $updates['webhook_at'] = now();
             }
             if ($row->api_status === $status && $row->invoice_id === $invoice
+                && (! isset($updates['checkout_url']) || $row->checkout_url === $updates['checkout_url'])
                 && (! isset($updates['webhook_status']) || $row->webhook_status === $webhook)) {
                 return;
             }
