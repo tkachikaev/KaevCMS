@@ -180,10 +180,22 @@ final class AntilopayRefundInbox
     /** @param array{id:string,paymentId:string,status:string,amountMinor:int} $notice */
     public function acknowledged(string $project, array $notice): bool
     {
-        $row = $this->identity($project, $notice['paymentId'], $notice['id'])->first();
+        return $this->verifiedNoticeState($project, $notice) !== null;
+    }
 
-        return $row !== null && (int) $row->amount_minor === $notice['amountMinor']
-            && ($row->state === 'confirmed' || ($row->state === 'failed' && $notice['status'] === 'FAIL'));
+    /** @param array{id:string,paymentId:string,status:string,amountMinor:int} $notice */
+    public function verifiedNoticeState(string $project, array $notice): ?string
+    {
+        $row = $this->identity($project, $notice['paymentId'], $notice['id'])->first();
+        if ($row === null || (int) $row->amount_minor !== $notice['amountMinor']) {
+            return null;
+        }
+
+        return match (true) {
+            $row->state === 'confirmed' => 'review',
+            $row->state === 'failed' && $notice['status'] === 'FAIL' => 'fail',
+            default => null,
+        };
     }
 
     private function identity(string $project, string $payment, string $refund): \Illuminate\Database\Query\Builder

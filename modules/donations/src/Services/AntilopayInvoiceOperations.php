@@ -98,6 +98,7 @@ final class AntilopayInvoiceOperations
             || $attempt->currency_code !== $preparation->currency_code
             || ! AntilopayInvoiceApi::validId($attempt->payment_id) || ! is_string($attempt->checkout_url)
             || ! AntilopayInvoiceApi::validCheckoutUrl($attempt->checkout_url)
+            || app(AntilopayRefundInbox::class)->state($projectId, $attempt->payment_id) !== 'none'
             || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()
         ) {
             throw new LogicException('Antilopay invoice requires reconciliation or has expired.');
@@ -125,7 +126,8 @@ final class AntilopayInvoiceOperations
             || $attempt->currency_code !== $intent->currencyCode || CarbonImmutable::parse((string) $attempt->checkout_until)->isPast()
             || $checkout->method !== 'GET' || $checkout->fields !== [] || $checkout->providerPaymentId === null
             || ! AntilopayInvoiceApi::validId($checkout->providerPaymentId) || $attempt->payment_id !== $checkout->providerPaymentId
-            || $attempt->checkout_url !== $checkout->redirectUrl || ! AntilopayInvoiceApi::validCheckoutUrl($checkout->redirectUrl)) {
+            || $attempt->checkout_url !== $checkout->redirectUrl || ! AntilopayInvoiceApi::validCheckoutUrl($checkout->redirectUrl)
+            || app(AntilopayRefundInbox::class)->state($attempt->project_id, $checkout->providerPaymentId) !== 'none') {
             throw new LogicException('Untrusted or unavailable Antilopay checkout.');
         }
     }

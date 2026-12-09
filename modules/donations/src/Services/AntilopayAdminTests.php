@@ -171,8 +171,12 @@ final class AntilopayAdminTests
             || (array_key_exists('merchant_extra', $data) && $data['merchant_extra'] !== $test->reference)) {
             throw new InvalidArgumentException('Antilopay test notification mismatch.');
         }
-        app(AntilopayRefundInbox::class)->rememberPaymentHints($data, $credentials);
+        $inbox = app(AntilopayRefundInbox::class);
+        $inbox->rememberPaymentHints($data, $credentials);
         $this->check($test, $credentials, (string) $data['payment_id'], (string) $data['status']);
+        if ($inbox->state($credentials['project_id'], (string) $data['payment_id']) === 'pending') {
+            throw new RuntimeException('Antilopay signed test refund evidence awaits verification.');
+        }
 
         return 'test';
     }
@@ -197,7 +201,10 @@ final class AntilopayAdminTests
             if ($row === null || $row->payment_id !== $notice['paymentId'] || $this->credentials($row) !== $credentials) {
                 throw new RuntimeException('Antilopay test refund evidence changed.');
             }
-            $status = $notice['status'] === 'COMPLETE' || $row->api_status === 'review' ? 'review' : 'fail';
+            $status = app(AntilopayRefundInbox::class)->verifiedNoticeState($credentials['project_id'], $notice);
+            if ($status === null) {
+                throw new RuntimeException('Antilopay test refund evidence changed.');
+            }
             if ($row->refund_webhook_status !== 'review' && $row->refund_webhook_status !== $status) {
                 DB::table(self::TABLE)->where('id', $row->id)->update([
                     'refund_webhook_status' => $status, 'refund_webhook_at' => now(), 'updated_at' => now(),

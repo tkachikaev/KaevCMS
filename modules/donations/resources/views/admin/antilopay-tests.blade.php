@@ -48,7 +48,7 @@
                 @endif
                 @if($test->api_status === 'created_unverified' && $test->payment_id !== null && $test->checkout_url === null)<p class="admin-field-help">{{ __('module-donations::messages.antilopay_test_link_unavailable') }}</p>@endif
                 <div class="setup-copy-row">
-                    @if($test->project_id === $publicMerchantId && $test->api_status === 'created' && is_string($test->checkout_url) && is_string($test->payment_id) && \KaevCMS\Modules\Donations\Services\AntilopayInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture())
+                    @if($test->project_id === $publicMerchantId && $test->api_status === 'created' && is_string($test->checkout_url) && is_string($test->payment_id) && \KaevCMS\Modules\Donations\Services\AntilopayInvoiceApi::validCheckoutUrl($test->checkout_url) && \Carbon\CarbonImmutable::parse($test->expires_at)->isFuture() && $antilopayTestInstalled && app(\KaevCMS\Modules\Donations\Services\AntilopayRefundInbox::class)->state($test->project_id, $test->payment_id) === 'none')
                         <a class="button button-secondary" href="{{ $test->checkout_url }}" target="_blank" rel="noopener noreferrer">{{ __('module-donations::messages.antilopay_test_open') }}</a>
                     @endif
                     @if($test->project_id === $publicMerchantId && ($test->api_status !== 'creating' || \Carbon\CarbonImmutable::parse($test->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))

@@ -614,7 +614,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
                 ->push(array_replace($refund, ['status' => 'WAIT_ANSWER']))->push($refund),
         ]);
         app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
-        $this->notify(['refunds' => [$refund]])->assertOk();
+        $this->notify(['refunds' => [$refund]])->assertStatus(503);
         $this->assertDatabaseHas(self::TABLE, ['status' => 'reversal_pending']);
         $this->assertDatabaseHas('module_donation_antilopay_refund_inbox', ['state' => 'pending']);
         $this->assertDatabaseCount('wallet_entries', 0);

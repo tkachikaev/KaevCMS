@@ -82,9 +82,14 @@ final class AntilopayVerification
             throw new InvalidArgumentException('Antilopay notification amount mismatch.');
         }
 
-        app(AntilopayRefundInbox::class)->rememberPaymentHints($data, $credentials);
+        $inbox = app(AntilopayRefundInbox::class);
+        $inbox->rememberPaymentHints($data, $credentials);
+        $result = $this->reconcile($order, $prepared, $intent, $credentials, (string) $data['payment_id'], (string) $data['status']);
+        if ($inbox->state($credentials['project_id'], (string) $data['payment_id']) === 'pending') {
+            throw new RuntimeException('Antilopay signed refund evidence awaits verification.');
+        }
 
-        return $this->reconcile($order, $prepared, $intent, $credentials, (string) $data['payment_id'], (string) $data['status']);
+        return $result;
     }
 
     /** Trusted pending-receipt replay or authorized administrator; never creates a new payment. */
