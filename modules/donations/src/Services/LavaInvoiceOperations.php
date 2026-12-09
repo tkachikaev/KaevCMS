@@ -101,6 +101,7 @@ final class LavaInvoiceOperations
     {
         $order = DonationOrder::query()->where('order_uuid', $reference)->firstOrFail();
         $user = User::query()->whereKey($order->user_id)->firstOrFail();
+        $order->bonusSnapshot();
         $this->assertNewCheckoutAllowed($user, $order, $credentials);
         $prepared = DonationPaymentPreparation::query()->where('order_id', $order->id)->firstOrFail();
         $attempt = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->first();

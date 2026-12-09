@@ -296,6 +296,8 @@ final class DonationPaymentSettlements
                     ->lockForUpdate()->first();
                 if ($attempt === null || $attempt->order_uuid !== $order->order_uuid
                     || $attempt->shop_id !== strtolower($this->providerSettings->credentialsForDriver('lava')['shop_id'] ?? '')
+                    || $preparation->mode !== 'live' || $preparation->checkout_method !== 'GET'
+                    || $order->currency_code !== 'RUB' || $order->exponent !== 2
                     || (int) $attempt->amount_minor !== $order->total_minor
                     || $attempt->currency_code !== $order->currency_code
                     || $verified->amountMinor !== $order->total_minor || $verified->currencyCode !== $order->currency_code

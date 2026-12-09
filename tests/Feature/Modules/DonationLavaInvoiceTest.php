@@ -10,10 +10,18 @@ use App\Support\Modules\ModuleRuntime;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -223,5 +231,148 @@ final class DonationLavaInvoiceTest extends TestCase
         }
 
         $this->assertDatabaseCount('module_donation_lava_attempts', 1);
+    }
+
+    /** @return array{Admin,User,DonationOrder} */
+    private function preparePlayerOrder(): array
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationSettings::class)->updateVisibility(true, $owner);
+        app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
+        config([
+            'donation-payments.checkout_enabled' => true,
+            'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true,
+            'donation-payments.bonus_quotes_enabled' => true,
+            'wallet.enabled_sources.donations' => true,
+        ]);
+        app(DonationProviderSettings::class)->save($owner, 'lava', true, 'live', ['RUB'], $this->credentials);
+        app(DonationLiveActivation::class)->update($owner, 'live', null);
+        URL::forceScheme('https');
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '10.28', 'percent' => '100']],
+            $bonuses->read()['snapshot'], $owner);
+        $user = User::factory()->create();
+        $order = app(DonationOrders::class)->createDraft($user, 'RUB', 1, (string) Str::uuid());
+        app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'lava');
+        $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2,
+            route('payments.lava.notify'), route('modules.donations.orders.show', ['orderUuid' => $order->order_uuid]));
+
+        return [$owner, $user, $order];
+    }
+
+    /** @param array<string,mixed> $overrides */
+    private function notify(array $overrides = [], ?string $key = null): TestResponse
+    {
+        $body = json_encode(array_replace([
+            'invoice_id' => self::INVOICE,
+            'status' => 'success',
+            'amount' => '10.28',
+            'order_id' => $this->intent->orderUuid,
+            'type' => 1,
+            'credited' => '9.00',
+        ], $overrides), JSON_THROW_ON_ERROR);
+        // Sign exactly the bytes sent, not a re-encoded/sorted copy.
+        return $this->call('POST', '/payments/lava/notify', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_SIGNATURE' => hash_hmac('sha256', $body, $key ?? $this->credentials['webhook_key']),
+        ], $body);
+    }
+
+    public function test_player_checkout_is_created_once_and_verified_payment_credits_frozen_bonus_once(): void
+    {
+        [$owner, $user, $order] = $this->preparePlayerOrder();
+        Http::fake([
+            self::API.'create' => Http::response($this->responseBody($this->createData())),
+            self::API.'status' => Http::sequence()
+                ->push($this->responseBody($this->statusData()))
+                ->push($this->responseBody(array_replace($this->statusData(), ['status' => 'success', 'amount' => '10.29'])))
+                ->push($this->responseBody(array_replace($this->statusData(), ['status' => 'success'])))
+                ->push($this->responseBody(array_replace($this->statusData(), ['status' => 'success']))),
+        ]);
+        $checkout = app(DonationPaymentCheckout::class);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas('module_donation_lava_attempts', [
+            'order_uuid' => $order->order_uuid, 'status' => 'created', 'invoice_id' => self::INVOICE,
+        ]);
+
+        $this->notify(key: 'untrusted-key')->assertStatus(400);
+        Http::assertSentCount(2);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+
+        // Key rotation and disabling new checkouts cannot erase historical promises.
+        app(DonationProviderSettings::class)->save($owner, 'lava', false, 'live', ['RUB'], [
+            'webhook_key' => 'replacement-lava-webhook-key',
+        ]);
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(false, [], $bonuses->read()['snapshot'], $owner);
+        $this->assertFalse($checkout->available($user, $order));
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        Http::assertSentCount(5);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 2]);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'lava', 'status' => 'credited']);
+    }
+
+    public function test_unknown_creation_is_durable_and_authorized_recovery_never_creates_another_invoice(): void
+    {
+        [$owner, $user, $order] = $this->preparePlayerOrder();
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'status' => Http::response($this->responseBody(array_replace($this->statusData(), ['status' => 'success']))),
+        ]);
+        $checkout = app(DonationPaymentCheckout::class);
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $checkout->build($user, $order);
+                $this->fail('Uncertain Create was exposed.');
+            } catch (LogicException) {
+                Http::assertSentCount(1);
+            }
+        }
+        $this->assertDatabaseHas('module_donation_lava_attempts', ['status' => 'create_unknown', 'invoice_id' => null]);
+        $this->assertDatabaseCount('module_donation_lava_attempts', 1);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $url = '/admin/extensions/donations/orders/'.$order->order_uuid.'/lava-recovery';
+        $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
+        Http::assertSentCount(1);
+        $this->actingAs($owner, 'admin')->post($url)->assertSessionHasNoErrors();
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->url() === self::API.'status'
+            && $request['orderId'] === $order->order_uuid);
+        $this->assertDatabaseHas('module_donation_lava_attempts', ['status' => 'confirmed', 'invoice_id' => self::INVOICE]);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 2]);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+    }
+
+    public function test_pending_credit_is_rechecked_against_api_and_refund_blocks_credit(): void
+    {
+        [, $user, $order] = $this->preparePlayerOrder();
+        Http::fake([
+            self::API.'create' => Http::response($this->responseBody($this->createData())),
+            self::API.'status' => Http::sequence()
+                ->push($this->responseBody($this->statusData()))
+                ->push($this->responseBody(array_replace($this->statusData(), ['status' => 'success'])))
+                ->push($this->responseBody(array_replace($this->statusData(), ['status' => 'refund']))),
+        ]);
+        app(DonationPaymentCheckout::class)->build($user, $order);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'lava', 'status' => 'pending']);
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertDatabaseHas('module_donation_lava_attempts', ['status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'review', 'review_reason' => 'lava_refund_notified']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(4);
     }
 }

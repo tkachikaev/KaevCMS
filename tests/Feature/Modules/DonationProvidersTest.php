@@ -80,7 +80,7 @@ final class DonationProvidersTest extends TestCase
         $this->assertNotContains('enot', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
     }
 
-    public function test_lava_credentials_are_private_and_checkout_cannot_be_enabled(): void
+    public function test_lava_credentials_are_private_and_activation_requires_supported_currency(): void
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
@@ -100,12 +100,9 @@ final class DonationProvidersTest extends TestCase
         $this->assertStringNotContainsString('lava-webhook-key', (string) $raw);
         $this->get($url)->assertOk()->assertDontSee('lava-api-key')->assertDontSee('lava-webhook-key');
         $this->put($url, [
-            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
+            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['USD'],
         ])->assertSessionHasErrors('provider');
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
-
-        // Even a corrupted enabled flag cannot make an unfinished provider routable.
-        DB::table('module_donation_provider_settings')->where('provider_code', 'lava')->update(['enabled' => true]);
         $this->assertFalse($service->isAvailableForLivePayment('lava', 'RUB'));
         $this->assertNotContains('lava', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
     }

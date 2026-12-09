@@ -206,9 +206,12 @@ final class LavaPaymentVerification
      */
     private function confirm(string $orderUuid, array $credentials, array $data): VerifiedPayment
     {
-        [$order, , , $intent] = $this->terms($orderUuid, $credentials, $data);
+        [$order, $preparation, , $intent] = $this->terms($orderUuid, $credentials, $data);
         $invoice = strtolower((string) $data['invoice_id']);
         $remote = $this->api->lookup($intent, $credentials, $invoice);
+        if ($remote['status'] === 'refund') {
+            $this->markRefund($order, $preparation, $remote['id']);
+        }
         if ($remote['status'] !== 'success') {
             // A provider state can lag its webhook. Retry rather than acknowledge.
             throw new RuntimeException('LAVA API has not confirmed payment.');
