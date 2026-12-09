@@ -15,7 +15,7 @@
                 'enot' => __('module-donations::messages.enot_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] !== 'enot' && ($provider['code'] === 'yoomoney' ? $yoomoneyAccepting : $provider['enabled']),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

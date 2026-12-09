@@ -59,6 +59,7 @@
                                         <span><strong>{{ $provider['name'] }}</strong><small>{{ match ($provider['code']) {
                                             'freekassa' => __('module-donations::messages.freekassa_provider_description'),
                                             'paypal' => __('module-donations::messages.paypal_provider_description'),
+                                            'enot' => __('module-donations::messages.enot_description'),
                                             default => __('module-donations::messages.topup_provider_hint', ['provider' => $provider['name']]),
                                         } }}</small></span><span class="donations-provider-check" aria-hidden="true">✓</span>
                                     </span>

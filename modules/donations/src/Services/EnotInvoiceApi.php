@@ -33,11 +33,12 @@ final class EnotInvoiceApi
             || $minutes < 1 || $minutes > 60) {
             throw new InvalidArgumentException('Invalid ENOT invoice terms.');
         }
-        foreach ([$intent->notificationUrl => 500, $intent->returnUrl => 255] as $url => $max) {
+        foreach ([[$intent->notificationUrl, 500], [$intent->returnUrl, 255]] as [$url, $max]) {
             $parts = parse_url($url);
             if (strlen($url) > $max || filter_var($url, FILTER_VALIDATE_URL) === false
                 || ! is_array($parts) || ($parts['scheme'] ?? null) !== 'https'
-                || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+                || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])
+                || (! app()->environment('testing') && ! self::matchesSiteOrigin($parts))) {
                 throw new InvalidArgumentException('Invalid ENOT return or webhook URL.');
             }
         }
@@ -118,6 +119,15 @@ final class EnotInvoiceApi
         }
 
         return ['id' => strtolower($id), 'status' => $status];
+    }
+
+    /** @param array<string,mixed> $parts */
+    private static function matchesSiteOrigin(array $parts): bool
+    {
+        $configured = parse_url((string) config('app.url'));
+        return is_array($configured) && ($configured['scheme'] ?? null) === 'https'
+            && strtolower((string) ($parts['host'] ?? '')) === strtolower((string) ($configured['host'] ?? ''))
+            && ($parts['port'] ?? 443) === ($configured['port'] ?? 443);
     }
 
     public static function validCheckoutUrl(string $url): bool

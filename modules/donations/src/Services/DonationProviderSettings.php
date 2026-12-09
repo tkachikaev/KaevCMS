@@ -9,6 +9,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
 use KaevCMS\Modules\Donations\Models\DonationCurrencyRate;
@@ -160,9 +161,6 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
-        if ($code === 'enot' && ($enabled || $mode !== 'live')) {
-            throw new InvalidArgumentException('ENOT payments are not available.');
-        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -320,7 +318,17 @@ final class DonationProviderSettings
                     );
                 }
             }
-            if ($enabled || $code === 'enot') {
+            if ($code === 'enot' && isset($stored['shop_id'], $credentials['shop_id'])
+                && strtolower($stored['shop_id']) !== strtolower($credentials['shop_id'])
+                && Schema::hasTable('module_donation_enot_attempts')
+                && DB::table('module_donation_enot_attempts')->where('shop_id', strtolower($stored['shop_id']))
+                    ->whereIn('status', ['creating', 'create_unknown', 'created'])->exists()) {
+                throw new InvalidArgumentException('Reconcile outstanding ENOT invoices before changing shops.');
+            }
+            if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
+                throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
+            }
+            if ($enabled || ($code === 'enot' && $credentials !== [])) {
                 if ($currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -418,9 +426,6 @@ final class DonationProviderSettings
      */
     public function localDiagnostic(string $code): array
     {
-        if ($code === 'enot') {
-            return ['state' => 'disabled', 'matched_currencies' => []];
-        }
         $driver = $this->registry->get($code);
         $row = DonationProviderSetting::query()->find($code);
         if ($row === null) {
@@ -429,6 +434,9 @@ final class DonationProviderSettings
         try {
             if (! in_array($row->mode, ['test', 'live'], true)
                 || ($row->mode === 'test' && ! $driver->supportsTestMode())) {
+                return ['state' => 'invalid', 'matched_currencies' => []];
+            }
+            if ($code === 'enot' && ! $this->enotCheckoutReady()) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -468,10 +476,23 @@ final class DonationProviderSettings
         }
     }
 
+    /** Independent readiness even when another provider has already opened global payments. */
+    private function enotCheckoutReady(): bool
+    {
+        try {
+            return Schema::hasTable('module_donation_enot_attempts')
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
-        if ($code === 'enot') {
+        if ($code === 'enot' && ! $this->enotCheckoutReady()) {
             return false;
         }
 

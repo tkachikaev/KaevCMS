@@ -118,11 +118,12 @@
     @elseif($driver->code() === 'enot')
         <header class="setup-head">
             <div class="setup-head-copy">
-                <h2>ENOT</h2>
-                <p class="setup-status" data-status="off">{{ __('module-donations::messages.provider_status_off') }}</p>
+                <h2>{{ $driver->name() }}</h2>
+                @php($enotActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && $activation['mode'] !== 'off')
+                <p class="setup-status" data-status="{{ $enotActive ? 'live' : 'off' }}" role="status">{{ __('module-donations::messages.provider_status_'.($enotActive ? 'live' : 'off')) }}</p>
             </div>
         </header>
-        <p class="setup-card-help">{{ __('module-donations::messages.enot_unavailable') }}</p>
+        <p class="setup-card-help">{{ __('module-donations::messages.enot_alpha_help') }}</p>
         <section class="setup-card donations-provider-address">
             <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_notify_title') }}</h3>
             <div class="setup-copy-row">
@@ -134,7 +135,6 @@
         @if($errors->has('provider'))<p class="admin-field-error" role="alert">{{ $errors->first('provider') }}</p>@endif
         <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'enot']) }}" class="settings-form setup-form" autocomplete="off">
             @csrf @method('PUT')
-            <input type="hidden" name="enabled" value="0">
             <input type="hidden" name="mode" value="live">
             <section class="setup-card">
                 <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_credentials_title') }}</h3>
@@ -161,6 +161,7 @@
                 </fieldset>
             </section>
             <div class="setup-savebar">
+                <x-admin.toggle id="enot-enabled" name="enabled" :label="__('module-donations::messages.enot_enabled')" :checked="$state['enabled']" :disabled="request()->attributes->get('admin_read_only')" />
                 @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
             </div>
         </form>

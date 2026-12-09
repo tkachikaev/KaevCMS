@@ -243,6 +243,14 @@
                     for (const name of names) url.searchParams.set(name, fields[name]);
                     window.location.assign(url.toString());
                     redirecting = true;
+                } else if (provider === 'enot') {
+                    if (payload.method !== 'GET' || Object.keys(fields).length !== 0
+                        || typeof payload.action !== 'string'
+                        || !/^https:\/\/enot\.io\/pay\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(payload.action)) {
+                        throw new Error(order.dataset.failed);
+                    }
+                    window.location.assign(payload.action);
+                    redirecting = true;
                 } else if (provider === 'paypal') {
                     const url = new URL(payload.action);
                     if (payload.method !== 'GET' || Object.keys(fields).length !== 0

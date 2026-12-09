@@ -243,7 +243,11 @@ final class DonationController extends Controller
         $order = $orders->forUser($user, $orderUuid);
         abort_unless($order instanceof DonationOrder, 404);
         abort_unless($checkout->available($user, $order), 404);
-        $form = $checkout->build($user, $order);
+        try {
+            $form = $checkout->build($user, $order);
+        } catch (LogicException|PayPalApiException) {
+            abort(409, __('module-donations::messages.order_unavailable'));
+        }
 
         return response()->view('module-donations::account.checkout', [
             'user' => $user, 'order' => $order, 'money' => $money, 'form' => $form,

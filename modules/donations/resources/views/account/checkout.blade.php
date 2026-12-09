@@ -22,7 +22,7 @@
     @if($form->method === 'GET')
         {{-- Link navigation permits provider redirects without widening our form-action policy. --}}
         <div class="account-form-actions">
-            <a class="account-button primary" data-testid="donations-checkout-submit" rel="noreferrer noopener" href="{{ $form->redirectUrl.'?'.http_build_query($form->fields, '', '&', PHP_QUERY_RFC3986) }}">{{ __('module-donations::messages.topup_submit') }}</a>
+            <a class="account-button primary" data-testid="donations-checkout-submit" rel="noreferrer noopener" href="{{ $form->redirectUrl.($form->fields === [] ? '' : (str_contains($form->redirectUrl, '?') ? '&' : '?').http_build_query($form->fields, '', '&', PHP_QUERY_RFC3986)) }}">{{ __('module-donations::messages.topup_submit') }}</a>
         </div>
     @else
     <form action="{{ $form->redirectUrl }}" method="{{ $form->method }}" data-testid="donations-checkout-form" autocomplete="off" data-turbo="false">

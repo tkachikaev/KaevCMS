@@ -4,16 +4,19 @@ namespace KaevCMS\Modules\Donations\Providers;
 
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\DeferredCheckoutProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\EnotInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use LogicException;
+use RuntimeException;
 
-/** Signed settlement and recovery; new checkout remains blocked until acceptance. */
-final class EnotProvider implements RoutablePaymentProvider
+/** Server-created checkout and authenticated settlement. */
+final class EnotProvider implements DeferredCheckoutProvider
 {
     public function code(): string
     {
@@ -22,7 +25,7 @@ final class EnotProvider implements RoutablePaymentProvider
 
     public function name(): string
     {
-        return 'ENOT';
+        return 'ENOT.io';
     }
 
     public function supportedCurrencies(): array
@@ -79,12 +82,24 @@ final class EnotProvider implements RoutablePaymentProvider
 
     public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
     {
-        throw new LogicException('ENOT player checkout is not available.');
+        $this->assertConfiguration($credentials, 'live');
+        app(EnotInvoiceOperations::class)->assertCheckout($checkout, $intent, $credentials, $reference);
+    }
+
+    public function createServerCheckout(PaymentIntent $intent, array $credentials, DonationPaymentPreparation $preparation): PaymentCheckout
+    {
+        $this->assertConfiguration($credentials, 'live');
+        try {
+            return app(EnotInvoiceOperations::class)->create($preparation, $intent, $credentials);
+        } catch (RuntimeException) {
+            // No provider error body, credentials or transport exception reaches the player.
+            throw new LogicException('ENOT checkout requires reconciliation.');
+        }
     }
 
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
-        throw new LogicException('ENOT payments are not available.');
+        throw new LogicException('ENOT checkout requires a committed deferred invoice.');
     }
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment

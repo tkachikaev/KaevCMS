@@ -17,6 +17,7 @@ use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationMoney;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
 use KaevCMS\Modules\Donations\Services\DonationProviderRegistry;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -36,6 +37,7 @@ final class AdminDonationProviderController extends Controller
             'adminPath' => $paths->path(),
             'providers' => $settings->overview(),
             'yoomoneyAccepting' => app(DonationLiveActivation::class)->state()['mode'] !== 'off',
+            'enotAccepting' => app(DonationPaymentCheckout::class)->enabled() && $settings->localDiagnostic('enot')['state'] === 'local_ok',
         ]);
     }
 

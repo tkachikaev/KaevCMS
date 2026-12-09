@@ -46,7 +46,7 @@ final class DonationPaymentPreparations
             }
             $row = DonationProviderSetting::query()->find($code);
             // FreeKassa test checkouts belong strictly to the admin workflow.
-            if (in_array($code, ['freekassa', 'paypal'], true) && $row?->mode !== 'live') {
+            if (in_array($code, ['freekassa', 'paypal', 'enot'], true) && $row?->mode !== 'live') {
                 continue;
             }
             if ($row !== null) {
@@ -67,9 +67,6 @@ final class DonationPaymentPreparations
         if (! preg_match('/\A[0-9a-f-]{36}\z/D', $orderUuid)
             || ! preg_match('/\A[a-z][a-z0-9_-]{1,39}\z/D', $providerCode)) {
             throw new InvalidArgumentException('Invalid payment preparation.');
-        }
-        if ($providerCode === 'enot') {
-            throw new LogicException('ENOT player checkout is not available.');
         }
         $driver = $this->registry->get($providerCode); // Trusted PHP allowlist, not DB class name.
         if ($providerCode === 'paypal' && app(DonationLiveActivation::class)->state()['mode'] !== 'live') {
@@ -94,6 +91,10 @@ final class DonationPaymentPreparations
                 throw new ModelNotFoundException;
             }
             $order->bonusSnapshot();
+            if ($providerCode === 'enot' && (! DonationPaymentCheckout::enabled()
+                || ! DonationPaymentCheckout::allowedForUser($lockedUser))) {
+                throw new LogicException('ENOT checkout is closed.');
+            }
             $existing = $this->forOrder($order);
             if ($existing !== null) {
                 if ($existing->provider_code !== $providerCode) {
@@ -112,7 +113,7 @@ final class DonationPaymentPreparations
                 || ! in_array($order->currency_code, $driver->supportedCurrencies(), true)) {
                 throw new LogicException('Provider not available for this currency.');
             }
-            if (in_array($providerCode, ['freekassa', 'paypal'], true) && $row->mode !== 'live') {
+            if (in_array($providerCode, ['freekassa', 'paypal', 'enot'], true) && $row->mode !== 'live') {
                 throw new LogicException('Provider test checkout is restricted to administrators.');
             }
             // Check rate was not disabled, but never reprice the existing order.
