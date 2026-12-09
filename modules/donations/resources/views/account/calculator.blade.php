@@ -63,6 +63,7 @@
                                             'lava' => __('module-donations::messages.lava_description'),
                                             'primepayments' => __('module-donations::messages.primepayments_description'),
                                             'pally' => __('module-donations::messages.pally_description'),
+                                            'antilopay' => __('module-donations::messages.antilopay_description'),
                                             default => __('module-donations::messages.topup_provider_hint', ['provider' => $provider['name']]),
                                         } }}</small></span><span class="donations-provider-check" aria-hidden="true">✓</span>
                                     </span>

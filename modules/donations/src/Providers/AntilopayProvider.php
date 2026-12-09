@@ -2,17 +2,22 @@
 
 namespace KaevCMS\Modules\Donations\Providers;
 
+use Illuminate\Support\Str;
 use InvalidArgumentException;
-use KaevCMS\Modules\Donations\Contracts\PaymentProvider;
+use KaevCMS\Modules\Donations\Contracts\DeferredCheckoutProvider;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Services\AntilopayInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\AntilopayKeys;
+use KaevCMS\Modules\Donations\Services\AntilopayVerification;
 use LogicException;
+use RuntimeException;
 
-/** Credential setup and signed read-only diagnostics. Payment routing follows the invoice integration. */
-final class AntilopayProvider implements PaymentProvider
+/** Server-created checkout and independently verified payment settlement. */
+final class AntilopayProvider implements DeferredCheckoutProvider
 {
     public function code(): string
     {
@@ -55,13 +60,48 @@ final class AntilopayProvider implements PaymentProvider
         AntilopayKeys::publicKey($credentials['callback_key'] ?? '');
     }
 
+    public function referenceForOrder(string $orderUuid): string
+    {
+        if (! Str::isUuid($orderUuid) || $orderUuid !== strtolower($orderUuid)) {
+            throw new InvalidArgumentException('Invalid Antilopay reference.');
+        }
+
+        return $orderUuid;
+    }
+
+    public function referenceFromCallback(ProviderCallback $callback): string
+    {
+        return $this->referenceForOrder(AntilopayVerification::payload($callback)['order_id']);
+    }
+
+    public function callbackRouteName(): string
+    {
+        return 'payments.antilopay.notify';
+    }
+
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        $this->assertConfiguration($credentials, 'live');
+        app(AntilopayInvoiceOperations::class)->assertCheckout($checkout, $intent, $credentials, $reference);
+    }
+
+    public function createServerCheckout(PaymentIntent $intent, array $credentials, DonationPaymentPreparation $preparation): PaymentCheckout
+    {
+        $this->assertConfiguration($credentials, 'live');
+        try {
+            return app(AntilopayInvoiceOperations::class)->create($preparation, $intent, $credentials);
+        } catch (RuntimeException) {
+            throw new LogicException('Antilopay checkout requires reconciliation.');
+        }
+    }
+
     public function beginPayment(PaymentIntent $intent, array $credentials, string $mode): PaymentCheckout
     {
-        throw new LogicException('Antilopay checkout is not implemented.');
+        throw new LogicException('Antilopay checkout requires a committed deferred invoice.');
     }
 
     public function verifyCallback(ProviderCallback $callback, array $credentials, string $mode): VerifiedPayment
     {
-        throw new LogicException('Antilopay settlement is not implemented.');
+        throw new LogicException('Antilopay requires its dedicated verification endpoint.');
     }
 }

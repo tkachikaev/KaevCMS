@@ -163,9 +163,6 @@ final class DonationProviderSettings
         bool $clearPallySignature = false,
     ): void {
         $this->authorizeManage($admin);
-        if ($code === 'antilopay' && $enabled) {
-            throw new InvalidArgumentException('Antilopay checkout is not implemented.');
-        }
         if ($clearPallySignature && ($code !== 'pally' || ($suppliedCredentials['signature_token'] ?? '') !== '')) {
             throw new InvalidArgumentException('Conflicting Pally signature reset.');
         }
@@ -462,6 +459,9 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'reversal_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding Pally tests before changing credentials.');
             }
+            if ($code === 'antilopay' && $enabled && ! $this->antilopayCheckoutReady()) {
+                throw new InvalidArgumentException('Antilopay checkout prerequisites are unavailable.');
+            }
             if ($code === 'pally' && $enabled && ! $this->pallyCheckoutReady()) {
                 throw new InvalidArgumentException('Pally checkout prerequisites are unavailable.');
             }
@@ -583,7 +583,8 @@ final class DonationProviderSettings
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())
-                || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) || ($code === 'pally' && ! $this->pallyCheckoutReady())) {
+                || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) || ($code === 'pally' && ! $this->pallyCheckoutReady())
+                || ($code === 'antilopay' && ! $this->antilopayCheckoutReady())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -676,10 +677,22 @@ final class DonationProviderSettings
         }
     }
 
+    private function antilopayCheckoutReady(): bool
+    {
+        try {
+            return Schema::hasTable('module_donation_antilopay_attempts')
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
-        if ($code === 'antilopay') {
+        if ($code === 'antilopay' && ! $this->antilopayCheckoutReady()) {
             return false;
         }
         if ($code === 'pally' && ! $this->pallyCheckoutReady()) {

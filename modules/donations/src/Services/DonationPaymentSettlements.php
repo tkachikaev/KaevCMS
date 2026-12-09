@@ -153,6 +153,7 @@ final class DonationPaymentSettlements
                         'lava' => app(LavaPaymentVerification::class)->recover($verified->orderUuid),
                         'primepayments' => app(PrimePaymentsVerification::class)->recover($verified->orderUuid),
                         'pally' => app(PallyVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
+                        'antilopay' => app(AntilopayVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
                         default => $this->record($preparation, $verified, $envelope['rawBody']),
                     };
                 }
@@ -277,10 +278,26 @@ final class DonationPaymentSettlements
             pallyCredentials: $credentials, pallyBillId: $billId, pallyReleaseHold: $releaseHold);
     }
 
+    /** @param array<string,string> $credentials */
+    public function recordVerifiedAntilopay(VerifiedPayment $payment, array $credentials): string
+    {
+        $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'antilopay')->firstOrFail();
+        if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
+            || $payment->testNotification || $payment->environment !== 'live' || $payment->currencyCode !== 'RUB') {
+            throw new InvalidArgumentException('Invalid Antilopay recovery evidence.');
+        }
+
+        return $this->record($preparation, $payment, 'antilopay-api-verified:'.$payment->providerPaymentId,
+            antilopayCredentials: $credentials);
+    }
+
     /** @param array<string,string>|null $primePaymentsCredentials
      * @param array<string,string>|null $pallyCredentials
+     * @param array<string,string>|null $antilopayCredentials
      */
-    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false): string
+    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false, ?array $antilopayCredentials = null): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
         $driver = $this->registry->get($providerCode);
@@ -293,10 +310,10 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Unknown payment reference.');
         }
 
-        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId, $pallyReleaseHold): string {
+        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId, $pallyReleaseHold, $antilopayCredentials): string {
             // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
-            if (in_array($providerCode, ['lava', 'primepayments', 'pally'], true)) {
+            if (in_array($providerCode, ['lava', 'primepayments', 'pally', 'antilopay'], true)) {
                 DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             }
             $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
@@ -373,6 +390,23 @@ final class DonationPaymentSettlements
                     DB::table('module_donation_primepayments_attempts')->where('id', $attempt->id)->update([
                         'status' => 'confirmed', 'updated_at' => now(),
                     ]);
+                }
+            }
+            if ($providerCode === 'antilopay') {
+                $attempt = DB::table('module_donation_antilopay_attempts')->where('preparation_id', $preparation->id)
+                    ->lockForUpdate()->first();
+                if ($antilopayCredentials === null || config('donation-payments.callbacks_enabled') !== true
+                    || $this->providerSettings->credentialsForDriver('antilopay') !== $antilopayCredentials
+                    || $attempt === null || $attempt->project_id !== ($antilopayCredentials['project_id'] ?? '')
+                    || $attempt->payment_id !== $verified->providerPaymentId || ! AntilopayInvoiceApi::validId($verified->providerPaymentId)
+                    || $attempt->order_uuid !== $order->order_uuid || $preparation->mode !== 'live'
+                    || $preparation->checkout_method !== 'GET' || $order->exponent !== 2
+                    || $order->currency_code !== 'RUB' || $preparation->currency_code !== 'RUB'
+                    || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
+                    || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
+                    || $verified->currencyCode !== 'RUB' || $attempt->remote_status !== 'SUCCESS'
+                    || ! in_array($attempt->status, ['payment_verified', 'confirmed'], true)) {
+                    throw new InvalidArgumentException('Antilopay settlement has no matching attempt.');
                 }
             }
             if ($providerCode === 'pally') {
@@ -513,6 +547,14 @@ final class DonationPaymentSettlements
             ]);
             DB::table('module_donation_payment_receipts')->where('id', $id)
                 ->update(['status' => 'credited', 'credited_at' => now(), 'updated_at' => now()]);
+            if ($providerCode === 'antilopay') {
+                $bound = DB::table('module_donation_antilopay_attempts')->where('preparation_id', $preparation->id)
+                    ->where('payment_id', $verified->providerPaymentId)->where('status', 'payment_verified')
+                    ->update(['status' => 'confirmed', 'updated_at' => now()]);
+                if ($bound !== 1) {
+                    throw new RuntimeException('Antilopay settlement has no matching verified attempt.');
+                }
+            }
             if ($providerCode === 'paypal') {
                 // Keep the derived attempt state in the same commit as Wallet,
                 // including deferred receipt replay after the credit guard reopens.

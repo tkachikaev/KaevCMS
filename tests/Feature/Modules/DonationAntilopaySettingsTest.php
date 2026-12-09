@@ -69,7 +69,7 @@ final class DonationAntilopaySettingsTest extends TestCase
         app(DonationProviderSettings::class)->save($this->owner, 'antilopay', false, 'live', ['RUB'], $this->credentials);
     }
 
-    public function test_credentials_are_encrypted_and_unfinished_checkout_cannot_be_enabled(): void
+    public function test_credentials_are_encrypted_and_normal_checkout_can_be_enabled_without_probe(): void
     {
         app(DonationRates::class)->saveRate('RUB', '10', true, $this->owner);
         $this->get(self::PATH)->assertOk()->assertSee('Antilopay');
@@ -97,10 +97,12 @@ final class DonationAntilopaySettingsTest extends TestCase
         $this->assertSame($stored, $settings->credentialsForDriver('antilopay'));
 
         $this->put(self::PATH, ['enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB']])
-            ->assertSessionHasErrors('provider');
-        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'antilopay', 'enabled' => false]);
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'antilopay', 'enabled' => true]);
+        $this->assertTrue($settings->isAvailableForLivePayment('antilopay', 'RUB'));
+        $this->assertContains('antilopay', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasNoErrors();
         $this->assertFalse($settings->isAvailableForLivePayment('antilopay', 'RUB'));
-        $this->assertNotContains('antilopay', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
         Http::assertNothingSent();
     }
 

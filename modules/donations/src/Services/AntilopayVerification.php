@@ -1,0 +1,142 @@
+<?php
+
+namespace KaevCMS\Modules\Donations\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
+use KaevCMS\Modules\Donations\Data\PaymentIntent;
+use KaevCMS\Modules\Donations\Data\ProviderCallback;
+use KaevCMS\Modules\Donations\Data\VerifiedPayment;
+use KaevCMS\Modules\Donations\Models\DonationOrder;
+use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use LogicException;
+use RuntimeException;
+
+/** Authenticate the exact callback bytes, then independently check the original payment. */
+final class AntilopayVerification
+{
+    public function __construct(
+        private readonly AntilopayInvoiceApi $api,
+        private readonly AntilopayInvoiceOperations $operations,
+        private readonly DonationProviderSettings $settings,
+    ) {}
+
+    /** @return array<string,mixed> */
+    public static function payload(ProviderCallback $callback): array
+    {
+        if ($callback->rawBody === '' || strlen($callback->rawBody) > 32768 || $callback->queryString !== '') {
+            throw new InvalidArgumentException('Invalid Antilopay notification.');
+        }
+        try {
+            $data = AntilopayInvoiceApi::decodeObject($callback->rawBody);
+        } catch (RuntimeException) {
+            throw new InvalidArgumentException('Invalid Antilopay JSON notification.');
+        }
+        if (($data['type'] ?? null) !== 'payment') {
+            throw new InvalidArgumentException('Unsupported Antilopay payment event.');
+        }
+        $reference = $data['order_id'] ?? null;
+        if (! is_string($reference) || ! Str::isUuid($reference) || $reference !== strtolower($reference)
+            || ! AntilopayInvoiceApi::validId($data['payment_id'] ?? null)
+            || ($data['currency'] ?? null) !== 'RUB'
+            || ! in_array($data['status'] ?? null, ['SUCCESS', 'FAIL', 'CANCEL', 'EXPIRED', 'CHARGEBACK', 'REVERSED'], true)) {
+            throw new InvalidArgumentException('Invalid Antilopay payment identity.');
+        }
+
+        return $data;
+    }
+
+    public function receive(ProviderCallback $callback): string
+    {
+        if (config('donation-payments.callbacks_enabled') !== true || $callback->queryString !== ''
+            || $callback->rawBody === '' || strlen($callback->rawBody) > 32768) {
+            throw new LogicException('Antilopay verification unavailable.');
+        }
+        $credentials = $this->settings->credentialsForDriver('antilopay');
+        if (! AntilopayKeys::verify($callback->rawBody, $callback->headers['x-apay-callback'] ?? '', $credentials['callback_key'] ?? '')) {
+            throw new InvalidArgumentException('Invalid Antilopay notification signature.');
+        }
+        // Refund events have a separate contract and will be connected in A4.
+        // Do not acknowledge those events as processed or treat them as payment.
+        $event = AntilopayInvoiceApi::decodeObject($callback->rawBody);
+        if (($event['type'] ?? null) === 'refund') {
+            throw new RuntimeException('Antilopay refund event requires reconciliation.');
+        }
+        $data = self::payload($callback);
+        $reference = (string) $data['order_id'];
+        [$order, $prepared, $intent] = $this->terms($reference);
+        if ((array_key_exists('project_identificator', $data) && $data['project_identificator'] !== $credentials['project_id'])
+            || (array_key_exists('merchant_extra', $data) && $data['merchant_extra'] !== $reference)) {
+            throw new InvalidArgumentException('Antilopay notification scope mismatch.');
+        }
+        try {
+            $original = $this->api->parseMinor($data['original_amount'] ?? null);
+        } catch (RuntimeException) {
+            throw new InvalidArgumentException('Invalid Antilopay notification amount.');
+        }
+        if ($original !== $order->total_minor) {
+            throw new InvalidArgumentException('Antilopay notification amount mismatch.');
+        }
+
+        return $this->reconcile($order, $prepared, $intent, $credentials, (string) $data['payment_id'], (string) $data['status']);
+    }
+
+    /** Trusted pending-receipt replay or authorized administrator; never creates a new payment. */
+    public function recover(string $reference, ?string $expectedId = null): string
+    {
+        $credentials = $this->settings->credentialsForDriver('antilopay');
+        [$order, $prepared, $intent] = $this->terms($reference);
+
+        return $this->reconcile($order, $prepared, $intent, $credentials, $expectedId);
+    }
+
+    /** @return array{DonationOrder,DonationPaymentPreparation,PaymentIntent} */
+    private function terms(string $reference): array
+    {
+        if (config('donation-payments.callbacks_enabled') !== true || DB::transactionLevel() !== 0
+            || ! Str::isUuid($reference) || $reference !== strtolower($reference)) {
+            throw new LogicException('Antilopay verification unavailable.');
+        }
+        $order = DonationOrder::query()->where('order_uuid', $reference)->firstOrFail();
+        $order->bonusSnapshot();
+        $prepared = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'antilopay')->firstOrFail();
+        if ($prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
+            || $prepared->provider_label !== $reference || $order->currency_code !== 'RUB'
+            || $order->exponent !== 2 || $prepared->currency_code !== 'RUB'
+            || $prepared->payer_amount_minor !== $order->total_minor) {
+            throw new InvalidArgumentException('Antilopay order terms mismatch.');
+        }
+
+        return [$order, $prepared, new PaymentIntent($reference, $order->coins, 'RUB', $order->total_minor, 2, '', '')];
+    }
+
+    /** @param array<string,string> $credentials */
+    private function reconcile(DonationOrder $order, DonationPaymentPreparation $prepared, PaymentIntent $intent,
+        array $credentials, ?string $expectedId = null, ?string $notificationStatus = null): string
+    {
+        $reversalNotice = in_array($notificationStatus, ['CHARGEBACK', 'REVERSED'], true);
+        $remote = $this->operations->reconcile($prepared, $intent, $credentials, $expectedId, $reversalNotice);
+        if ($reversalNotice && $remote['reversal'] !== 'confirmed') {
+            throw new RuntimeException('Antilopay reversal is not confirmed by API.');
+        }
+        if (in_array($remote['localStatus'], ['refund_notified', 'reversal_pending'], true)) {
+            return 'review';
+        }
+        // A signed success still needs independent API SUCCESS.
+        if ($remote['status'] !== 'SUCCESS' || ! in_array($remote['localStatus'], ['payment_verified', 'confirmed'], true)) {
+            if ($notificationStatus === 'SUCCESS') {
+                throw new RuntimeException('Antilopay payment is not confirmed by API.');
+            }
+
+            return 'unpaid';
+        }
+        // The API's amount and fee fields are retained in the attempt, not
+        // misrepresented as the net merchant receipt. The original amount is
+        // the immutable order price. All crediting uses the shared WalletGateway.
+        $payment = new VerifiedPayment($order->order_uuid, $remote['id'], 'received_unsettled', 'RUB', $remote['originalMinor']);
+
+        return app(DonationPaymentSettlements::class)->recordVerifiedAntilopay($payment, $credentials);
+    }
+}

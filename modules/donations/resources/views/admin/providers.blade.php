@@ -19,7 +19,7 @@
                 'antilopay' => __('module-donations::messages.antilopay_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['code'] !== 'antilopay' && $provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && ($provider['code'] !== 'pally' || $pallyAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'antilopay' || $antilopayAccepting) && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && ($provider['code'] !== 'pally' || $pallyAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

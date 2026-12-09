@@ -11,13 +11,20 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Testing\TestResponse;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\AntilopayInvoiceApi;
 use KaevCMS\Modules\Donations\Services\AntilopayInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\AntilopayKeys;
+use KaevCMS\Modules\Donations\Services\DonationBonusSettings;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -156,7 +163,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         }
     }
 
-    /** Synthetic committed preparation: A2 does not expose a player checkout. */
+    /** Synthetic committed preparation for recovery edge cases. */
     private function attempt(string $state = 'create_unknown', ?string $paymentId = null): DonationPaymentPreparation
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
@@ -192,10 +199,10 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $this->assertDatabaseHas(self::TABLE, ['preparation_id' => $preparation->id,
             'payment_id' => self::ID, 'status' => 'created', 'remote_amount_minor' => 1050]);
         $operations->assertOpenable($preparation, 'ProjectFixture');
-        // A2 is not a routable checkout yet, even if a fixture has recovered evidence.
+        // The provider is disabled in this fixture; reconciliation must not reopen new checkout.
         try {
             $operations->create($preparation, $this->intent, $this->credentials);
-            $this->fail('Incomplete provider opened checkout.');
+            $this->fail('Disabled provider opened checkout.');
         } catch (LogicException) {
             Http::assertSentCount(1);
         }
@@ -228,6 +235,145 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $operations = app(AntilopayInvoiceOperations::class);
         $this->assertSame('refund_notified', $operations->reconcile($preparation, $this->intent, $this->credentials)['localStatus']);
         $this->assertSame('refund_notified', $operations->reconcile($preparation, $this->intent, $this->credentials)['localStatus']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    private function prepareInvoice(bool $bonus = false): DonationPaymentPreparation
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationSettings::class)->updateVisibility(true, $owner);
+        app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
+        $settings = app(DonationProviderSettings::class);
+        $settings->save($owner, 'antilopay', true, 'live', ['RUB'], $this->credentials);
+        config([
+            'donation-payments.checkout_enabled' => true,
+            'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true,
+            'donation-payments.bonus_quotes_enabled' => true,
+            'wallet.enabled_sources.donations' => true,
+        ]);
+        app(DonationLiveActivation::class)->update($owner, 'live', null);
+        if ($bonus) {
+            $bonuses = app(DonationBonusSettings::class);
+            $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '10.28', 'percent' => '100']],
+                $bonuses->read()['snapshot'], $owner);
+        }
+        URL::forceRootUrl('https://cms.test');
+        URL::forceScheme('https');
+        $user = User::factory()->create();
+        $order = app(DonationOrders::class)->createDraft($user, 'RUB', 1, (string) Str::uuid());
+        $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2,
+            'https://cms.test/payments/antilopay/notify', route('modules.donations.orders.show', ['orderUuid' => $order->order_uuid]));
+
+        return app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'antilopay');
+    }
+
+    /** @param array<string,mixed> $changes */
+    private function notify(array $changes = [], bool $validSignature = true): TestResponse
+    {
+        $body = json_encode(array_replace($this->status('SUCCESS'), ['type' => 'payment'], $changes), JSON_THROW_ON_ERROR);
+        $signature = AntilopayKeys::sign($body, $this->credentials['secret_key']);
+
+        return $this->call('POST', '/payments/antilopay/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_X_APAY_CALLBACK' => $validSignature ? $signature : base64_encode('invalid')], $body);
+    }
+
+    public function test_normal_checkout_and_callback_credit_original_bonus_once_even_after_disable(): void
+    {
+        $preparation = $this->prepareInvoice(true);
+        $order = $preparation->order;
+        $user = User::query()->findOrFail($order->user_id);
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+        ]);
+        $checkout = app(DonationPaymentCheckout::class);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $this->assertSame(self::URL, $checkout->build($user, $order)->redirectUrl);
+        $this->assertSame(self::URL, $checkout->build($user, $order)->redirectUrl);
+        Http::assertSentCount(2);
+        $this->notify([], false)->assertStatus(400);
+        $this->notify(['original_amount' => '10.29'])->assertStatus(400);
+        Http::assertSentCount(2);
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationProviderSettings::class)->save($owner, 'antilopay', false, 'live', ['RUB']);
+        $bonuses = app(DonationBonusSettings::class);
+        $bonuses->save(false, [], $bonuses->read()['snapshot'], $owner);
+        $this->assertFalse($checkout->available($user, $order));
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$order->order_uuid, 'amount' => 2]);
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'payment_id' => self::ID]);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'antilopay', 'status' => 'credited']);
+        $this->assertDatabaseCount('module_donation_payment_settlements', 1);
+    }
+
+    public function test_success_requires_independent_api_confirmation_and_pending_replay_rechecks(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status())
+                ->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+        ]);
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'antilopay', 'status' => 'pending']);
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(1, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed']);
+    }
+
+    public function test_unknown_creation_is_not_repeated_and_callback_recovers_original_order(): void
+    {
+        $preparation = $this->prepareInvoice();
+        Http::fake([
+            self::API.'create' => Http::response('unavailable', 503),
+            self::API.'check' => Http::response($this->status('SUCCESS')),
+        ]);
+        $ops = app(AntilopayInvoiceOperations::class);
+        try {
+            $ops->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Unknown payment opened.');
+        } catch (RuntimeException) {
+            $this->assertDatabaseHas(self::TABLE, ['payment_id' => null, 'status' => 'create_unknown']);
+        }
+        try {
+            $ops->create($preparation, $this->intent, $this->credentials);
+            $this->fail('Uncertain payment recreated.');
+        } catch (LogicException) {
+            Http::assertSentCount(1);
+        }
+        $this->notify()->assertOk();
+        Http::assertSentCount(2);
+        $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'confirmed']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+    }
+
+    public function test_confirmed_refund_prevents_pending_credit(): void
+    {
+        $preparation = $this->prepareInvoice();
+        $refund = ['refund_id' => 'RefundFixture', 'amount' => '1.00', 'status' => 'COMPLETE'];
+        Http::fake([
+            self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
+            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
+                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]])),
+        ]);
+        app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'antilopay', 'status' => 'review']);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 }

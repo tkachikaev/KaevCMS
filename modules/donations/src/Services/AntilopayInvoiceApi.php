@@ -205,6 +205,18 @@ final class AntilopayInvoiceApi
         if ($response->status() !== 200 || strlen($raw) > 131072) {
             throw new RuntimeException('Antilopay API did not confirm the request.');
         }
+        $data = self::decodeObject($raw);
+        if (! is_array($data) || array_is_list($data)
+            || (array_key_exists('code', $data) && $data['code'] !== '0')) {
+            throw new RuntimeException('Antilopay API did not confirm the request.');
+        }
+
+        return $data;
+    }
+
+    /** @return array<string,mixed> */
+    public static function decodeObject(string $raw): array
+    {
         try {
             json_decode($raw, true, 32, JSON_THROW_ON_ERROR);
             // Preserve decimal tokens before decoding. Never settle money via PHP floats.
@@ -220,9 +232,8 @@ final class AntilopayInvoiceApi
         } catch (JsonException) {
             throw new RuntimeException('Invalid Antilopay API response.');
         }
-        if (! is_array($data) || array_is_list($data)
-            || (array_key_exists('code', $data) && $data['code'] !== '0')) {
-            throw new RuntimeException('Antilopay API did not confirm the request.');
+        if (! is_array($data) || array_is_list($data)) {
+            throw new RuntimeException('Invalid Antilopay JSON object.');
         }
 
         return $data;

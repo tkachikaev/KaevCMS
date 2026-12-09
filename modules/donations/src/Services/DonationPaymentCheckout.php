@@ -160,6 +160,13 @@ class DonationPaymentCheckout
             app(PallyInvoiceOperations::class)->assertOpenable($preparation, $credentials['shop_id']);
         }
 
+        if ($preparation->provider_code === 'antilopay') {
+            if (! $this->providers->isAvailableForLivePayment('antilopay', $order->currency_code)) {
+                throw new LogicException('Antilopay checkout is unavailable.');
+            }
+            app(AntilopayInvoiceOperations::class)->assertOpenable($preparation, $credentials['project_id']);
+        }
+
         return [$driver, $preparation, $credentials, $intent];
     }
 }
