@@ -4,7 +4,7 @@
   "name": "Donations",
   "version": "1.17.21",
   "author": "KaevCMS",
-  "description": "YooMoney, FreeKassa, ENOT.io, LAVA and PayPal Orders v2 with bilingual setup instructions, read-only reconciliation and informational refund/dispute notices.",
+  "description": "YooMoney, FreeKassa, ENOT.io, LAVA, PrimePayments (setup only) and PayPal Orders v2 with bilingual setup instructions, read-only reconciliation and informational refund/dispute notices.",
   "cms_min": "0.55.12",
   "cms_max": null,
   "namespace": "KaevCMS\\Modules\\Donations\\",
@@ -20,11 +20,11 @@
   "locales": {
     "ru": {
       "name": "Пожертвования",
-      "description": "ЮMoney, FreeKassa, ENOT.io, LAVA и PayPal Orders v2: инструкции RU/EN, безопасная сверка и информационные уведомления о возвратах и спорах."
+      "description": "ЮMoney, FreeKassa, ENOT.io, LAVA, PrimePayments (настройки) и PayPal Orders v2: инструкции RU/EN, безопасная сверка и информационные уведомления о возвратах и спорах."
     },
     "en": {
       "name": "Donations",
-      "description": "YooMoney, FreeKassa, ENOT.io, LAVA and PayPal Orders v2: bilingual guides, safe reconciliation and informational refund/dispute notices."
+      "description": "YooMoney, FreeKassa, ENOT.io, LAVA, PrimePayments (setup only) and PayPal Orders v2: bilingual guides, safe reconciliation and informational refund/dispute notices."
     }
   }
 }

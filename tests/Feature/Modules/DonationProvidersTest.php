@@ -141,6 +141,65 @@ final class DonationProvidersTest extends TestCase
         $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'lava', 'enabled' => false]);
     }
 
+    public function test_primepayments_setup_cannot_enable_checkout_and_keeps_secrets_private(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        app(DonationRates::class)->saveRate('RUB', '10', true, $owner);
+        $service = app(DonationProviderSettings::class);
+        $credentials = [
+            'project_id' => '12345',
+            'secret_1' => 'prime-api-secret',
+            'secret_2' => 'prime-hook-secret',
+        ];
+        $url = '/admin/extensions/donations/providers/primepayments';
+        $this->actingAs($owner, 'admin')->get($url)->assertOk();
+        $this->put($url, [
+            'enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => $credentials,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($credentials, $service->credentialsForDriver('primepayments'));
+        $raw = DB::table('module_donation_provider_settings')->where('provider_code', 'primepayments')->value('credentials_ciphertext');
+        $this->assertStringNotContainsString('prime-api-secret', (string) $raw);
+        $this->assertStringNotContainsString('prime-hook-secret', (string) $raw);
+        $this->get($url)->assertOk()->assertDontSee('prime-api-secret')->assertDontSee('prime-hook-secret');
+        $this->put($url, [
+            'enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB'],
+        ])->assertSessionHasErrors('provider');
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => false]);
+        $this->assertFalse($service->isAvailableForLivePayment('primepayments', 'RUB'));
+        DB::table('module_donation_provider_settings')->where('provider_code', 'primepayments')->update(['enabled' => true]);
+        $this->assertFalse($service->isAvailableForLivePayment('primepayments', 'RUB'));
+        $this->assertNotContains('primepayments', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+    }
+
+    public function test_primepayments_probe_is_read_only_signed_and_manager_only(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        app(DonationProviderSettings::class)->save($owner, 'primepayments', false, 'live', ['RUB'], [
+            'project_id' => '12345', 'secret_1' => 'prime-api-secret', 'secret_2' => 'prime-hook-secret',
+        ]);
+        $endpoint = 'https://pay.primepayments.io/API/v2/';
+        Http::preventStrayRequests();
+        Http::fake([$endpoint => Http::sequence()
+            ->push(['status' => 'OK', 'result' => ['status' => 'ACTIVE', 'payWays' => [
+                'RUB' => [1 => ['min_sum' => '10.00', 'max_sum' => '1000.00']],
+            ]]])
+            ->push(['status' => 'ERROR', 'result' => 'secret response must not be exposed'])]);
+        $url = '/admin/extensions/donations/providers/primepayments/check';
+        $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
+        Http::assertNothingSent();
+        $this->actingAs($owner, 'admin')->post($url)->assertSessionHasNoErrors()->assertSessionHas('primepayments_check');
+        Http::assertSent(fn (Request $request): bool => $request->url() === $endpoint
+            && $request->method() === 'POST' && $request['action'] === 'getProjectInfo'
+            && $request['project'] === '12345'
+            && $request['sign'] === md5('prime-api-secretgetProjectInfo12345')
+            && ! isset($request['secret_1']) && ! isset($request['secret_2']));
+        $this->post($url)->assertSessionHasErrors('primepayments_check');
+        Http::assertSentCount(2);
+        $this->assertDatabaseCount('module_donation_orders', 0);
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'primepayments', 'enabled' => false]);
+    }
+
     public function test_multiple_independent_provider_configs_encrypted_and_never_echoed(): void
     {
         $this->fakeDrivers();

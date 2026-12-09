@@ -8,6 +8,7 @@ use KaevCMS\Modules\Donations\Providers\EnotProvider;
 use KaevCMS\Modules\Donations\Providers\FreeKassaProvider;
 use KaevCMS\Modules\Donations\Providers\LavaProvider;
 use KaevCMS\Modules\Donations\Providers\PayPalProvider;
+use KaevCMS\Modules\Donations\Providers\PrimePaymentsProvider;
 use KaevCMS\Modules\Donations\Providers\YooMoneyProvider;
 use LogicException;
 
@@ -18,7 +19,7 @@ use LogicException;
 final class DonationProviderRegistry
 {
     /** @var list<class-string<PaymentProvider>> */
-    private const BUNDLED_DRIVERS = [YooMoneyProvider::class, FreeKassaProvider::class, PayPalProvider::class, EnotProvider::class, LavaProvider::class];
+    private const BUNDLED_DRIVERS = [YooMoneyProvider::class, FreeKassaProvider::class, PayPalProvider::class, EnotProvider::class, LavaProvider::class, PrimePaymentsProvider::class];
 
     /** @param list<mixed>|null $driverClasses Installation candidates are validated before loading. */
     public function __construct(private readonly ?array $driverClasses = null) {}

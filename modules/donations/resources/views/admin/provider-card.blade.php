@@ -4,6 +4,7 @@
     'paypal' => 'paypal.svg',
     'enot' => 'enot.png',
     'lava' => 'lava.svg',
+    'primepayments' => 'primepayments.png',
     default => null,
 })
 <x-admin.card class="donations-provider-card" data-provider="{{ $code }}">
@@ -20,8 +21,8 @@
     <p class="donations-provider-description">{{ $description }}</p>
     <div class="donations-provider-badges">
         <span @class(['status-badge', 'status-badge-success' => $accepting])>{{ $accepting ? __('module-donations::messages.provider_on') : __('module-donations::messages.provider_off') }}</span>
-        @if(in_array($code, ['freekassa', 'paypal', 'enot', 'lava'], true))
-            <span class="status-badge status-badge-warning" title="{{ __('module-donations::messages.'.(match ($code) { 'enot' => 'enot_alpha_help', 'lava' => 'lava_setup_only', default => 'provider_alpha_help' })) }}">{{ __('module-donations::messages.provider_alpha') }}</span>
+        @if(in_array($code, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments'], true))
+            <span class="status-badge status-badge-warning" title="{{ __('module-donations::messages.'.(match ($code) { 'enot' => 'enot_alpha_help', 'lava' => 'lava_setup_only', 'primepayments' => 'primepayments_setup_only', default => 'provider_alpha_help' })) }}">{{ __('module-donations::messages.provider_alpha') }}</span>
         @endif
     </div>
     <a class="button button-secondary" wire:navigate href="{{ $settingsUrl }}">{{ __('module-donations::messages.provider_configure') }}</a>

@@ -74,7 +74,7 @@ final class DonationProviderSettings
             $result[] = [
                 'code' => $code,
                 'name' => $driver->name(),
-                'enabled' => $row !== null && $row->getRawOriginal('enabled') !== null
+                'enabled' => $code !== 'primepayments' && $row !== null && $row->getRawOriginal('enabled') !== null
                     && in_array($row->getRawOriginal('enabled'), [true, 1, '1'], true),
                 'mode' => $row?->mode === 'live' ? 'live' : 'test',
                 'currency_codes' => is_array($row?->currency_codes) ? $row->currency_codes : [],
@@ -166,6 +166,9 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
+        if ($code === 'primepayments' && $enabled) {
+            throw new InvalidArgumentException('PrimePayments checkout is not implemented.');
+        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -392,7 +395,7 @@ final class DonationProviderSettings
             if ($code === 'enot' && $enabled && ! $this->enotCheckoutReady()) {
                 throw new InvalidArgumentException('ENOT checkout prerequisites are unavailable.');
             }
-            if ($enabled || (in_array($code, ['enot', 'lava'], true) && $credentials !== [])) {
+            if ($enabled || (in_array($code, ['enot', 'lava', 'primepayments'], true) && $credentials !== [])) {
                 if ($enabled && $currencyCodes === []) {
                     throw new InvalidArgumentException('Select at least one provider currency.');
                 }
@@ -514,6 +517,9 @@ final class DonationProviderSettings
                 }
             }
             $driver->assertConfiguration($credentials, (string) $row->mode);
+            if ($code === 'primepayments') {
+                return ['state' => 'disabled', 'matched_currencies' => []];
+            }
             $supported = $driver->supportedCurrencies();
             $currencies = $row->getAttribute('currency_codes') ?? [];
             if (! is_array($currencies) || $currencies === []
@@ -570,6 +576,9 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
+        if ($code === 'primepayments') {
+            return false;
+        }
         if ($code === 'lava' && ! $this->lavaCheckoutReady()) {
             return false;
         }

@@ -8,6 +8,7 @@ use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationProviderController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminEnotTestController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminLavaController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminPayPalController;
+use KaevCMS\Modules\Donations\Http\Controllers\AdminPrimePaymentsController;
 
 Route::get('/', [AdminDonationController::class, 'index'])->name('index');
 Route::get('/bonuses', [AdminDonationBonusController::class, 'index'])->name('bonuses.index');
@@ -62,6 +63,8 @@ Route::post('/providers/lava/test', [AdminLavaController::class, 'start'])
     ->middleware('throttle:5,1,donations-lava-test')->name('providers.lava.test.start');
 Route::post('/providers/lava/test/{reference}/refresh', [AdminLavaController::class, 'refresh'])
     ->where('reference', 'lava-test-[0-9a-f-]{36}')->middleware('throttle:10,1,donations-lava-refresh')->name('providers.lava.test.refresh');
+Route::post('/providers/primepayments/check', [AdminPrimePaymentsController::class, 'check'])
+    ->middleware('throttle:5,1,donations-primepayments-check')->name('providers.primepayments.check');
 Route::get('/providers/{providerCode}', [AdminDonationProviderController::class, 'show'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.show');
 Route::put('/providers/activation', [AdminDonationProviderController::class, 'updateActivation'])->name('providers.activation.update');
 Route::put('/providers/{providerCode}', [AdminDonationProviderController::class, 'update'])->where('providerCode', '[a-z][a-z0-9_-]{1,39}')->name('providers.update');

@@ -14,6 +14,7 @@
                 'freekassa' => __('module-donations::messages.freekassa_provider_description'),
                 'enot' => __('module-donations::messages.enot_description'),
                 'lava' => __('module-donations::messages.lava_description'),
+                'primepayments' => __('module-donations::messages.primepayments_description'),
                 default => null,
             },
             'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting)),

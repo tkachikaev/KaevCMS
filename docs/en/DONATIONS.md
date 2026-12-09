@@ -14,6 +14,10 @@ The bundled Donations module sells CMS wallet coins through YooMoney and can exc
 
 No donation-specific `.env` editing or Artisan commands are needed.
 
+## PrimePayments
+
+Alpha integration: settings and connection diagnostics only. In Donations → Payment systems → PrimePayments, save the project ID and two distinct secret words. Secrets are encrypted. The signed API v2 getProjectInfo POST reports project status and the number of RUB payment methods. It does not create invoices or verify the notification secret or webhook delivery. Player payments remain blocked server-side; public test credentials are not accepted as merchant credentials. [API reference](https://primepayments.ru/doc/?page=api_v2).
+
 ## LAVA Business
 
 Alpha integration, disabled by default. Apply pending Donations database updates. In Donations → Payment systems → LAVA, enter the shop ID, API secret and additional webhook key. Select RUB, configure its coin price and save while payments are off. Copy the public HTTPS notification address (`/payments/lava/notify`) to the project settings. Check connection reads shop tariffs without creating an invoice or proving webhook delivery. Before enabling player payments, verify the live API contract and perform a controlled test.
