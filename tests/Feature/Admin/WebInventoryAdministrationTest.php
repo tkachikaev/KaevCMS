@@ -50,16 +50,18 @@ class WebInventoryAdministrationTest extends TestCase
         $user = User::factory()->create();
         $server = GameServer::factory()->create();
         $this->actingAs($admin, 'admin')->post(route('admin.rewards.inventory.grant', $user), [
-            'server' => $server->id, 'item_id' => 57, 'amount' => 100,
+            'server' => (string) $server->id, 'item_id' => '453', 'amount' => '100',
             'operation_key' => (string) Str::uuid(),
         ])->assertSessionHasNoErrors();
 
         $item = RewardInventoryItem::query()->where('user_id', $user->id)->sole();
+        $this->assertSame(453, $item->item_id);
+        $this->assertSame(100, $item->amount);
         $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [
             'amount' => 100, 'expected_amount' => 100, 'reason' => '',
         ])->assertSessionHasErrors('confirm');
         $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [
-            'amount' => 100, 'expected_amount' => 100, 'reason' => '', 'confirm' => '1',
+            'amount' => '100', 'expected_amount' => '100', 'reason' => '', 'confirm' => '1',
         ])->assertSessionHasNoErrors();
         $this->assertSame(RewardInventoryItem::STATUS_REVOKED, $item->fresh()->status);
         $this->assertSame(2, AuditLog::query()->where('target_type', 'user')->where('target_id', (string) $user->id)

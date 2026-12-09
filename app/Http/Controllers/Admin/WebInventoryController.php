@@ -137,7 +137,7 @@ final class WebInventoryController extends Controller
         $values = $request->validate([
             'server' => ['required', 'integer', 'min:1'],
             'item_id' => ['required', 'integer', 'min:1', 'max:'.AdminRewardInventoryService::MAX_ITEM_ID],
-            'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/'],
             'operation_key' => ['required', 'uuid'],
             'reason' => ['nullable', 'string', 'max:190'],
         ]);
@@ -160,8 +160,8 @@ final class WebInventoryController extends Controller
         $admin = $request->user('admin');
         abort_unless($admin instanceof Admin, 403);
         $values = $request->validate([
-            'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
-            'expected_amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/D/'],
+            'amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/'],
+            'expected_amount' => ['required', 'integer', 'min:1', 'max:'.PHP_INT_MAX, 'regex:/\A[1-9][0-9]{0,18}\z/'],
             'reason' => ['nullable', 'string', 'max:190'],
             'confirm' => ['required', 'accepted'],
         ]);
