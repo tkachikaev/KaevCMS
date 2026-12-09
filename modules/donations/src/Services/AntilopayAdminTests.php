@@ -156,6 +156,7 @@ final class AntilopayAdminTests
             || (array_key_exists('merchant_extra', $data) && $data['merchant_extra'] !== $test->reference)) {
             throw new InvalidArgumentException('Antilopay test notification mismatch.');
         }
+        app(AntilopayRefundInbox::class)->rememberPaymentHints($data, $credentials);
         $this->check($test, $credentials, (string) $data['payment_id'], (string) $data['status']);
 
         return 'test';
@@ -170,7 +171,25 @@ final class AntilopayAdminTests
         if ($test->payment_id !== $notice['paymentId'] || $this->credentials($test) !== $credentials) {
             throw new InvalidArgumentException('Antilopay test refund mismatch.');
         }
-        $this->check($test, $credentials, $notice['paymentId'], null, $notice);
+        $this->check($test, $credentials, $notice['paymentId']);
+        $inbox = app(AntilopayRefundInbox::class);
+        if (! $inbox->acknowledged($credentials['project_id'], $notice)) {
+            throw new RuntimeException('Antilopay test refund awaits independent verification.');
+        }
+        DB::transaction(function () use ($test, $credentials, $notice): void {
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->first();
+            if ($row === null || $row->payment_id !== $notice['paymentId'] || $this->credentials($row) !== $credentials) {
+                throw new RuntimeException('Antilopay test refund evidence changed.');
+            }
+            $status = $notice['status'] === 'COMPLETE' || $row->api_status === 'review' ? 'review' : 'fail';
+            if ($row->refund_webhook_status !== 'review' && $row->refund_webhook_status !== $status) {
+                DB::table(self::TABLE)->where('id', $row->id)->update([
+                    'refund_webhook_status' => $status, 'refund_webhook_at' => now(), 'updated_at' => now(),
+                ]);
+                $this->auditState($row, $row->api_status, 'refund:'.$status);
+            }
+        }, 3);
 
         return 'test';
     }
@@ -297,15 +316,18 @@ final class AntilopayAdminTests
             if ($row->payment_id !== null && $row->payment_id !== $id) {
                 throw new LogicException('Antilopay test payment changed.');
             }
-            if ($row->api_status === 'review') {
+            $inboxState = app(AntilopayRefundInbox::class)->state($credentials['project_id'], $id);
+            if ($row->api_status === 'review' || $inboxState === 'confirmed') {
                 $state = 'review';
+            } elseif ($inboxState === 'pending') {
+                $state = 'reversal_pending';
             } elseif ($row->api_status === 'success' && ! in_array($state, ['review', 'reversal_pending'], true)) {
                 $state = 'success';
             } elseif (in_array($row->api_status, ['fail', 'expired'], true) && in_array($state, ['created', 'created_unverified'], true)) {
                 $state = $row->api_status;
             }
             $updates = ['payment_id' => $id, 'checkout_url' => $url, 'api_status' => $state,
-                'reversal_holds' => $holds === [] && $row->reversal_holds === null ? null : json_encode($holds, JSON_THROW_ON_ERROR),
+                'reversal_holds' => $holds === [] && $row->reversal_holds === null && $state !== 'reversal_pending' ? null : json_encode($holds, JSON_THROW_ON_ERROR),
                 'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now()];
             if ($webhook !== null && $row->webhook_status !== $webhook
                 && $row->webhook_status !== 'review' && ($row->webhook_status !== 'success' || in_array($webhook, ['review', 'reversal_pending'], true))) {

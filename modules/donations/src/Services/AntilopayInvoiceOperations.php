@@ -271,19 +271,20 @@ final class AntilopayInvoiceOperations
                 || ($row->payment_id !== null && $row->payment_id !== $remote['id'])) {
                 throw new RuntimeException('Antilopay payment evidence changed.');
             }
+            $inboxState = app(AntilopayRefundInbox::class)->state($credentials['project_id'], $remote['id']);
             $state = match (true) {
-                $remote['reversal'] === 'confirmed', $row->status === 'refund_notified' => 'refund_notified',
-                $remote['reversal'] === 'pending' => 'reversal_pending',
+                $remote['reversal'] === 'confirmed', $row->status === 'refund_notified', $inboxState === 'confirmed' => 'refund_notified',
+                $remote['reversal'] === 'pending', $inboxState === 'pending' => 'reversal_pending',
                 $remote['status'] === 'SUCCESS' => 'payment_verified',
                 $remote['status'] === 'PENDING' => $url !== null ? 'created' : 'created_unverified',
                 default => 'closed',
             };
             // A confirmed reversal is permanent evidence. Do not overwrite it with an older status response.
-            if ($row->status === 'refund_notified' && $remote['reversal'] !== 'confirmed') {
+            if ($row->status === 'refund_notified' && $state === 'refund_notified' && $remote['reversal'] !== 'confirmed') {
                 return (string) $row->status;
             }
             // Do not reopen a confirmed or closed attempt based on stale PENDING data.
-            if ($remote['status'] === 'PENDING' && $remote['reversal'] === 'none'
+            if ($remote['status'] === 'PENDING' && $remote['reversal'] === 'none' && $inboxState === 'none'
                 && in_array($row->status, ['payment_verified', 'confirmed', 'closed', 'reversal_pending'], true)) {
                 return (string) $row->status;
             }
@@ -300,7 +301,7 @@ final class AntilopayInvoiceOperations
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'payment_id' => $remote['id'], 'checkout_url' => $url,
-                'reversal_holds' => $holds === [] && $row->reversal_holds === null ? null : json_encode($holds, JSON_THROW_ON_ERROR),
+                'reversal_holds' => $holds === [] && $row->reversal_holds === null && $state !== 'reversal_pending' ? null : json_encode($holds, JSON_THROW_ON_ERROR),
                 'evidence_revision' => $revision + 1,
                 'status' => $state, 'remote_status' => $remote['status'],
                 'remote_amount_minor' => $remote['amountMinor'], 'remote_fee_minor' => $remote['feeMinor'],

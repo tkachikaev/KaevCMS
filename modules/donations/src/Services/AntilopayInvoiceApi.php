@@ -105,7 +105,7 @@ final class AntilopayInvoiceApi
             foreach ($data['refunds'] as $refund) {
                 if (! is_array($refund) || ! self::validId($refund['refund_id'] ?? null)
                     || in_array($refund['refund_id'], $ids, true)
-                    || ! in_array($refund['status'] ?? null, ['COMPLETE', 'FAIL', 'PENDING'], true)
+                    || ! in_array($refund['status'] ?? null, ['COMPLETE', 'FAIL', 'PENDING', 'WAIT_ANSWER'], true)
                     || $this->parseMinor($refund['amount'] ?? null) < 1) {
                     throw new RuntimeException('Invalid Antilopay refund evidence.');
                 }
@@ -114,7 +114,7 @@ final class AntilopayInvoiceApi
                     'amountMinor' => $this->parseMinor($refund['amount'])];
                 if ($refund['status'] === 'COMPLETE') {
                     $reversal = 'confirmed';
-                } elseif ($reversal === 'none' && $refund['status'] === 'PENDING') {
+                } elseif ($reversal === 'none' && in_array($refund['status'], ['PENDING', 'WAIT_ANSWER'], true)) {
                     $reversal = 'pending';
                 }
             }
@@ -142,7 +142,7 @@ final class AntilopayInvoiceApi
             || $this->parseMinor($data['amount'] ?? null) !== $amountMinor
             || (array_key_exists('project_identificator', $data) && $data['project_identificator'] !== $credentials['project_id'])
             || (array_key_exists('currency', $data) && $data['currency'] !== 'RUB')
-            || ! is_string($status) || ! in_array($status, ['COMPLETE', 'FAIL', 'PENDING'], true)) {
+            || ! is_string($status) || ! in_array($status, ['COMPLETE', 'FAIL', 'PENDING', 'WAIT_ANSWER'], true)) {
             throw new RuntimeException('Antilopay refund evidence does not match the payment.');
         }
 

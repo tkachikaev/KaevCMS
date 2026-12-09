@@ -689,6 +689,7 @@ final class DonationProviderSettings
         try {
             return Schema::hasTable('module_donation_antilopay_attempts')
                 && Schema::hasColumns('module_donation_antilopay_attempts', ['reversal_holds', 'evidence_revision'])
+                && Schema::hasTable('module_donation_antilopay_refund_inbox')
                 && (app()->environment('testing') || (app()->environment('production')
                     && config('app.debug') === false && config('database.default') === 'mysql'
                     && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));

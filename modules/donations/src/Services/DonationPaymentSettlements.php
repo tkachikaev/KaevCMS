@@ -405,7 +405,8 @@ final class DonationPaymentSettlements
                     || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
                     || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
                     || $verified->currencyCode !== 'RUB' || $attempt->remote_status !== 'SUCCESS'
-                    || ! in_array($attempt->status, ['payment_verified', 'confirmed'], true)) {
+                    || ! in_array($attempt->status, ['payment_verified', 'confirmed'], true)
+                    || app(AntilopayRefundInbox::class)->state($attempt->project_id, $verified->providerPaymentId) !== 'none') {
                     throw new InvalidArgumentException('Antilopay settlement has no matching attempt.');
                 }
             }

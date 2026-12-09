@@ -80,10 +80,14 @@ final class AntilopayReversalEvidence
     public function resolve(array $remote, array $holds, array $credentials, ?array $notice = null): array
     {
         foreach ($remote['refunds'] as $key => $refund) {
-            if ($refund['status'] === 'PENDING') {
+            if (in_array($refund['status'], ['PENDING', 'WAIT_ANSWER'], true)) {
                 $holds = self::add($holds, $key);
             }
         }
+        $inbox = app(AntilopayRefundInbox::class);
+        $inbox->reconcile($remote, $credentials);
+        $inboxState = $inbox->state($credentials['project_id'], $remote['id']);
+        $holds = array_values(array_diff($holds, $inbox->failedHolds($credentials['project_id'], $remote['id'])));
         $checked = null;
         if ($notice !== null) {
             $key = 'refund:'.$notice['id'];
@@ -95,7 +99,7 @@ final class AntilopayReversalEvidence
             }
             $checked = $key;
         }
-        if ($remote['reversal'] === 'confirmed') {
+        if ($remote['reversal'] === 'confirmed' || $inboxState === 'confirmed') {
             return ['reversal' => 'confirmed', 'holds' => $holds];
         }
         // A missing list is not proof of failure. Bound extra HTTP calls per
@@ -115,6 +119,6 @@ final class AntilopayReversalEvidence
             $holds = $remaining;
         }
 
-        return ['reversal' => $holds === [] ? $remote['reversal'] : 'pending', 'holds' => $holds];
+        return ['reversal' => $holds === [] && $inboxState === 'none' ? $remote['reversal'] : 'pending', 'holds' => $holds];
     }
 }

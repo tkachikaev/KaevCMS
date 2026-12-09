@@ -82,6 +82,8 @@ final class AntilopayVerification
             throw new InvalidArgumentException('Antilopay notification amount mismatch.');
         }
 
+        app(AntilopayRefundInbox::class)->rememberPaymentHints($data, $credentials);
+
         return $this->reconcile($order, $prepared, $intent, $credentials, (string) $data['payment_id'], (string) $data['status']);
     }
 
@@ -151,6 +153,8 @@ final class AntilopayVerification
     private function receiveRefund(array $event, array $credentials): string
     {
         $notice = $this->reversals->notification($event);
+        $inbox = app(AntilopayRefundInbox::class);
+        $inbox->remember($notice, $credentials);
         // V1 refund notifications contain payment_id, not the original order ID.
         $attempt = DB::table('module_donation_antilopay_attempts')->where('payment_id', $notice['paymentId'])
             ->where('project_id', $credentials['project_id'])->first();
@@ -169,6 +173,11 @@ final class AntilopayVerification
         }
         [$order, $prepared, $intent] = $this->terms((string) $attempt->order_uuid);
 
-        return $this->reconcile($order, $prepared, $intent, $credentials, $notice['paymentId'], null, $notice);
+        $result = $this->reconcile($order, $prepared, $intent, $credentials, $notice['paymentId']);
+        if (! $inbox->acknowledged($credentials['project_id'], $notice)) {
+            throw new RuntimeException('Antilopay refund notification awaits independent verification.');
+        }
+
+        return $result;
     }
 }
