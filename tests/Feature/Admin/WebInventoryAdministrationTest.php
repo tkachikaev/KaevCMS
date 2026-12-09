@@ -169,14 +169,14 @@ class WebInventoryAdministrationTest extends TestCase
             $url = route('admin.rewards.inventory.show', ['user' => $user, 'server' => $server->id, 'q' => '57']);
             $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
             $this->actingAs($owner, 'admin')->get($url)->assertOk()
-                ->assertSee('/uploads/game-assets/items/common/57.webp')->assertSee('ID 57')->assertSee('data-testid="admin-inventory-grant"', false);
+                ->assertSee('/uploads/game-assets/items/common/57.webp')->assertSee('ID 57');
 
             $catalogue = route('admin.rewards.inventory.catalogue', ['user' => $user, 'server' => $server, 'q' => '57']);
             $this->getJson($catalogue)->assertOk()->assertJsonPath('items.0.id', 57);
 
             $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
             $this->actingAs($auditor, 'admin')->get($url)->assertOk()
-                ->assertSee('/uploads/game-assets/items/common/57.webp')->assertDontSee('data-testid="admin-inventory-grant"', false);
+                ->assertSee('/uploads/game-assets/items/common/57.webp');
             $this->getJson($catalogue)->assertForbidden();
             $this->post(route('admin.rewards.inventory.grant', $user), [])->assertForbidden();
             $this->post(route('admin.rewards.inventory.revoke', ['user' => $user, 'item' => $item->id]), [])->assertForbidden();

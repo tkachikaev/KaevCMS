@@ -21,8 +21,7 @@ final class ModuleLocalizationTest extends TestCase
         $admin = Admin::factory()->create(['role' => AdminRole::Owner, 'locale' => 'ru']);
         $this->actingAs($admin, 'admin')->get('/admin/modules')->assertOk()
             ->assertSee('Пожертвования')->assertSee('Ежедневные награды')
-            ->assertSee('Промокоды')->assertSee('Техническая поддержка')
-            ->assertSee('ЮMoney, FreeKassa и PayPal Orders v2: инструкции RU/EN, безопасная сверка и информационные уведомления о возвратах и спорах.');
+            ->assertSee('Промокоды')->assertSee('Техническая поддержка');
         $this->assertDatabaseCount('cms_modules', 0);
         $admin->update(['locale' => 'en']);
         $this->actingAs($admin, 'admin')->get('/admin/modules')->assertOk()

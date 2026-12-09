@@ -91,10 +91,6 @@ final class EnotAdminTests
 
         try {
             $invoice = $this->api->createInvoice($intent, $claim['credentials'], 30);
-            $remote = $this->api->lookup($intent, $claim['credentials'], $invoice['id']);
-            if ($remote['status'] !== 'created') {
-                throw new RuntimeException('Unexpected ENOT test status.');
-            }
             DB::table(self::TABLE)->where('id', $claim['id'])->where('api_status', 'creating')->update([
                 'invoice_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
                 'api_status' => 'created', 'updated_at' => now(),

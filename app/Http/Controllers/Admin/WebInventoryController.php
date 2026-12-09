@@ -41,7 +41,7 @@ final class WebInventoryController extends Controller
         $status = $values['status'] ?? RewardInventoryItem::STATUS_AVAILABLE;
         $canManage = (bool) $request->user('admin')?->hasPermission(AdminPermission::RewardsManage);
         $items = RewardInventoryItem::query()->with(['grant', 'gameServer.translations'])
-            ->where('user_id', $user->id)->where('game_server_id', $server?->id ?? 0)
+            ->where('user_id', $user->id)->where('game_server_id', $server->id ?? 0)
             ->when($status !== 'all', fn ($query) => $query->where('status', $status))
             ->latest('id')->paginate(30)->withQueryString();
         $icons = [];

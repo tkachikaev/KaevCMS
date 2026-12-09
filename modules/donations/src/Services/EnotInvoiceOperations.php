@@ -45,10 +45,6 @@ final class EnotInvoiceOperations
         // successful POST leaves a durable creating record, not another POST.
         try {
             $invoice = $this->api->createInvoice($intent, $credentials, $claim['minutes']);
-            $remote = $this->api->lookup($intent, $credentials, $invoice['id']);
-            if ($remote['status'] !== 'created') {
-                throw new RuntimeException('ENOT invoice requires reconciliation.');
-            }
         } catch (RuntimeException $error) {
             DB::table(self::TABLE)->where('id', $claim['id'])->where('status', 'creating')
                 ->update(['status' => 'create_unknown', 'updated_at' => now()]);

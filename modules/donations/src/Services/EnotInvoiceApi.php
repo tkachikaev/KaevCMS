@@ -86,12 +86,19 @@ final class EnotInvoiceApi
             is_string($id) === false || Str::isUuid($id) === false
             || is_string($url) === false || self::validCheckoutUrl($url) === false
             || ($data['currency'] ?? null) !== $intent->currencyCode
-            || $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor) === false
+            || ($intent->currencyCode === 'RUB' && $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor) === false)
         ) {
             throw new RuntimeException('ENOT invoice response does not match the order.');
         }
 
-        return ['id' => strtolower($id), 'url' => $url];
+        // Create documents its amount in RUB. Invoice info reports the order
+        // amount and currency, and confirms the shop and order before any redirect.
+        $remote = $this->lookup($intent, $credentials, $id);
+        if ($remote['status'] !== 'created') {
+            throw new RuntimeException('ENOT invoice requires reconciliation.');
+        }
+
+        return ['id' => $remote['id'], 'url' => $url];
     }
 
     /**
@@ -247,7 +254,7 @@ final class EnotInvoiceApi
             return false;
         }
 
-        return $parts[1].'.'.str_pad($fraction, 2, '0') === $this->money->format($minor, 2);
+        return $this->money->format($minor, 2) === $parts[1].'.'.str_pad($fraction, 2, '0');
     }
 
     private function assertOutsideTransaction(): void

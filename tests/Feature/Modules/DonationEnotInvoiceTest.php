@@ -23,6 +23,7 @@ use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
+use KaevCMS\Modules\Donations\Services\EnotInvoiceApi;
 use KaevCMS\Modules\Donations\Services\EnotInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use LogicException;
@@ -321,6 +322,30 @@ final class DonationEnotInvoiceTest extends TestCase
         } finally {
             Http::assertSentCount(2);
         }
+    }
+
+    public function test_non_ruble_checkout_uses_the_authenticated_invoice_amount(): void
+    {
+        $intent = new PaymentIntent($this->intent->orderUuid, 1, 'USD', 1028, 2,
+            $this->intent->notificationUrl, $this->intent->returnUrl);
+        Http::fake([
+            'https://api.enot.io/invoice/create' => Http::response([
+                'status' => 200, 'status_check' => true, 'data' => [
+                    'id' => self::INVOICE, 'url' => self::URL, 'amount' => '999.25', 'currency' => 'USD',
+                ],
+            ]),
+            'https://api.enot.io/invoice/info*' => Http::response([
+                'status' => 200, 'status_check' => true, 'data' => [
+                    'invoice_id' => self::INVOICE, 'order_id' => $intent->orderUuid,
+                    'shop_id' => $this->credentials['shop_id'], 'status' => 'created',
+                    'invoice_amount' => '10.28', 'currency' => 'USD',
+                ],
+            ]),
+        ]);
+
+        $invoice = app(EnotInvoiceApi::class)->createInvoice($intent, $this->credentials, 30);
+        $this->assertSame(['id' => self::INVOICE, 'url' => self::URL], $invoice);
+        Http::assertSentCount(2);
     }
 
     public function test_unknown_creation_cannot_send_a_second_post(): void
