@@ -370,11 +370,18 @@ final class DonationPallyInvoiceTest extends TestCase
         Http::assertSentCount(7);
     }
 
-    public function test_failed_refund_does_not_block_normal_payment_and_confirmed_chargeback_moves_pending_to_review(): void
+    /** @return array<string,array{string,string}> */
+    public static function disputeCurrencies(): array
     {
-        $preparation = $this->prepareInvoice();
+        return ['RUB' => ['RUB', 'RUB'], 'EUR with USD refund' => ['EUR', 'USD'], 'USD' => ['USD', 'USD']];
+    }
+
+    #[DataProvider('disputeCurrencies')]
+    public function test_failed_refund_does_not_block_normal_payment_and_confirmed_chargeback_moves_pending_to_review(string $currency, string $refundCurrency): void
+    {
+        $preparation = $this->prepareInvoice(false, $currency);
         $failedRefund = ['id' => 'RefundFailed123', 'entity_type' => 'payment', 'entity_id' => 'PaymentFixture123',
-            'status' => 'FAIL', 'amount' => '1.00', 'currency' => 'RUB'];
+            'status' => 'FAIL', 'amount' => '1.00', 'currency' => $refundCurrency];
         $chargeback = ['id' => 'DisputeFixture123', 'payment_id' => 'PaymentFixture123', 'status' => 'SUCCESS'];
         Http::fake([
             self::API.'create' => Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]),
@@ -401,7 +408,7 @@ final class DonationPallyInvoiceTest extends TestCase
         $send($data)->assertOk();
         $send($data)->assertOk();
         $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'refund_notified']);
-        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'status' => 'review']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally', 'currency_code' => $currency, 'status' => 'review']);
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 
