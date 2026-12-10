@@ -116,6 +116,9 @@ final class DonationPaymentPreparations
             if (in_array($providerCode, ['freekassa', 'paypal', 'enot', 'lava', 'primepayments', 'pally', 'antilopay', 'betatransfer'], true) && $row->mode !== 'live') {
                 throw new LogicException('Provider test checkout is restricted to administrators.');
             }
+            if ($providerCode === 'betatransfer' && ! $this->providers->isAvailableForLivePayment($providerCode, $order->currency_code)) {
+                throw new LogicException('BetaTransfer checkout is unavailable.');
+            }
             // Check rate was not disabled, but never reprice the existing order.
             if (! in_array($order->currency_code, $this->providers->localDiagnostic($providerCode)['matched_currencies'], true)) {
                 throw new LogicException('Provider rate is not available.');

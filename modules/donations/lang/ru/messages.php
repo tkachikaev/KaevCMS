@@ -850,4 +850,6 @@ return [
     'betatransfer_recovery_pending' => 'Оплата подтверждена, начисление ожидает разрешения.',
     'betatransfer_recovery_review' => 'Платёж требует проверки.',
     'betatransfer_recovery_unpaid' => 'Оплата пока не подтверждена.',
+    'betatransfer_reported_amount' => 'Сумма по API (amount)',
+    'betatransfer_reported_paid' => 'Оплаченная сумма по API (paidAmount)',
 ];

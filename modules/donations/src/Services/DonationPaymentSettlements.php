@@ -423,6 +423,7 @@ final class DonationPaymentSettlements
                     || $verified->amountMinor !== $order->total_minor || $attempt->remote_status !== 'success'
                     || $attempt->reported_amount_minor === null || (int) $attempt->reported_amount_minor !== $order->total_minor
                     || $attempt->reported_paid_minor === null || (int) $attempt->reported_paid_minor !== $order->total_minor
+                    || ($attempt->reported_order_minor !== null && (int) $attempt->reported_order_minor !== $order->total_minor)
                     || ! in_array($attempt->status, ['payment_verified', 'confirmed'], true)) {
                     throw new InvalidArgumentException('BetaTransfer settlement has no matching verified attempt.');
                 }

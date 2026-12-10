@@ -47,6 +47,12 @@
     @if($betaTransferAttempt !== null)
         <h3>{{ __('module-donations::messages.betatransfer_invoice_title') }}</h3>
         <p>{{ __('module-donations::messages.betatransfer_invoice_id') }}: {{ $betaTransferAttempt->payment_id ?? '—' }} · {{ __('module-donations::messages.betatransfer_attempt_'.$betaTransferAttempt->status) }}</p>
+        @if($betaTransferAttempt->reported_amount_minor !== null || $betaTransferAttempt->reported_paid_minor !== null)
+            <p class="admin-field-help">
+                @if($betaTransferAttempt->reported_amount_minor !== null){{ __('module-donations::messages.betatransfer_reported_amount') }}: {{ $money->format((int) $betaTransferAttempt->reported_amount_minor, (int) $betaTransferAttempt->currency_exponent) }} {{ $betaTransferAttempt->currency_code }}@endif
+                @if($betaTransferAttempt->reported_paid_minor !== null) · {{ __('module-donations::messages.betatransfer_reported_paid') }}: {{ $money->format((int) $betaTransferAttempt->reported_paid_minor, (int) $betaTransferAttempt->currency_exponent) }} {{ $betaTransferAttempt->currency_code }}@endif
+            </p>
+        @endif
         @if(in_array($betaTransferAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
             <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_reconcile_help') }}</p>
         @elseif($betaTransferAttempt->status === 'review')

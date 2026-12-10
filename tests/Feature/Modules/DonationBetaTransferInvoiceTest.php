@@ -23,6 +23,7 @@ use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\RefreshDonationIntegrationDatabase;
 use Tests\TestCase;
@@ -115,26 +116,26 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->assertFalse(BetaTransferInvoiceApi::validCheckoutUrl('https://processing.betatransfer.io:8443/pay'));
     }
 
-    private function attempt(?string $paymentId = null, ?string $url = null): DonationPaymentPreparation
+    private function attempt(?string $paymentId = null, ?string $url = null, string $currency = 'EUR', string $price = '10.28', int $exponent = 2): DonationPaymentPreparation
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         $this->actingAs($owner, 'admin');
         app(DonationSettings::class)->updateVisibility(true, $owner);
-        app(DonationRates::class)->saveRate('EUR', '10.28', true, $owner);
-        app(DonationProviderSettings::class)->save($owner, 'betatransfer', false, 'live', ['EUR'], self::CREDENTIALS);
+        app(DonationRates::class)->saveRate($currency, $price, true, $owner);
+        app(DonationProviderSettings::class)->save($owner, 'betatransfer', false, 'live', [$currency], self::CREDENTIALS);
         $user = User::factory()->create();
-        $order = app(DonationOrders::class)->createDraft($user, 'EUR', 1, (string) Str::uuid());
-        $this->intent = new PaymentIntent($order->order_uuid, 1, 'EUR', 1028, 2,
+        $order = app(DonationOrders::class)->createDraft($user, $currency, 1, (string) Str::uuid());
+        $this->intent = new PaymentIntent($order->order_uuid, 1, $currency, $order->total_minor, $exponent,
             'https://cms.test/payments/betatransfer/notify', 'https://cms.test/orders');
         $preparation = new DonationPaymentPreparation;
         $reference = BetaTransferInvoiceApi::reference($order->order_uuid);
         $preparation->forceFill(['order_id' => $order->id, 'provider_code' => 'betatransfer',
             'mode' => 'live', 'checkout_method' => 'GET', 'provider_label' => $reference,
-            'payer_amount_minor' => $order->total_minor, 'currency_code' => 'EUR'])->save();
+            'payer_amount_minor' => $order->total_minor, 'currency_code' => $currency])->save();
         DB::table(self::TABLE)->insert([
             'preparation_id' => $preparation->id, 'order_uuid' => $order->order_uuid, 'merchant_reference' => $reference,
-            'merchant_key_hash' => hash('sha256', self::CREDENTIALS['api_key']), 'amount_minor' => 1028,
-            'currency_code' => 'EUR', 'currency_exponent' => 2, 'status' => $paymentId === null ? 'create_unknown' : 'created_unverified',
+            'merchant_key_hash' => hash('sha256', self::CREDENTIALS['api_key']), 'amount_minor' => $order->total_minor,
+            'currency_code' => $currency, 'currency_exponent' => $exponent, 'status' => $paymentId === null ? 'create_unknown' : 'created_unverified',
             'payment_id' => $paymentId, 'checkout_url' => $url, 'checkout_until' => $order->expires_at,
             'created_at' => now()->subMinutes(3), 'updated_at' => now(),
         ]);
@@ -306,5 +307,31 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'payment_id' => self::ID]);
         $this->assertDatabaseCount('wallet_entries', 1);
         Http::assertSentCount(1);
+    }
+
+    /** @return array<string,array{string,string,int,string}> */
+    public static function currencies(): array
+    {
+        return [
+            'USD' => ['USD', '10.28', 2, '10.28'],
+            'KZT' => ['KZT', '10.28', 2, '10.28'],
+            'JPY' => ['JPY', '1028', 0, '1028.00'],
+            'KWD' => ['KWD', '1.028', 3, '1.028'],
+        ];
+    }
+
+    #[DataProvider('currencies')]
+    public function test_exact_amount_settlement_uses_order_currency_precision(string $currency, string $price, int $exponent, string $amount): void
+    {
+        $this->attempt(self::ID, self::URL, $currency, $price, $exponent);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::response(array_replace($this->info('success'), [
+            'amount' => $amount, 'paidAmount' => $amount, 'orderAmount' => $amount,
+        ]))]);
+        $this->notify(['currency' => $currency, 'amount' => $amount, 'orderAmount' => $amount])->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', [
+            'provider_code' => 'betatransfer', 'currency_code' => $currency, 'payer_amount_minor' => 1028, 'status' => 'credited',
+        ]);
+        $this->assertDatabaseCount('wallet_entries', 1);
     }
 }

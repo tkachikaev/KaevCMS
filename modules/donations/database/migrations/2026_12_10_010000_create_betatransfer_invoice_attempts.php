@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('remote_status', 32)->nullable();
             $table->unsignedBigInteger('reported_amount_minor')->nullable();
             $table->unsignedBigInteger('reported_paid_minor')->nullable();
+            $table->unsignedBigInteger('reported_order_minor')->nullable();
             $table->unsignedBigInteger('evidence_revision')->default(0);
             $table->timestamp('checkout_until');
             $table->timestamps();

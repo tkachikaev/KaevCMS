@@ -166,6 +166,7 @@ final class BetaTransferInvoiceOperations
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'payment_id' => $remote['id'], 'status' => $next, 'remote_status' => $remote['status'],
                 'reported_amount_minor' => $remote['amountMinor'], 'reported_paid_minor' => $remote['paidMinor'],
+                'reported_order_minor' => $remote['orderMinor'],
                 'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now(),
             ]);
             if ($row->status !== $next || $row->payment_id === null) {

@@ -850,4 +850,6 @@ return [
     'betatransfer_recovery_pending' => 'Payment confirmed; credit is awaiting authorization.',
     'betatransfer_recovery_review' => 'Payment requires review.',
     'betatransfer_recovery_unpaid' => 'Payment is not confirmed yet.',
+    'betatransfer_reported_amount' => 'API amount',
+    'betatransfer_reported_paid' => 'API paidAmount',
 ];
