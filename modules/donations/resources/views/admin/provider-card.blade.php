@@ -2,7 +2,7 @@
     'yoomoney' => 'yoomoney.svg',
     'freekassa' => 'freekassa.png',
     'paypal' => 'paypal.svg',
-    'enot' => 'enot.png',
+    'enot' => 'enot.svg',
     'lava' => 'lava.svg',
     'primepayments' => 'primepayments.png',
     'pally' => 'pally.svg',
