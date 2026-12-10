@@ -17,8 +17,7 @@ use stdClass;
 use Throwable;
 
 /**
- * Durable single-Create claim. A2 is deliberately not player-routable:
- * DonationProviderSettings keeps new checkout closed until A3 settlement.
+ * Durable single-Create claim and independently checked payment evidence.
  */
 final class BetaTransferInvoiceOperations
 {
@@ -99,9 +98,9 @@ final class BetaTransferInvoiceOperations
      * otherwise by the saved provider ID. Never Create during recovery.
      *
      * @param array<string,string> $credentials
-     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,localStatus:string}
+     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,orderMinor:?int,localStatus:string}
      */
-    public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $expectedId = null): array
+    public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $expectedId = null, ?int $signedAmount = null): array
     {
         if (DB::transactionLevel() !== 0) {
             throw new LogicException('BetaTransfer recovery requires a committed order.');
@@ -116,7 +115,7 @@ final class BetaTransferInvoiceOperations
             throw new RuntimeException('BetaTransfer payment evidence is not ready.');
         }
         $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $expectedId);
-        $state = DB::transaction(function () use ($order, $preparation, $intent, $credentials, $attempt, $remote): string {
+        $state = DB::transaction(function () use ($order, $preparation, $intent, $credentials, $attempt, $remote, $signedAmount): string {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $lockedOrder = DonationOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
@@ -129,10 +128,16 @@ final class BetaTransferInvoiceOperations
                 || ($row->payment_id !== null && $row->payment_id !== $remote['id'])) {
                 throw new RuntimeException('BetaTransfer payment evidence changed.');
             }
-            // A2 never authorizes credit. Any successful or disputed payment
-            // remains evidence to be processed by the dedicated A3 settlement.
+            // A balance amount is not proof of the payer amount. Until the
+            // modern contract is confirmed, only exact, same-currency amounts
+            // can be eligible for automatic settlement, without guessing fees.
+            $exact = $remote['amountMinor'] === $intent->amountMinor
+                && $remote['paidMinor'] === $intent->amountMinor
+                && ($remote['orderMinor'] === null || $remote['orderMinor'] === $intent->amountMinor)
+                && ($signedAmount === null || $signedAmount === $remote['amountMinor']);
             $next = match (true) {
-                $remote['status'] === 'success' => 'payment_reported',
+                $remote['status'] === 'success' && $exact => 'payment_verified',
+                $remote['status'] === 'success' => 'review',
                 in_array($remote['status'], ['partial_payment', 'checkPayment', 'verification'], true) => 'review',
                 in_array($remote['status'], ['new', 'pending', 'processing'], true)
                     && $remote['amountMinor'] === $intent->amountMinor
@@ -140,12 +145,23 @@ final class BetaTransferInvoiceOperations
                 in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
                 default => 'closed',
             };
-            if (in_array($row->status, ['payment_reported', 'review', 'closed'], true)
+            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review', 'closed'], true)
                 && in_array($next, ['created', 'created_unverified'], true)) {
-                return (string) $row->status;
+                // A stale pending reply must not reopen an order or leave a
+                // stale verified state eligible for a concurrent settlement.
+                $next = $row->status === 'closed' ? 'closed' : 'review';
             }
-            if (in_array($row->status, ['payment_reported', 'review'], true) && $next === 'closed') {
+            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review'], true) && $next === 'closed') {
                 $next = 'review';
+            }
+            if ($row->status === 'confirmed' && $next === 'payment_verified') {
+                $next = 'confirmed';
+            }
+            if ($row->status === 'review' && $next === 'payment_verified') {
+                // A later success may resolve a previously incomplete API
+                // response; a credited receipt is never credited twice.
+                $next = DB::table('module_donation_payment_receipts')->where('preparation_id', $prepared->id)
+                    ->where('status', 'credited')->exists() ? 'confirmed' : 'payment_verified';
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'payment_id' => $remote['id'], 'status' => $next, 'remote_status' => $remote['status'],
@@ -160,6 +176,34 @@ final class BetaTransferInvoiceOperations
         }, 3);
 
         return [...$remote, 'localStatus' => $state];
+    }
+
+    /** Read-only, no HTTP; called before exposing an existing checkout. */
+    public function assertOpenable(DonationPaymentPreparation $preparation, array $credentials): void
+    {
+        $row = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->first();
+        if ($row !== null) {
+            if ($row->merchant_key_hash !== $this->merchantHash($credentials)
+                || $row->merchant_reference !== $preparation->provider_label
+                || $row->currency_code !== $preparation->currency_code
+                || (int) $row->amount_minor !== $preparation->payer_amount_minor) {
+                throw new LogicException('BetaTransfer checkout terms changed.');
+            }
+            $this->assertReusable($row);
+        }
+    }
+
+    /** @param array<string,string> $credentials */
+    public function assertCheckout(PaymentCheckout $checkout, PaymentIntent $intent, array $credentials, string $reference): void
+    {
+        $order = DonationOrder::query()->where('order_uuid', $intent->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)->firstOrFail();
+        $row = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->firstOrFail();
+        $current = $this->checkout($preparation, $intent, $credentials, $row);
+        if ($reference !== $preparation->provider_label || $checkout->method !== 'GET' || $checkout->fields !== []
+            || $checkout->providerPaymentId !== $current->providerPaymentId || $checkout->redirectUrl !== $current->redirectUrl) {
+            throw new LogicException('Invalid BetaTransfer checkout.');
+        }
     }
 
     /** @param array<string,string> $credentials */

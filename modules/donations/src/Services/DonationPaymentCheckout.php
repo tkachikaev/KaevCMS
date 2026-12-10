@@ -168,6 +168,14 @@ class DonationPaymentCheckout
             app(AntilopayInvoiceApi::class)->preflight($intent, $credentials, (string) $user->email);
         }
 
+        if ($preparation->provider_code === 'betatransfer') {
+            if (! $this->providers->isAvailableForLivePayment('betatransfer', $order->currency_code)) {
+                throw new LogicException('BetaTransfer checkout is unavailable.');
+            }
+            app(BetaTransferInvoiceOperations::class)->assertOpenable($preparation, $credentials);
+            app(BetaTransferInvoiceApi::class)->preflight($intent, $credentials);
+        }
+
         return [$driver, $preparation, $credentials, $intent];
     }
 }

@@ -119,7 +119,7 @@ final class BetaTransferInvoiceApi
         ];
         $data = $this->request('payment', $credentials, $params);
         if (($data['status'] ?? null) !== 'success' || ! self::validId($data['id'] ?? null)
-            || ($data['orderId'] ?? null) !== $params['orderId']) {
+            || (array_key_exists('orderId', $data) && $data['orderId'] !== $params['orderId'])) {
             throw new RuntimeException('BetaTransfer Create outcome is unverified.');
         }
 
@@ -132,7 +132,7 @@ final class BetaTransferInvoiceApi
      * immutable order total or authorize Wallet credit in this layer.
      *
      * @param array<string,string> $credentials
-     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int}
+     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,orderMinor:?int}
      */
     public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null): array
     {
@@ -162,7 +162,15 @@ final class BetaTransferInvoiceApi
             $paid = $this->money->parse($data['paidAmount'], $intent->currencyCode, $intent->currencyExponent);
         }
 
-        return ['id' => $data['id'], 'status' => $status, 'amountMinor' => $amount, 'paidMinor' => $paid];
+        $original = null;
+        if (array_key_exists('orderAmount', $data) && $data['orderAmount'] !== null) {
+            if (! is_string($data['orderAmount'])) {
+                throw new RuntimeException('Invalid BetaTransfer original order amount.');
+            }
+            $original = $this->money->parse($data['orderAmount'], $intent->currencyCode, $intent->currencyExponent);
+        }
+
+        return ['id' => $data['id'], 'status' => $status, 'amountMinor' => $amount, 'paidMinor' => $paid, 'orderMinor' => $original];
     }
 
     /** @param array<string,string> $credentials

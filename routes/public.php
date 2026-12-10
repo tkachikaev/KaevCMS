@@ -17,6 +17,7 @@ use App\Http\Controllers\Payments\FreeKassaNotificationController;
 use App\Http\Controllers\Payments\LavaNotificationController;
 use App\Http\Controllers\Payments\PayPalNotificationController;
 use App\Http\Controllers\Payments\AntilopayNotificationController;
+use App\Http\Controllers\Payments\BetaTransferNotificationController;
 use App\Http\Controllers\Payments\PallyNotificationController;
 use App\Http\Controllers\Payments\PallyReturnController;
 use App\Http\Controllers\Payments\PrimePaymentsNotificationController;
@@ -129,6 +130,8 @@ Route::post('/payments/lava/notify', LavaNotificationController::class)
     ->middleware('throttle:60,1,lava-notify')->name('payments.lava.notify');
 Route::post('/payments/primepayments/notify', PrimePaymentsNotificationController::class)
     ->middleware('throttle:60,1,primepayments-notify')->name('payments.primepayments.notify');
+Route::post('/payments/betatransfer/notify', BetaTransferNotificationController::class)
+    ->middleware('throttle:60,1,betatransfer-notify')->name('payments.betatransfer.notify');
 Route::post('/payments/antilopay/notify', AntilopayNotificationController::class)
     ->middleware('throttle:60,1,antilopay-notify')->name('payments.antilopay.notify');
 Route::post('/payments/pally/notify', PallyNotificationController::class)

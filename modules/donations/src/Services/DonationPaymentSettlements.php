@@ -154,6 +154,7 @@ final class DonationPaymentSettlements
                         'primepayments' => app(PrimePaymentsVerification::class)->recover($verified->orderUuid),
                         'pally' => app(PallyVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
                         'antilopay' => app(AntilopayVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
+                        'betatransfer' => app(BetaTransferVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
                         default => $this->record($preparation, $verified, $envelope['rawBody']),
                     };
                 }
@@ -293,11 +294,27 @@ final class DonationPaymentSettlements
             antilopayCredentials: $credentials);
     }
 
+    /** @param array<string,string> $credentials */
+    public function recordVerifiedBetaTransfer(VerifiedPayment $payment, array $credentials): string
+    {
+        $order = DonationOrder::query()->where('order_uuid', $payment->orderUuid)->firstOrFail();
+        $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
+            ->where('provider_code', 'betatransfer')->firstOrFail();
+        if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
+            || $payment->testNotification || $payment->environment !== 'live') {
+            throw new InvalidArgumentException('Invalid BetaTransfer recovery evidence.');
+        }
+
+        return $this->record($preparation, $payment, 'betatransfer-api-verified:'.$payment->providerPaymentId,
+            betaTransferCredentials: $credentials);
+    }
+
     /** @param array<string,string>|null $primePaymentsCredentials
      * @param array<string,string>|null $pallyCredentials
      * @param array<string,string>|null $antilopayCredentials
+     * @param array<string,string>|null $betaTransferCredentials
      */
-    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false, ?array $antilopayCredentials = null): string
+    private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false, ?array $antilopayCredentials = null, ?array $betaTransferCredentials = null): string
     {
         $providerCode = (string) $initialPreparation->provider_code;
         $driver = $this->registry->get($providerCode);
@@ -310,10 +327,10 @@ final class DonationPaymentSettlements
             throw new InvalidArgumentException('Unknown payment reference.');
         }
 
-        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId, $pallyReleaseHold, $antilopayCredentials): string {
+        return DB::transaction(function () use ($initialPreparation, $verified, $hash, $candidate, $rawBody, $providerCode, $driver, $primePaymentsCredentials, $primePaymentsApiCurrencyConfirmed, $pallyCredentials, $pallyBillId, $pallyReleaseHold, $antilopayCredentials, $betaTransferCredentials): string {
             // Same lock ordering as core Wallet: user -> optional settings -> order -> provider event -> wallet.
             $user = User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
-            if (in_array($providerCode, ['lava', 'primepayments', 'pally', 'antilopay'], true)) {
+            if (in_array($providerCode, ['lava', 'primepayments', 'pally', 'antilopay', 'betatransfer'], true)) {
                 DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             }
             $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
@@ -390,6 +407,24 @@ final class DonationPaymentSettlements
                     DB::table('module_donation_primepayments_attempts')->where('id', $attempt->id)->update([
                         'status' => 'confirmed', 'updated_at' => now(),
                     ]);
+                }
+            }
+            if ($providerCode === 'betatransfer') {
+                $attempt = DB::table('module_donation_betatransfer_attempts')->where('preparation_id', $preparation->id)->lockForUpdate()->first();
+                if ($betaTransferCredentials === null || config('donation-payments.callbacks_enabled') !== true
+                    || $this->providerSettings->credentialsForDriver('betatransfer') !== $betaTransferCredentials
+                    || $attempt === null || $attempt->merchant_key_hash !== hash('sha256', $betaTransferCredentials['api_key'])
+                    || $attempt->payment_id !== $verified->providerPaymentId || ! BetaTransferInvoiceApi::validId($verified->providerPaymentId)
+                    || $attempt->order_uuid !== $order->order_uuid || $attempt->merchant_reference !== $preparation->provider_label
+                    || $preparation->mode !== 'live' || $preparation->checkout_method !== 'GET'
+                    || $attempt->currency_code !== $order->currency_code || $verified->currencyCode !== $order->currency_code
+                    || $preparation->currency_code !== $order->currency_code || (int) $attempt->currency_exponent !== $order->exponent
+                    || (int) $attempt->amount_minor !== $order->total_minor || $preparation->payer_amount_minor !== $order->total_minor
+                    || $verified->amountMinor !== $order->total_minor || $attempt->remote_status !== 'success'
+                    || $attempt->reported_amount_minor === null || (int) $attempt->reported_amount_minor !== $order->total_minor
+                    || $attempt->reported_paid_minor === null || (int) $attempt->reported_paid_minor !== $order->total_minor
+                    || ! in_array($attempt->status, ['payment_verified', 'confirmed'], true)) {
+                    throw new InvalidArgumentException('BetaTransfer settlement has no matching verified attempt.');
                 }
             }
             if ($providerCode === 'antilopay') {
@@ -548,6 +583,14 @@ final class DonationPaymentSettlements
             ]);
             DB::table('module_donation_payment_receipts')->where('id', $id)
                 ->update(['status' => 'credited', 'credited_at' => now(), 'updated_at' => now()]);
+            if ($providerCode === 'betatransfer') {
+                $bound = DB::table('module_donation_betatransfer_attempts')->where('preparation_id', $preparation->id)
+                    ->where('payment_id', $verified->providerPaymentId)->where('status', 'payment_verified')
+                    ->update(['status' => 'confirmed', 'updated_at' => now()]);
+                if ($bound !== 1) {
+                    throw new RuntimeException('BetaTransfer settlement has no matching verified attempt.');
+                }
+            }
             if ($providerCode === 'antilopay') {
                 $bound = DB::table('module_donation_antilopay_attempts')->where('preparation_id', $preparation->id)
                     ->where('payment_id', $verified->providerPaymentId)->where('status', 'payment_verified')
