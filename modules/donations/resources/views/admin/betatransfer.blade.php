@@ -61,9 +61,11 @@
             <p class="setup-warning">{{ __('module-donations::messages.betatransfer_currency_check_failed') }}</p>
         @endif
         @error('betatransfer_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
+        @error('betatransfer_test')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
         <form method="POST" action="{{ route('admin.module-pages.donations.providers.betatransfer.check', ['adminPath' => $adminPath]) }}">
             @csrf
             <button type="submit" class="button button-secondary">{{ __('module-donations::messages.betatransfer_check') }}</button>
         </form>
+        @include('module-donations::admin.betatransfer-tests')
     </section>
 @endunless

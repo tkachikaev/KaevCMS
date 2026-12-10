@@ -334,4 +334,22 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         ]);
         $this->assertDatabaseCount('wallet_entries', 1);
     }
+
+    public function test_dispute_after_credit_remains_visible_without_automatic_debit(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::sequence()
+            ->push($this->paidInfo())
+            ->push(array_replace($this->paidInfo(), ['status' => 'checkPayment']))
+            ->push($this->paidInfo())]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed']);
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'review']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'credited']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(3);
+    }
 }

@@ -17,6 +17,7 @@ use Illuminate\View\View;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
 use KaevCMS\Modules\Donations\Services\AntilopayAdminTests;
+use KaevCMS\Modules\Donations\Services\BetaTransferAdminTests;
 use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
 use KaevCMS\Modules\Donations\Services\DonationMoney;
 use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
@@ -132,6 +133,19 @@ final class AdminDonationProviderController extends Controller
         $antilopayCount = $antilopayManage ? app(AntilopayAdminTests::class)->unresolvedCount($admin) : 0;
         $antilopayPages = max(1, (int) ceil($antilopayCount / 10));
         $antilopayPage = max(1, min(10000, $antilopayPages, (int) $request->integer('test_page', 1)));
+        $betaTransferManage = $providerCode === 'betatransfer' && ! $request->attributes->get('admin_read_only');
+        $betaTransferCount = $betaTransferManage ? app(BetaTransferAdminTests::class)->count($admin) : 0;
+        $betaTransferPages = max(1, min(10000, (int) ceil($betaTransferCount / 10)));
+        $betaTransferPage = max(1, min($betaTransferPages, $request->integer('test_page', 1)));
+        $betaTransferMerchantHash = null;
+        if ($betaTransferManage) {
+            try {
+                $key = $settings->credentialsForDriver('betatransfer')['api_key'] ?? '';
+                $betaTransferMerchantHash = $key !== '' ? hash('sha256', $key) : null;
+            } catch (Throwable) {
+                // Invalid credentials do not expose old diagnostic checkout links.
+            }
+        }
 
         return view($view, [
             'adminPath' => $paths->path(), 'driver' => $driver, 'state' => $state,
@@ -145,6 +159,11 @@ final class AdminDonationProviderController extends Controller
                 && Schema::hasColumn('module_donation_antilopay_admin_tests', 'refund_webhook_status'),
             'antilopayTests' => $antilopayManage ? app(AntilopayAdminTests::class)->recent($admin, $antilopayPage) : collect(),
             'antilopayTestPage' => $antilopayPage, 'antilopayTestPages' => min(10000, $antilopayPages),
+            'betaTransferTestInstalled' => $providerCode === 'betatransfer' && Schema::hasTable('module_donation_betatransfer_admin_tests'),
+            'betaTransferTests' => $betaTransferManage ? app(BetaTransferAdminTests::class)->recent($admin, $betaTransferPage) : collect(),
+            'betaTransferTestCurrencies' => $betaTransferManage ? app(BetaTransferAdminTests::class)->testCurrencies() : [],
+            'betaTransferTestPage' => $betaTransferPage, 'betaTransferTestPages' => $betaTransferPages,
+            'betaTransferMerchantHash' => $betaTransferMerchantHash,
             'pallyTestInstalled' => $providerCode === 'pally' && Schema::hasTable('module_donation_pally_admin_tests'),
             'pallyTests' => $providerCode === 'pally' && ! $request->attributes->get('admin_read_only') ? app(PallyAdminTests::class)->recent($admin) : collect(),
             'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests')

@@ -78,12 +78,18 @@ final class BetaTransferInvoiceOperations
         }
         // Persist the provider ID before any second HTTP request. A crash or
         // failed lookup cannot cause a second Create.
-        if (DB::table(self::TABLE)->where('id', $claim->id)->where('status', 'creating')->update([
-            'payment_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
-            'status' => 'created_unverified', 'updated_at' => now(),
-        ]) !== 1) {
-            throw new RuntimeException('BetaTransfer Create claim changed.');
-        }
+        DB::transaction(function () use ($claim, $invoice, $credentials): void {
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            if ($this->settings->credentialsForDriver('betatransfer') !== $credentials
+                || (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+                    && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $invoice['id'])->exists())
+                || DB::table(self::TABLE)->where('id', $claim->id)->where('status', 'creating')->update([
+                    'payment_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
+                    'status' => 'created_unverified', 'updated_at' => now(),
+                ]) !== 1) {
+                throw new RuntimeException('BetaTransfer Create claim changed.');
+            }
+        }, 3);
         $remote = $this->reconcile($preparation, $intent, $credentials, $invoice['id']);
         if ($remote['localStatus'] !== 'created') {
             throw new RuntimeException('BetaTransfer payment requires reconciliation.');

@@ -78,6 +78,10 @@ Route::post('/providers/primepayments/check', [AdminPrimePaymentsController::cla
     ->middleware('throttle:5,1,donations-primepayments-check')->name('providers.primepayments.check');
 Route::post('/providers/betatransfer/check', [AdminBetaTransferController::class, 'check'])
     ->middleware('throttle:5,1,donations-betatransfer-check')->name('providers.betatransfer.check');
+Route::post('/providers/betatransfer/test', [AdminBetaTransferController::class, 'start'])
+    ->middleware('throttle:5,1,donations-betatransfer-test')->name('providers.betatransfer.test.start');
+Route::post('/providers/betatransfer/test/{reference}/refresh', [AdminBetaTransferController::class, 'refresh'])
+    ->where('reference', 'bttest[0-9a-f]{32}')->middleware('throttle:10,1,donations-betatransfer-refresh')->name('providers.betatransfer.test.refresh');
 Route::post('/providers/antilopay/check', [AdminAntilopayController::class, 'check'])
     ->middleware('throttle:5,1,donations-antilopay-check')->name('providers.antilopay.check');
 Route::post('/providers/antilopay/test', [AdminAntilopayController::class, 'start'])

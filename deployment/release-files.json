@@ -431,6 +431,7 @@
         "modules/donations/resources/views/account/order.blade.php",
         "modules/donations/resources/views/admin/antilopay-tests.blade.php",
         "modules/donations/resources/views/admin/antilopay.blade.php",
+        "modules/donations/resources/views/admin/betatransfer-tests.blade.php",
         "modules/donations/resources/views/admin/betatransfer.blade.php",
         "modules/donations/resources/views/admin/bonus-row.blade.php",
         "modules/donations/resources/views/admin/bonuses.blade.php",
