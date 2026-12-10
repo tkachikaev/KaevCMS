@@ -8,7 +8,7 @@
   "apply_script": "deployment/windows/apply-0.64.1.ps1",
   "update_script": "deployment/windows/update.ps1",
   "previous_apply_script": "deployment/windows/apply-0.64.0.ps1",
-  "previous_apply_sha256": "f838b851d76b9d0b3033dc38fa8898ee4ea8fabad1c02abfb309185d42f911c8",
+  "previous_apply_sha256": "c59c8b61c8a990eca1918d32e7590c48dc1d0849a3d1e184063c115e13ed6c6d",
   "composer_lock": {
     "previous_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33",
     "current_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33"
