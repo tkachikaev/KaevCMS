@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.64.1 - 2026-12-10
 
 - Donations 1.17.22: apply the pending module database updates in the Owner administration panel after updating CMS files. Existing provider settings are retained; new providers are disabled by default.
 
