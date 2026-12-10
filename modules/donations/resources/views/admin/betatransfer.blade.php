@@ -2,7 +2,8 @@
     <span class="setup-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></span>
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
-        <p class="setup-status" data-status="off" role="status">{{ __('module-donations::messages.provider_status_off') }}</p>
+        @php($betaTransferActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())
+        <p class="setup-status" data-status="{{ $betaTransferActive ? 'live' : 'off' }}" role="status">{{ __('module-donations::messages.provider_status_'.($betaTransferActive ? 'live' : 'off')) }}</p>
     </div>
 </header>
 <p class="setup-card-help">{{ __('module-donations::messages.betatransfer_setup_help') }}</p>
@@ -19,7 +20,6 @@
 <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'betatransfer']) }}" class="settings-form setup-form" autocomplete="off">
     @csrf @method('PUT')
     <input type="hidden" name="mode" value="live">
-    <input type="hidden" name="enabled" value="0">
     <section class="setup-card">
         <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_credentials_title') }}</h3>
         <div class="donations-provider-fields">
@@ -55,7 +55,7 @@
         </fieldset>
     </section>
     <div class="setup-savebar">
-        <x-admin.toggle id="betatransfer-enabled" name="enabled" :label="__('module-donations::messages.betatransfer_enabled')" :checked="false" :disabled="true" />
+        <x-admin.toggle id="betatransfer-enabled" name="enabled" :label="__('module-donations::messages.betatransfer_enabled')" :checked="$state['enabled']" :disabled="request()->attributes->get('admin_read_only')" />
         @unless(request()->attributes->get('admin_read_only'))<button class="button button-primary" type="submit">{{ __('module-donations::messages.provider_save_settings') }}</button>@endunless
     </div>
 </form>

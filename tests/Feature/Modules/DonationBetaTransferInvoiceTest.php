@@ -19,6 +19,10 @@ use KaevCMS\Modules\Donations\Services\BetaTransferVerification;
 use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
+use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
+use Illuminate\Support\Facades\URL;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -157,7 +161,7 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'review', 'currency_code' => 'EUR']);
         try {
             $operations->create($preparation, $this->intent, self::CREDENTIALS);
-            $this->fail('Unaccepted checkout was enabled.');
+            $this->fail('Disabled provider opened checkout.');
         } catch (LogicException) {
             Http::assertSentCount(1);
         }
@@ -380,5 +384,39 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->notify()->assertStatus(503);
         $this->assertDatabaseHas(self::TABLE, ['status' => 'create_unknown', 'payment_id' => null]);
         $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_live_player_checkout_and_credit_work_without_admin_test_invoice(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        config(['donation-payments.checkout_enabled' => true, 'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        URL::forceRootUrl('https://cms.test');
+        URL::forceScheme('https');
+        app(DonationRates::class)->saveRate('EUR', '10.28', true, $owner);
+        app(DonationProviderSettings::class)->save($owner, 'betatransfer', true, 'live', ['EUR'], self::CREDENTIALS);
+        $this->assertTrue(app(DonationLiveActivation::class)->openForPlayers($owner));
+        $user = User::factory()->create();
+        $order = app(DonationOrders::class)->createDraft($user, 'EUR', 1, (string) Str::uuid());
+        $this->intent = new PaymentIntent($order->order_uuid, 1, 'EUR', 1028, 2,
+            route('payments.betatransfer.notify'), route('modules.donations.orders.show', ['orderUuid' => $order->order_uuid]));
+        $preparations = app(DonationPaymentPreparations::class);
+        $preparations->prepare($user, $order->order_uuid, 'betatransfer');
+        $checkout = app(DonationPaymentCheckout::class);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        Http::fake([
+            self::API.'payment*' => Http::response(['status' => 'success', 'id' => self::ID,
+                'orderId' => BetaTransferInvoiceApi::reference($order->order_uuid), 'url' => self::URL]),
+            self::API.'info*' => Http::sequence()->push($this->info())->push($this->paidInfo()),
+        ]);
+        $this->assertSame(self::URL, $checkout->build($user, $order)->redirectUrl);
+        $this->assertSame(self::URL, $checkout->build($user, $order)->redirectUrl);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'currency_code' => 'EUR']);
+        $this->assertDatabaseCount('module_donation_betatransfer_admin_tests', 0);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(3);
     }
 }

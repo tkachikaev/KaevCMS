@@ -46,6 +46,7 @@ final class AdminDonationProviderController extends Controller
         $primepayments = collect($providers)->firstWhere('code', 'primepayments');
         $pally = collect($providers)->firstWhere('code', 'pally');
         $antilopay = collect($providers)->firstWhere('code', 'antilopay');
+        $betaTransfer = collect($providers)->firstWhere('code', 'betatransfer');
 
         return view($view, [
             'adminPath' => $paths->path(),
@@ -61,6 +62,8 @@ final class AdminDonationProviderController extends Controller
                 && $settings->localDiagnostic('pally')['state'] === 'local_ok',
             'antilopayAccepting' => is_array($antilopay) && $antilopay['enabled'] && DonationPaymentCheckout::enabled()
                 && $settings->localDiagnostic('antilopay')['state'] === 'local_ok',
+            'betaTransferAccepting' => is_array($betaTransfer) && $betaTransfer['enabled'] && DonationPaymentCheckout::enabled()
+                && $settings->localDiagnostic('betatransfer')['state'] === 'local_ok',
         ]);
     }
 
@@ -399,7 +402,7 @@ final class AdminDonationProviderController extends Controller
                 default => 'provider_invalid_config',
             } : ($providerCode === 'betatransfer' ? match ($error->getMessage()) {
                 'Reconcile outstanding BetaTransfer invoices before changing credentials.' => 'betatransfer_credentials_pending',
-                'BetaTransfer checkout is not implemented.' => 'betatransfer_checkout_unavailable',
+                'BetaTransfer checkout prerequisites are unavailable.' => 'provider_not_ready',
                 'BetaTransfer replacement API secret could not be verified.' => 'betatransfer_credentials_recovery_failed',
                 default => 'provider_invalid_config',
             } : ($providerCode === 'antilopay' ? match ($error->getMessage()) {

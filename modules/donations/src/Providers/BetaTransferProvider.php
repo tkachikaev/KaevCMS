@@ -15,7 +15,7 @@ use KaevCMS\Modules\Donations\Services\BetaTransferVerification;
 use KaevCMS\Modules\Donations\Services\DonationCurrencyRegistry;
 use LogicException;
 
-/** Deferred hosted checkout; activation remains closed until acceptance. */
+/** Deferred hosted checkout with optional administrator diagnostics. */
 final class BetaTransferProvider implements DeferredCheckoutProvider
 {
     public function code(): string

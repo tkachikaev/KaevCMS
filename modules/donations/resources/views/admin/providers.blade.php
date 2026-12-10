@@ -20,7 +20,7 @@
                 'betatransfer' => __('module-donations::messages.betatransfer_description'),
                 default => null,
             },
-            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['code'] !== 'betatransfer' && $provider['enabled'] && ($provider['code'] !== 'antilopay' || $antilopayAccepting) && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && ($provider['code'] !== 'pally' || $pallyAccepting)),
+            'accepting' => $provider['code'] === 'yoomoney' ? $yoomoneyAccepting : ($provider['enabled'] && ($provider['code'] !== 'betatransfer' || $betaTransferAccepting) && ($provider['code'] !== 'antilopay' || $antilopayAccepting) && ($provider['code'] !== 'enot' || $enotAccepting) && ($provider['code'] !== 'lava' || $lavaAccepting) && ($provider['code'] !== 'primepayments' || $primepaymentsAccepting) && ($provider['code'] !== 'pally' || $pallyAccepting)),
             'settingsUrl' => route('admin.module-pages.donations.providers.show', ['adminPath' => $adminPath, 'providerCode' => $provider['code']]),
         ])
     @empty

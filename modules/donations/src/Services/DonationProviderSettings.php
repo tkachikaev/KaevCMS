@@ -170,9 +170,6 @@ final class DonationProviderSettings
             throw new InvalidArgumentException('Configure PayPal in its dedicated administration page.');
         }
         $driver = $this->registry->get($code);
-        if ($code === 'betatransfer' && $enabled) {
-            throw new InvalidArgumentException('BetaTransfer checkout is not implemented.');
-        }
         if (! in_array($mode, ['test', 'live'], true) || ($mode === 'test' && ! $driver->supportsTestMode())) {
             throw new InvalidArgumentException('Unsupported provider mode.');
         }
@@ -513,6 +510,9 @@ final class DonationProviderSettings
                     ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'underpaid', 'overpaid', 'reversal_pending'])->exists()) {
                 throw new InvalidArgumentException('Reconcile outstanding Pally tests before changing credentials.');
             }
+            if ($code === 'betatransfer' && $enabled && ! $this->betaTransferCheckoutReady()) {
+                throw new InvalidArgumentException('BetaTransfer checkout prerequisites are unavailable.');
+            }
             if ($code === 'antilopay' && $enabled && ! $this->antilopayCheckoutReady()) {
                 throw new InvalidArgumentException('Antilopay checkout prerequisites are unavailable.');
             }
@@ -638,7 +638,8 @@ final class DonationProviderSettings
             }
             if (($code === 'enot' && ! $this->enotCheckoutReady()) || ($code === 'lava' && ! $this->lavaCheckoutReady())
                 || ($code === 'primepayments' && ! $this->primePaymentsCheckoutReady()) || ($code === 'pally' && ! $this->pallyCheckoutReady())
-                || ($code === 'antilopay' && ! $this->antilopayCheckoutReady())) {
+                || ($code === 'antilopay' && ! $this->antilopayCheckoutReady())
+                || ($code === 'betatransfer' && ! $this->betaTransferCheckoutReady())) {
                 return ['state' => 'invalid', 'matched_currencies' => []];
             }
             $credentials = $this->readCredentials($row);
@@ -672,7 +673,7 @@ final class DonationProviderSettings
                 return ['state' => 'no_active_rate', 'matched_currencies' => []];
             }
 
-            return ['state' => $row->enabled && $code !== 'betatransfer' ? 'local_ok' : 'disabled', 'matched_currencies' => $matched];
+            return ['state' => $row->enabled ? 'local_ok' : 'disabled', 'matched_currencies' => $matched];
         } catch (Throwable) {
             return ['state' => 'invalid', 'matched_currencies' => []];
         }
@@ -773,6 +774,21 @@ final class DonationProviderSettings
                     })->exists());
     }
 
+    private function betaTransferCheckoutReady(): bool
+    {
+        try {
+            // Same local prerequisites as other deferred providers.
+            // No connection probe, diagnostic invoice or successful payment required.
+            return Schema::hasTable('module_donation_betatransfer_attempts')
+                && Schema::hasColumns('module_donation_betatransfer_attempts', ['reference_confirmed', 'reported_currency_code', 'evidence_revision'])
+                && (app()->environment('testing') || (app()->environment('production')
+                    && config('app.debug') === false && config('database.default') === 'mysql'
+                    && is_string(config('app.url')) && str_starts_with(config('app.url'), 'https://')));
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     private function antilopayCheckoutReady(): bool
     {
         try {
@@ -790,7 +806,7 @@ final class DonationProviderSettings
     /** Live-ready provider is never inferred from a currency alone. */
     public function isAvailableForLivePayment(string $code, string $currencyCode): bool
     {
-        if ($code === 'betatransfer') {
+        if ($code === 'betatransfer' && ! $this->betaTransferCheckoutReady()) {
             return false;
         }
         if ($code === 'antilopay' && ! $this->antilopayCheckoutReady()) {

@@ -39,7 +39,7 @@ final class DonationBetaTransferSettingsTest extends TestCase
         app(DonationRates::class)->saveRate('RUB', '10', true, $this->owner);
     }
 
-    public function test_credentials_are_encrypted_and_a1_cannot_enable_checkout(): void
+    public function test_credentials_are_encrypted_and_checkout_can_be_enabled_without_diagnostics(): void
     {
         $this->get('/admin/extensions/donations/providers')->assertOk()->assertSee('BetaTransfer');
         $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => self::CREDENTIALS])
@@ -54,10 +54,18 @@ final class DonationBetaTransferSettingsTest extends TestCase
         $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB'], 'credentials' => ['api_key' => '', 'api_secret' => '']])
             ->assertSessionHasNoErrors();
         $this->assertSame(self::CREDENTIALS, $settings->credentialsForDriver('betatransfer'));
-        $this->put(self::PATH, ['enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasErrors('provider');
+        config(['donation-payments.checkout_enabled' => true, 'donation-payments.callbacks_enabled' => true,
+            'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        $this->put(self::PATH, ['enabled' => '1', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasNoErrors();
+        $this->assertTrue($settings->isAvailableForLivePayment('betatransfer', 'RUB'));
+        $this->assertSame('local_ok', $settings->localDiagnostic('betatransfer')['state']);
+        $this->assertContains('betatransfer', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
+        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'betatransfer', 'enabled' => true]);
+        $this->assertDatabaseCount('module_donation_betatransfer_admin_tests', 0);
+        $this->get(self::PATH)->assertOk()->assertSee('data-status="live"', false);
+        $this->put(self::PATH, ['enabled' => '0', 'mode' => 'live', 'currency_codes' => ['RUB']])->assertSessionHasNoErrors();
         $this->assertFalse($settings->isAvailableForLivePayment('betatransfer', 'RUB'));
         $this->assertNotContains('betatransfer', array_column(app(DonationPaymentPreparations::class)->available('RUB'), 'code'));
-        $this->assertDatabaseHas('module_donation_provider_settings', ['provider_code' => 'betatransfer', 'enabled' => false]);
         Http::assertNothingSent();
     }
 
