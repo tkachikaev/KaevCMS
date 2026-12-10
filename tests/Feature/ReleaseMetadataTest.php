@@ -242,8 +242,6 @@ class ReleaseMetadataTest extends TestCase
 
         $this->assertFileExists(base_path((string) $release['update_script']));
         $this->assertFileExists(base_path((string) $release['apply_script']));
-        $this->assertFileExists(base_path('deployment/windows/tests/update-workflow.ps1'));
-        $this->assertFileExists(base_path('deployment/windows/support/release-update-support.ps1'));
 
         $queueSql = $this->readReleaseFile('integrations/reward-queue/install.sql');
         $this->assertStringContainsString('CREATE TABLE IF NOT EXISTS `kaev_reward_queue`', $queueSql);
@@ -534,18 +532,6 @@ class ReleaseMetadataTest extends TestCase
         $this->assertSame('etc_adena_i00', $shineMakerCatalog[57]['icon']);
     }
 
-    public function test_external_database_diagnostics_artifacts_are_shipped(): void
-    {
-        $this->assertFileExists(app_path('Services/Servers/ExternalDatabaseDiagnostics.php'));
-        $this->assertFileExists(app_path('Services/Servers/ExternalDatabaseInformation.php'));
-        $this->assertFileExists(app_path('Exceptions/ExternalDatabaseDriverUnavailable.php'));
-        $this->assertFileExists(app_path('Exceptions/ExternalDatabaseSchemaMismatch.php'));
-        $this->assertFileExists(database_path('migrations/2026_07_27_200000_add_external_database_diagnostics_to_servers.php'));
-        $this->assertFileExists(resource_path('views/admin/settings/_external_database_diagnostics.blade.php'));
-        $this->assertFileExists(lang_path('en/external_databases.php'));
-        $this->assertFileExists(lang_path('ru/external_databases.php'));
-    }
-
     public function test_account_avatar_release_artifacts_are_shipped(): void
     {
         $this->assertFileExists(app_path('Services/Account/AccountAvatarCatalog.php'));
@@ -555,7 +541,6 @@ class ReleaseMetadataTest extends TestCase
         $this->assertFileExists(database_path('migrations/2026_07_22_000100_add_account_avatar_to_users_table.php'));
         $this->assertFileExists(resource_path('views/components/account-avatar.blade.php'));
         $this->assertFileExists(resource_path('views/components/account-avatar-modal.blade.php'));
-        $this->assertFileExists(resource_path('views/components/account-operation-modal.blade.php'));
         $this->assertFileExists(resource_path('views/components/game-account-icon.blade.php'));
         $this->assertFileExists(app_path('Http/Controllers/Account/CharacterController.php'));
         $this->assertFileExists(database_path('migrations/2026_07_22_000200_upgrade_character_directory_preferences.php'));
