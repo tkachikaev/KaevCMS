@@ -155,8 +155,8 @@ final class AntilopayAdminTests
     }
 
     /** Called only by AntilopayVerification after raw-body RSA verification.
-     * @param array<string,mixed> $data
-     * @param array<string,string> $credentials
+     * @param  array<string,mixed>  $data
+     * @param  array<string,string>  $credentials
      */
     public function receive(array $data, array $credentials): string
     {
@@ -182,7 +182,7 @@ final class AntilopayAdminTests
     }
 
     /** @param array{id:string,paymentId:string,status:string,amountMinor:int} $notice
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function receiveRefund(string $reference, array $notice, array $credentials): string
     {
@@ -217,7 +217,7 @@ final class AntilopayAdminTests
     }
 
     /** @param array<string,string> $credentials
-     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $notice
+     * @param  array{id:string,paymentId:string,status:string,amountMinor:int}|null  $notice
      */
     private function check(stdClass $test, array $credentials, ?string $notificationId = null, ?string $notificationStatus = null, ?array $notice = null): void
     {
@@ -339,7 +339,7 @@ final class AntilopayAdminTests
     }
 
     /** @param array<string,string> $credentials
-     * @param list<string> $holds
+     * @param  list<string>  $holds
      */
     private function record(stdClass $test, array $credentials, string $id, ?string $url, string $state, array $holds, ?string $webhook): void
     {

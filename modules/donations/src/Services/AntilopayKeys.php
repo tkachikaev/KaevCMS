@@ -66,7 +66,7 @@ final class AntilopayKeys
             throw new InvalidArgumentException('Invalid Antilopay RSA key encoding.');
         }
 
-        return "-----BEGIN ".$label."-----\n".chunk_split($base64, 64, "\n")."-----END ".$label."-----\n";
+        return '-----BEGIN '.$label."-----\n".chunk_split($base64, 64, "\n").'-----END '.$label."-----\n";
     }
 
     public static function sign(string $body, string $privateKey): string

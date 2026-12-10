@@ -33,7 +33,8 @@ final class AntilopayInvoiceApi
     /**
      * Called only after committing a durable Create claim. The CMS account email
      * is the minimum required customer contact; no extra profile data is sent.
-     * @param array<string,string> $credentials
+     *
+     * @param  array<string,string>  $credentials
      * @return array{id:string,url:?string}
      */
     public function createInvoice(PaymentIntent $intent, array $credentials, string $email): array
@@ -68,7 +69,8 @@ final class AntilopayInvoiceApi
     /**
      * Independently authenticated, read-only status by immutable order ID. This
      * also recovers a missing provider ID; project scope is in the signed request.
-     * @param array<string,string> $credentials
+     *
+     * @param  array<string,string>  $credentials
      * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>}
      */
     public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null): array

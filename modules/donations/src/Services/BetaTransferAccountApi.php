@@ -77,7 +77,7 @@ final class BetaTransferAccountApi
      * The documented response example is a single method object; the
      * endpoint description also permits a list of method objects.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return list<string>
      */
     public function availableOrderCurrencies(array $credentials): array
@@ -128,6 +128,7 @@ final class BetaTransferAccountApi
             $type = strtolower($method['type']);
             if (in_array($type, ['withdrawal', 'withdraw', 'payout'], true)) {
                 $recognizedTypes++;
+
                 continue;
             }
             if (! in_array($type, ['deposit', 'payment', 'payin', 'refill'], true)) {

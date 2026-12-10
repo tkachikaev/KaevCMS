@@ -57,6 +57,7 @@ final class PallyVerification
             }
             $data[$key] = $value;
         }
+
         return $data;
     }
 
@@ -225,7 +226,7 @@ final class PallyVerification
     }
 
     /**
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{DonationOrder,DonationPaymentPreparation,stdClass,PaymentIntent}
      */
     private function terms(string $reference, array $credentials, bool $allowUnknown = false): array

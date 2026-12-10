@@ -173,7 +173,7 @@ final class PallyAdminTests
     }
 
     /** @param array<string,string> $data
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function receive(array $data, array $credentials): string
     {
@@ -204,7 +204,7 @@ final class PallyAdminTests
     }
 
     /** @param array<string,string> $data
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function receiveDispute(array $data, array $credentials): string
     {

@@ -9,9 +9,9 @@ use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationGameExchangeControll
 use KaevCMS\Modules\Donations\Http\Controllers\AdminDonationProviderController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminEnotTestController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminLavaController;
+use KaevCMS\Modules\Donations\Http\Controllers\AdminPallyController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminPayPalController;
 use KaevCMS\Modules\Donations\Http\Controllers\AdminPrimePaymentsController;
-use KaevCMS\Modules\Donations\Http\Controllers\AdminPallyController;
 
 Route::get('/', [AdminDonationController::class, 'index'])->name('index');
 Route::get('/bonuses', [AdminDonationBonusController::class, 'index'])->name('bonuses.index');

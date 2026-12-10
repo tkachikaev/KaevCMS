@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Services\Admin\AdminPathSettings;
 use App\Support\Modules\ModuleAdminAuthorizer;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use KaevCMS\Modules\Donations\Services\BetaTransferAccountApi;
@@ -81,7 +82,7 @@ final class AdminBetaTransferController extends Controller
         $page = max(1, min(10000, $request->integer('test_page', 1)));
         try {
             $tests->refresh($admin, $reference);
-        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+        } catch (AuthorizationException) {
             abort(403);
         } catch (Throwable) {
             return $this->testRedirect($page)->withErrors(['betatransfer_test' => __('module-donations::messages.betatransfer_test_failed')]);

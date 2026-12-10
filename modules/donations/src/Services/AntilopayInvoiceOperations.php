@@ -3,6 +3,7 @@
 namespace KaevCMS\Modules\Donations\Services;
 
 use App\Models\User;
+use App\Services\AuditLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
@@ -207,8 +208,9 @@ final class AntilopayInvoiceOperations
     /**
      * Reconcile a committed attempt by project and CMS order ID. Never Create.
      * Called by the authenticated A3/A4 verification path, not by player GETs.
-     * @param array<string,string> $credentials
-     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $refundNotice
+     *
+     * @param  array<string,string>  $credentials
+     * @param  array{id:string,paymentId:string,status:string,amountMinor:int}|null  $refundNotice
      * @return array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>,localStatus:string}
      */
     public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $notificationId = null, bool $reversalNotice = false, ?array $refundNotice = null): array
@@ -247,9 +249,10 @@ final class AntilopayInvoiceOperations
 
     /**
      * Update only attempt evidence; no wallet credits or order settlement here.
-     * @param array<string,string> $credentials
-     * @param array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>} $remote
-     * @param list<string> $holds
+     *
+     * @param  array<string,string>  $credentials
+     * @param  array{id:string,url:?string,status:string,originalMinor:int,amountMinor:int,feeMinor:?int,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>}  $remote
+     * @param  list<string>  $holds
      */
     private function recordStatus(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, array $remote, ?string $url, string $expectedStatus, ?string $expectedId, int $revision, array $holds): string
     {
@@ -316,7 +319,7 @@ final class AntilopayInvoiceOperations
                     ->update(['status' => 'review', 'review_reason' => 'antilopay_refund_notified', 'updated_at' => now()]);
             }
             if ($row->status !== $state || $row->payment_id === null) {
-                if (app(\App\Services\AuditLogger::class)->system('module', 'donations.antilopay_'.$state, 'donation-order', [
+                if (app(AuditLogger::class)->system('module', 'donations.antilopay_'.$state, 'donation-order', [
                     'order_uuid' => $order->order_uuid, 'payment_id' => $remote['id'],
                 ]) === null) {
                     throw new RuntimeException('Unable to audit Antilopay evidence.');
@@ -363,7 +366,7 @@ final class AntilopayInvoiceOperations
                 'status' => $row->status, 'reversal_holds' => $row->reversal_holds,
                 'evidence_revision' => $row->evidence_revision, 'updated_at' => now(),
             ]);
-            if (app(\App\Services\AuditLogger::class)->system('module', 'donations.antilopay_reversal_pending', 'donation-order', [
+            if (app(AuditLogger::class)->system('module', 'donations.antilopay_reversal_pending', 'donation-order', [
                 'order_uuid' => $order->order_uuid, 'payment_id' => $row->payment_id, 'hold' => $key,
             ]) === null) {
                 throw new RuntimeException('Unable to audit Antilopay reversal notice.');

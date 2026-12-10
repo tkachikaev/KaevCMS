@@ -117,7 +117,7 @@ final class BetaTransferInvoiceApi
      * unrelated optional fields or card information; sign in the documented
      * order (amount, currency, optional system, orderId, callback, returns).
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:string,url:?string}
      */
     public function createInvoice(PaymentIntent $intent, array $credentials): array
@@ -145,7 +145,7 @@ final class BetaTransferInvoiceApi
      * Retain reported amounts, never mistake merchant balanceAmount for the
      * immutable order total or authorize Wallet credit in this layer.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:string,status:string,amountMinor:?int,paidMinor:?int,orderMinor:?int,referenceConfirmed:bool,reportedCurrency:string,rawAmount:string,rawPaid:?string,rawOrder:?string}
      */
     public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null, bool $knownLocalId = false): array
@@ -206,7 +206,7 @@ final class BetaTransferInvoiceApi
     }
 
     /** @param array<string,string> $credentials
-     * @param array<string,string> $params
+     * @param  array<string,string>  $params
      * @return array<string,mixed>
      */
     private function request(string $operation, array $credentials, array $params): array

@@ -74,7 +74,7 @@ final class PrimePaymentsVerification
     }
 
     /** @param array<string,string> $data
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public static function assertSignature(array $data, array $credentials): void
     {
@@ -149,7 +149,7 @@ final class PrimePaymentsVerification
         if ($data['action'] === 'order_payed') {
             $parts = explode('.', $data['sum'], 2);
             if (($data['currency'] ?? '') !== $order->currency_code
-                || $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0') !== $this->money->format($order->total_minor, 2)) {
+                || $this->money->format($order->total_minor, 2) !== $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0')) {
                 throw new InvalidArgumentException('PrimePayments notification terms mismatch.');
             }
         }

@@ -166,8 +166,8 @@ final class BetaTransferAdminTests
     }
 
     /** Only called after authenticating the callback signature.
-     * @param array<string,string> $data
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $data
+     * @param  array<string,string>  $credentials
      */
     public function receive(array $data, array $credentials): string
     {

@@ -3,6 +3,7 @@
 namespace KaevCMS\Modules\Donations\Services;
 
 use App\Services\AuditLogger;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
@@ -20,7 +21,7 @@ final class AntilopayRefundInbox
     ) {}
 
     /** @param array<string,mixed> $event
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function rememberPaymentHints(array $event, array $credentials): void
     {
@@ -54,7 +55,7 @@ final class AntilopayRefundInbox
     }
 
     /** @param array{id:string,paymentId:string,status:string,amountMinor:int} $notice
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function remember(array $notice, array $credentials): void
     {
@@ -62,7 +63,7 @@ final class AntilopayRefundInbox
     }
 
     /** @param list<array{id:string,paymentId:string,status:string,amountMinor:int}> $notices
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     private function rememberMany(array $notices, array $credentials): void
     {
@@ -108,8 +109,9 @@ final class AntilopayRefundInbox
      * Called only after independently checking the original payment. A missing
      * refund list is not proof of failure; refund/check must bind the same ID,
      * payment and amount. Conflicting explicit list entries retain the hold.
-     * @param array{id:string,status:string,refunds:array<string,array{id:string,status:string,amountMinor:int}>} $remote
-     * @param array<string,string> $credentials
+     *
+     * @param  array{id:string,status:string,refunds:array<string,array{id:string,status:string,amountMinor:int}>}  $remote
+     * @param  array<string,string>  $credentials
      */
     public function reconcile(array $remote, array $credentials, ?string $preferredId = null): void
     {
@@ -198,12 +200,12 @@ final class AntilopayRefundInbox
         };
     }
 
-    private function identity(string $project, string $payment, string $refund): \Illuminate\Database\Query\Builder
+    private function identity(string $project, string $payment, string $refund): Builder
     {
         return DB::table(self::TABLE)->where('identity_hash', $this->identityHash($project, $payment, $refund));
     }
 
-    private function payment(string $project, string $payment): \Illuminate\Database\Query\Builder
+    private function payment(string $project, string $payment): Builder
     {
         return DB::table(self::TABLE)->where('payment_scope', $this->paymentHash($project, $payment));
     }

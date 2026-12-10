@@ -65,7 +65,7 @@ final class DonationPallyAdminTest extends TestCase
     }
 
     /**
-     * @param array<string,mixed> $changes
+     * @param  array<string,mixed>  $changes
      * @return array<string,mixed>
      */
     private function payment(array $changes = []): array

@@ -71,10 +71,10 @@ final class AntilopayReversalEvidence
     }
 
     /**
-     * @param array{id:string,status:string,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>} $remote
-     * @param list<string> $holds
-     * @param array<string,string> $credentials
-     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $notice
+     * @param  array{id:string,status:string,reversal:string,refundsChecked:bool,refunds:array<string,array{id:string,status:string,amountMinor:int}>}  $remote
+     * @param  list<string>  $holds
+     * @param  array<string,string>  $credentials
+     * @param  array{id:string,paymentId:string,status:string,amountMinor:int}|null  $notice
      * @return array{reversal:string,holds:list<string>}
      */
     public function resolve(array $remote, array $holds, array $credentials, ?array $notice = null): array

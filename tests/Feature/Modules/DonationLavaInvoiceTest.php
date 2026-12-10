@@ -273,6 +273,7 @@ final class DonationLavaInvoiceTest extends TestCase
             'type' => 1,
             'credited' => '9.00',
         ], $overrides), JSON_THROW_ON_ERROR);
+
         // Sign exactly the bytes sent, not a re-encoded/sorted copy.
         return $this->call('POST', '/payments/lava/notify', [], [], [], [
             'CONTENT_TYPE' => 'application/json',

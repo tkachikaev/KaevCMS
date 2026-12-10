@@ -10,8 +10,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
-use KaevCMS\Modules\Donations\Services\PrimePaymentsProjectApi;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsAdminTests;
+use KaevCMS\Modules\Donations\Services\PrimePaymentsProjectApi;
 use Throwable;
 
 final class AdminPrimePaymentsController extends Controller

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use Tests\Concerns\RefreshDonationIntegrationDatabase;
@@ -64,12 +65,12 @@ final class DonationBetaTransferAdminTest extends TestCase
             'balanceAmount' => '123.456', 'status' => $status];
     }
 
-    private function start(string $currency = 'EUR', string $amount = '10.28'): \Illuminate\Testing\TestResponse
+    private function start(string $currency = 'EUR', string $amount = '10.28'): TestResponse
     {
         return $this->post(self::PATH.'/test', ['request_key' => $this->key, 'currency' => $currency, 'amount' => $amount]);
     }
 
-    private function notify(string $currency = 'EUR', string $amount = '10.28'): \Illuminate\Testing\TestResponse
+    private function notify(string $currency = 'EUR', string $amount = '10.28'): TestResponse
     {
         $body = http_build_query(['id' => self::ID, 'orderId' => $this->reference, 'amount' => $amount,
             'orderAmount' => $amount, 'currency' => $currency, 'sign' => md5($amount.$this->reference.self::CREDENTIALS['api_secret'])]);

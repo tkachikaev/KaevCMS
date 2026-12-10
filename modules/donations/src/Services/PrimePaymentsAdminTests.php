@@ -175,7 +175,7 @@ final class PrimePaymentsAdminTests
         if ($paid) {
             $parts = explode('.', $data['sum'], 2);
             if (($data['currency'] ?? '') !== ($test->currency_code ?? 'RUB')
-                || $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0') !== $this->money->format((int) $test->amount_minor, 2)) {
+                || $this->money->format((int) $test->amount_minor, 2) !== $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0')) {
                 throw new InvalidArgumentException('PrimePayments test amount or currency mismatch.');
             }
         }

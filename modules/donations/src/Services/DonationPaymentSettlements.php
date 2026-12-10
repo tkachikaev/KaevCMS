@@ -8,6 +8,7 @@ use App\Services\AuditLogger;
 use App\Services\Wallet\WalletSource;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use KaevCMS\Modules\Donations\Contracts\RoutablePaymentProvider;
@@ -250,7 +251,7 @@ final class DonationPaymentSettlements
     }
 
     /** Called only by the authenticated PrimePayments merchant API verifier.
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     public function recordVerifiedPrimePayments(VerifiedPayment $payment, array $credentials, bool $apiCurrencyConfirmed): string
     {
@@ -313,9 +314,9 @@ final class DonationPaymentSettlements
     }
 
     /** @param array<string,string>|null $primePaymentsCredentials
-     * @param array<string,string>|null $pallyCredentials
-     * @param array<string,string>|null $antilopayCredentials
-     * @param array<string,string>|null $betaTransferCredentials
+     * @param  array<string,string>|null  $pallyCredentials
+     * @param  array<string,string>|null  $antilopayCredentials
+     * @param  array<string,string>|null  $betaTransferCredentials
      */
     private function record(DonationPaymentPreparation $initialPreparation, VerifiedPayment $verified, string $rawBody, ?array $primePaymentsCredentials = null, bool $primePaymentsApiCurrencyConfirmed = false, ?array $pallyCredentials = null, ?string $pallyBillId = null, bool $pallyReleaseHold = false, ?array $antilopayCredentials = null, ?array $betaTransferCredentials = null): string
     {
@@ -418,7 +419,7 @@ final class DonationPaymentSettlements
                     || $this->providerSettings->credentialsForDriver('betatransfer') !== $betaTransferCredentials
                     || $attempt === null || $attempt->merchant_key_hash !== hash('sha256', $betaTransferCredentials['api_key'])
                     || $attempt->payment_id !== $verified->providerPaymentId || ! BetaTransferInvoiceApi::validId($verified->providerPaymentId)
-                    || (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+                    || (Schema::hasTable('module_donation_betatransfer_admin_tests')
                         && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $verified->providerPaymentId)->exists())
                     || $attempt->order_uuid !== $order->order_uuid || $attempt->merchant_reference !== $preparation->provider_label
                     || $preparation->mode !== 'live' || $preparation->checkout_method !== 'GET'

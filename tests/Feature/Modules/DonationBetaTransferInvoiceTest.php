@@ -10,19 +10,19 @@ use App\Support\Modules\ModuleRuntime;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceApi;
 use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\BetaTransferVerification;
-use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
-use Illuminate\Testing\TestResponse;
-use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationLiveActivation;
-use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationPaymentCheckout;
-use Illuminate\Support\Facades\URL;
+use KaevCMS\Modules\Donations\Services\DonationPaymentPreparations;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -91,7 +91,7 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $api = app(BetaTransferInvoiceApi::class);
         $this->assertSame(['id' => self::ID, 'url' => self::URL], $api->createInvoice($this->intent, self::CREDENTIALS));
         $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0, 'orderMinor' => null,
-                'referenceConfirmed' => true, 'reportedCurrency' => 'EUR', 'rawAmount' => '10.28', 'rawPaid' => '0.00', 'rawOrder' => null],
+            'referenceConfirmed' => true, 'reportedCurrency' => 'EUR', 'rawAmount' => '10.28', 'rawPaid' => '0.00', 'rawOrder' => null],
             $api->lookup($this->intent, self::CREDENTIALS, self::ID));
         Http::assertSentCount(2);
     }

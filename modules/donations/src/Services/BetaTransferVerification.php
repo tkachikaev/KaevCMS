@@ -10,6 +10,7 @@ use KaevCMS\Modules\Donations\Data\ProviderCallback;
 use KaevCMS\Modules\Donations\Data\VerifiedPayment;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
+use KaevCMS\Modules\Donations\Providers\BetaTransferProvider;
 use LogicException;
 use RuntimeException;
 
@@ -58,7 +59,7 @@ final class BetaTransferVerification
     {
         $data = self::payload($callback);
         $credentials = $this->settings->credentialsForDriver('betatransfer');
-        app(\KaevCMS\Modules\Donations\Providers\BetaTransferProvider::class)->assertConfiguration($credentials, 'live');
+        app(BetaTransferProvider::class)->assertConfiguration($credentials, 'live');
         if (! hash_equals(md5($data['amount'].$data['orderId'].$credentials['api_secret']), strtolower($data['sign']))) {
             throw new InvalidArgumentException('Invalid BetaTransfer callback signature.');
         }

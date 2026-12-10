@@ -123,7 +123,7 @@ final class AntilopayVerification
     }
 
     /** @param array<string,string> $credentials
-     * @param array{id:string,paymentId:string,status:string,amountMinor:int}|null $refundNotice
+     * @param  array{id:string,paymentId:string,status:string,amountMinor:int}|null  $refundNotice
      */
     private function reconcile(DonationOrder $order, DonationPaymentPreparation $prepared, PaymentIntent $intent,
         array $credentials, ?string $expectedId = null, ?string $notificationStatus = null, ?array $refundNotice = null): string
@@ -153,7 +153,7 @@ final class AntilopayVerification
     }
 
     /** @param array<string,mixed> $event
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      */
     private function receiveRefund(array $event, array $credentials): string
     {

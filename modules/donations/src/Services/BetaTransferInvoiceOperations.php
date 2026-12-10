@@ -7,7 +7,9 @@ use App\Models\Admin;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use KaevCMS\Modules\Donations\Data\PaymentCheckout;
 use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
@@ -83,7 +85,7 @@ final class BetaTransferInvoiceOperations
         DB::transaction(function () use ($claim, $invoice, $credentials): void {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             if ($this->settings->credentialsForDriver('betatransfer') !== $credentials
-                || (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+                || (Schema::hasTable('module_donation_betatransfer_admin_tests')
                     && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $invoice['id'])->exists())
                 || DB::table(self::TABLE)->where('id', $claim->id)->where('status', 'creating')->update([
                     'payment_id' => $invoice['id'], 'checkout_url' => $invoice['url'],
@@ -105,7 +107,7 @@ final class BetaTransferInvoiceOperations
      * Lookup by the original merchant reference when Create was uncertain;
      * otherwise by the saved provider ID. Never Create during recovery.
      *
-     * @param array<string,string> $credentials
+     * @param  array<string,string>  $credentials
      * @return array{id:string,status:string,amountMinor:?int,paidMinor:?int,orderMinor:?int,referenceConfirmed:bool,reportedCurrency:string,rawAmount:string,rawPaid:?string,rawOrder:?string,localStatus:string}
      */
     public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $expectedId = null, ?int $signedAmount = null): array
@@ -131,7 +133,7 @@ final class BetaTransferInvoiceOperations
             $this->assertTerms($lockedOrder, $prepared, $intent, $credentials);
             $row = DB::table(self::TABLE)->where('id', $attempt->id)->lockForUpdate()->firstOrFail();
             $this->assertAttempt($row, $intent, $credentials);
-            if (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+            if (Schema::hasTable('module_donation_betatransfer_admin_tests')
                 && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $remote['id'])->exists()) {
                 throw new RuntimeException('BetaTransfer diagnostic payment cannot settle a player order.');
             }
@@ -204,7 +206,7 @@ final class BetaTransferInvoiceOperations
         $current = auth('admin')->user();
         if (! $current instanceof Admin || (int) $current->getKey() !== (int) $admin->getKey()
             || ! $admin->is_active || ! in_array($admin->role, [AdminRole::Owner, AdminRole::Administrator], true)) {
-            throw new \Illuminate\Auth\Access\AuthorizationException;
+            throw new AuthorizationException;
         }
         $note = trim($note);
         if ($note === '' || mb_strlen($note) > 1000 || $revision < 0) {

@@ -148,6 +148,7 @@ final class PrimePaymentsInvoiceApi
             return false;
         }
         $parts = parse_url($url);
+
         // Current documented form is under /API/v2/; other paths require live contract review.
         return is_array($parts) && ($parts['scheme'] ?? null) === 'https'
             && ($parts['host'] ?? null) === 'pay.primepayments.io'

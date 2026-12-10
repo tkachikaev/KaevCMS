@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Services\Admin\AdminPathSettings;
 use App\Support\Modules\ModuleAdminAuthorizer;
+use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use InvalidArgumentException;
+use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Http\Requests\SaveDonationCurrencyRateRequest;
 use KaevCMS\Modules\Donations\Http\Requests\SaveDonationWorkspaceRequest;
 use KaevCMS\Modules\Donations\Http\Requests\UpdateDonationLimitsRequest;
@@ -21,6 +24,7 @@ use KaevCMS\Modules\Donations\Http\Requests\UpdateDonationSettingsRequest;
 use KaevCMS\Modules\Donations\Models\DonationOrder;
 use KaevCMS\Modules\Donations\Models\PayPalAttempt;
 use KaevCMS\Modules\Donations\Services\AntilopayVerification;
+use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations;
 use KaevCMS\Modules\Donations\Services\BetaTransferVerification;
 use KaevCMS\Modules\Donations\Services\DonationCurrencyRegistry;
 use KaevCMS\Modules\Donations\Services\DonationMoney;
@@ -31,10 +35,9 @@ use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\DonationWorkspace;
 use KaevCMS\Modules\Donations\Services\EnotPaymentVerification;
 use KaevCMS\Modules\Donations\Services\LavaPaymentVerification;
-use KaevCMS\Modules\Donations\Exceptions\PrimePaymentsApiException;
 use KaevCMS\Modules\Donations\Services\PallyVerification;
-use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use KaevCMS\Modules\Donations\Services\PayPalManualReconciliation;
+use KaevCMS\Modules\Donations\Services\PrimePaymentsVerification;
 use LogicException;
 
 final class AdminDonationController extends Controller
@@ -177,7 +180,7 @@ final class AdminDonationController extends Controller
             ? DB::table('module_donation_enot_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $lavaAttempt = Schema::hasTable('module_donation_lava_attempts')
             && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
-            ->where('provider_code', 'lava')->exists()
+                ->where('provider_code', 'lava')->exists()
             ? DB::table('module_donation_lava_attempts')->where('order_uuid', $orderUuid)->first() : null;
         $primepaymentsAttempt = Schema::hasTable('module_donation_primepayments_attempts')
             && DB::table('module_donation_payment_preparations')->where('order_id', $order->id)
@@ -222,14 +225,14 @@ final class AdminDonationController extends Controller
             'canNoteBetaTransfer' => $betaTransferAttempt !== null && $betaTransferAttempt->status === 'review'
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.betatransfer.review', 'POST', $admin),
             'canRecoverBetaTransfer' => $betaTransferAttempt !== null
-                && ($betaTransferAttempt->status !== 'creating' || \Carbon\CarbonImmutable::parse($betaTransferAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
+                && ($betaTransferAttempt->status !== 'creating' || CarbonImmutable::parse($betaTransferAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.betatransfer.recovery', 'POST', $admin),
             'canRecoverAntilopay' => $antilopayAttempt !== null
-                && ($antilopayAttempt->status !== 'creating' || \Carbon\CarbonImmutable::parse($antilopayAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
+                && ($antilopayAttempt->status !== 'creating' || CarbonImmutable::parse($antilopayAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.antilopay.recovery', 'POST', $admin),
             'canRecoverPally' => $pallyAttempt !== null
                 && ($pallyAttempt->invoice_id !== null || $pallyAttempt->status === 'create_unknown'
-                    || ($pallyAttempt->status === 'creating' && \Carbon\CarbonImmutable::parse($pallyAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))
+                    || ($pallyAttempt->status === 'creating' && CarbonImmutable::parse($pallyAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2))))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.pally.recovery', 'POST', $admin),
             'canRecoverPrimePayments' => $primepaymentsAttempt !== null
                 && ($primepaymentsAttempt->provider_order_id !== null || in_array($primepaymentsAttempt->status, ['creating', 'create_unknown'], true))
@@ -285,7 +288,7 @@ final class AdminDonationController extends Controller
     }
 
     public function noteBetaTransferReview(string $orderUuid, Request $request, AdminPathSettings $paths,
-        ModuleAdminAuthorizer $access, \KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations $operations): RedirectResponse
+        ModuleAdminAuthorizer $access, BetaTransferInvoiceOperations $operations): RedirectResponse
     {
         $admin = $request->user('admin');
         abort_unless($admin instanceof Admin, 403);
@@ -293,7 +296,7 @@ final class AdminDonationController extends Controller
         $data = $request->validate(['note' => ['required', 'string', 'max:1000'], 'revision' => ['required', 'integer', 'min:0']]);
         try {
             $operations->noteReview($admin, $orderUuid, $data['note'], (int) $data['revision']);
-        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+        } catch (AuthorizationException) {
             abort(403);
         } catch (\Throwable) {
             return back()->withErrors(['betatransfer_review' => __('module-donations::messages.betatransfer_review_note_failed')]);
