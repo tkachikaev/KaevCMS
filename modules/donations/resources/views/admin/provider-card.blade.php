@@ -5,7 +5,8 @@
     'enot' => 'enot.png',
     'lava' => 'lava.svg',
     'primepayments' => 'primepayments.png',
-    'pally' => 'pally.png',
+    'pally' => 'pally.svg',
+    'antilopay' => 'antilopay.svg',
     default => null,
 })
 <x-admin.card class="donations-provider-card" data-provider="{{ $code }}">
