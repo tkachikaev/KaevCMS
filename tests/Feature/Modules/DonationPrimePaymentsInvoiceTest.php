@@ -25,6 +25,7 @@ use KaevCMS\Modules\Donations\Services\DonationSettings;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsInvoiceApi;
 use KaevCMS\Modules\Donations\Services\PrimePaymentsInvoiceOperations;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\RefreshDonationIntegrationDatabase;
 use Tests\TestCase;
@@ -369,25 +370,34 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 
-    public function test_non_rub_invoices_use_the_original_currency_in_create_and_lookup(): void
+    /** @return array<string,array{string}> */
+    public static function nonRubCurrencies(): array
+    {
+        return [
+            'USD' => ['USD'],
+            'EUR' => ['EUR'],
+            'UAH' => ['UAH'],
+        ];
+    }
+
+    #[DataProvider('nonRubCurrencies')]
+    public function test_non_rub_invoices_use_the_original_currency_in_create_and_lookup(string $currency): void
     {
         $api = app(PrimePaymentsInvoiceApi::class);
-        foreach (['USD', 'EUR', 'UAH'] as $currency) {
-            $intent = new PaymentIntent((string) Str::uuid(), 1, $currency, 1028, 2, '', '');
-            Http::fake(function (Request $request) use ($intent, $currency) {
-                if ($request['action'] === 'initPayment') {
-                    $this->assertSame($currency, $request['currency']);
-                    $this->assertSame(md5('fixture-prime-apiinitPayment1234510.28'.$currency.$intent->orderUuid.'player@example.test'), $request['sign']);
+        $intent = new PaymentIntent((string) Str::uuid(), 1, $currency, 1028, 2, '', '');
+        Http::fake(function (Request $request) use ($intent, $currency) {
+            if ($request['action'] === 'initPayment') {
+                $this->assertSame($currency, $request['currency']);
+                $this->assertSame(md5('fixture-prime-apiinitPayment1234510.28'.$currency.$intent->orderUuid.'player@example.test'), $request['sign']);
 
-                    return Http::response(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321]);
-                }
+                return Http::response(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321]);
+            }
 
-                return Http::response(['status' => 'OK', 'result' => ['order_id' => '7654321',
-                    'innerID' => $intent->orderUuid, 'sum' => '10.28', 'currency' => $currency, 'pay_status' => '1']]);
-            });
-            $this->assertSame('7654321', $api->initPayment($intent, $this->credentials, 'player@example.test')['id']);
-            $this->assertTrue($api->lookup('7654321', $intent->orderUuid, 1028, $this->credentials, $currency)['currency_confirmed']);
-        }
+            return Http::response(['status' => 'OK', 'result' => ['order_id' => '7654321',
+                'innerID' => $intent->orderUuid, 'sum' => '10.28', 'currency' => $currency, 'pay_status' => '1']]);
+        });
+        $this->assertSame('7654321', $api->initPayment($intent, $this->credentials, 'player@example.test')['id']);
+        $this->assertTrue($api->lookup('7654321', $intent->orderUuid, 1028, $this->credentials, $currency)['currency_confirmed']);
     }
 
     public function test_non_rub_lookup_rejects_an_explicit_wrong_currency(): void
