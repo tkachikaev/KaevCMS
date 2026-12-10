@@ -188,7 +188,7 @@ final class PallyInvoiceOperations
             // The provider accepts whole seconds. Leave room for network latency
             // so the remote invoice lifetime fits inside the local order window.
             $seconds = min(3600, $order->expires_at->getTimestamp() - now()->getTimestamp() - 20);
-            if ($seconds < 60 || $seconds > 3600) {
+            if ($seconds < 60) {
                 throw new LogicException('Pally order is too close to expiry.');
             }
             $id = DB::table(self::TABLE)->insertGetId([

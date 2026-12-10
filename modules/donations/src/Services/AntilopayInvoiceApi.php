@@ -239,8 +239,7 @@ final class AntilopayInvoiceApi
             throw new RuntimeException('Antilopay API did not confirm the request.');
         }
         $data = self::decodeObject($raw);
-        if (! is_array($data) || array_is_list($data)
-            || (array_key_exists('code', $data) && $data['code'] !== '0')) {
+        if (array_key_exists('code', $data) && $data['code'] !== '0') {
             throw new RuntimeException('Antilopay API did not confirm the request.');
         }
 
