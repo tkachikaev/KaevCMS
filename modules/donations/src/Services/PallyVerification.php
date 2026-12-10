@@ -316,7 +316,7 @@ final class PallyVerification
         }
 
         return app(DonationPaymentSettlements::class)->recordVerifiedPally($verified, $credentials, $billId,
-            $row->status === 'reversal_pending' && $payment['clearEvidence']);
+            $row->status === 'reversal_pending');
     }
 
     /** @param array<string,string> $credentials */

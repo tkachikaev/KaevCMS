@@ -156,7 +156,7 @@ final class BetaTransferInvoiceOperations
                 $remote['status'] === 'verification' => 'verification',
                 ! $remote['referenceConfirmed'] || $remote['reportedCurrency'] !== $intent->currencyCode => 'review',
                 in_array($remote['status'], ['partial_payment', 'checkPayment'], true) => 'review',
-                in_array($remote['status'], ['new', 'pending', 'processing'], true) && $remote['referenceConfirmed']
+                in_array($remote['status'], ['new', 'pending', 'processing'], true)
                     && $remote['amountMinor'] === $intent->amountMinor
                     && BetaTransferInvoiceApi::validCheckoutUrl($row->checkout_url) => 'created',
                 in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
@@ -238,7 +238,11 @@ final class BetaTransferInvoiceOperations
         }, 3);
     }
 
-    /** Read-only, no HTTP; called before exposing an existing checkout. */
+    /**
+     * Read-only, no HTTP; called before exposing an existing checkout.
+     *
+     * @param  array<string,string>  $credentials
+     */
     public function assertOpenable(DonationPaymentPreparation $preparation, array $credentials): void
     {
         $row = DB::table(self::TABLE)->where('preparation_id', $preparation->id)->first();

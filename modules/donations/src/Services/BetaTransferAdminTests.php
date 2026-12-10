@@ -68,7 +68,7 @@ final class BetaTransferAdminTests
     {
         $row = DonationProviderSetting::query()->find('betatransfer');
 
-        return array_values(array_intersect($row?->currency_codes ?? [], app(BetaTransferProvider::class)->supportedCurrencies()));
+        return array_values(array_intersect($row->currency_codes ?? [], app(BetaTransferProvider::class)->supportedCurrencies()));
     }
 
     public function start(Admin $admin, string $key, string $currency, string $amount): void
@@ -201,7 +201,7 @@ final class BetaTransferAdminTests
             $remote['status'] === 'verification' => 'verification',
             ! $remote['referenceConfirmed'] || $remote['reportedCurrency'] !== $intent->currencyCode => 'review',
             in_array($remote['status'], ['success', 'partial_payment', 'checkPayment'], true) => 'review',
-            in_array($remote['status'], ['new', 'pending', 'processing'], true) && $remote['referenceConfirmed']
+            in_array($remote['status'], ['new', 'pending', 'processing'], true)
                 && $remote['amountMinor'] === $intent->amountMinor && BetaTransferInvoiceApi::validCheckoutUrl($test->checkout_url) => 'created',
             in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
             default => 'closed',
@@ -215,7 +215,7 @@ final class BetaTransferAdminTests
         DB::transaction(function () use ($test, $credentials, $remote, $state, $webhook): void {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->firstOrFail();
-            if ($row === null || $row->reference !== $test->reference || $row->payment_id !== $test->payment_id
+            if ($row->reference !== $test->reference || $row->payment_id !== $test->payment_id
                 || $row->api_status !== $test->api_status || (int) $row->evidence_revision !== (int) $test->evidence_revision
                 || $this->credentials($row) !== $credentials || ($row->payment_id !== null && $row->payment_id !== $remote['id'])
                 || DB::table('module_donation_betatransfer_attempts')->where('payment_id', $remote['id'])->exists()) {
