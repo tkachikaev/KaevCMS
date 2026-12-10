@@ -1,4 +1,4 @@
-# KaevCMS 0.64.0
+# KaevCMS 0.64.1
 
 **QA candidate — not a production release. / Кандидат для проверки, не production-релиз.**
 
@@ -56,7 +56,7 @@ Documentation:
 - [Shared hosting](docs/en/SHARED_HOSTING.md)
 - [Character rescue](docs/en/CHARACTER_RESCUE.md)
 - [Wallet: balances, history, manual corrections and spending blocks](docs/en/WALLET.md)
-- [Donations and YooMoney](docs/en/DONATIONS.md)
+- [Donations and payment providers](docs/en/DONATIONS.md)
 - [Daily Rewards](docs/en/DAILY_REWARDS.md)
 - [Security and permissions](docs/en/SECURITY.md)
 - [Operations runbook](docs/en/OPERATIONS.md)
@@ -151,7 +151,7 @@ KaevCMS — открытая CMS на Laravel для серверов Lineage II
 - [Обычный хостинг](docs/ru/SHARED_HOSTING.md)
 - [Возврат персонажа в город](docs/ru/CHARACTER_RESCUE.md)
 - [Кошелёк: балансы, история, ручные корректировки и блокировка расходов](docs/ru/WALLET.md)
-- [Donations и ЮMoney](docs/ru/DONATIONS.md)
+- [Пожертвования и платёжные системы](docs/ru/DONATIONS.md)
 - [Ежедневные награды](docs/ru/DAILY_REWARDS.md)
 - [Безопасность и права](docs/ru/SECURITY.md)
 - [Эксплуатационные инструкции](docs/ru/OPERATIONS.md)

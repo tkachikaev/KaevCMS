@@ -1,6 +1,6 @@
 # PayPal Orders v2 — KaevCMS setup
 
-> **Version 0.55.11 (Donations 1.17.11) is a QA candidate.** The Live code is implemented, but production acceptance requires the full test suite, a real Sandbox transaction, and an explicitly approved small Live payment.
+> PayPal Orders v2 is supported in Donations 1.17.22. Verify actual Sandbox and Live behavior using your own merchant account.
 
 PayPal is an independent Donations provider for server owners using **their own PayPal Business account**. KaevCMS is not an intermediary, processor or payee. Purchased coins are credited to the CMS Wallet, not directly to game characters.
 
@@ -31,9 +31,9 @@ This feature is restricted to Owner/Administrator. Sandbox payments are never vi
 
 ## 4. Live activation and control transaction
 
-Before enabling Live, run PHPUnit/Feature, MySQL/MariaDB migration and concurrency checks, legacy-provider regressions, PHPStan/Pint, and browser tests. An explicitly approved **real control payment** by the CMS owner is required before declaring production readiness.
+Before use, testing Sandbox and, if needed, a small real control payment is recommended. Local automated tests are development checks, not mandatory server setup steps.
 
-After acceptance, enter **Live Client ID, Client Secret, Merchant ID and Webhook ID**, choose supported currencies, and enable **PayPal Live**. Confirm that the coin rate is enabled and Donations accepts payments for **all players**. PayPal does not support the legacy single-player pilot mode.
+Enter **Live Client ID, Client Secret, Merchant ID and Webhook ID**, choose supported currencies, and enable **PayPal Live**. Confirm that the coin rate is enabled and Donations accepts payments for **all players**. PayPal does not support the legacy single-player pilot mode.
 
 Players approve the purchase on PayPal's hosted page. **A browser return is not proof of payment.** After the server verifies `COMPLETED`, the merchant ID, gross amount, currency and saved order/capture identifiers, Wallet receives exactly one credit, including under webhook replay.
 
