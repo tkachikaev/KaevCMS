@@ -1,5 +1,5 @@
 <header class="setup-head">
-    <span class="setup-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></span>
+    <span class="setup-logo" aria-hidden="true"><img src="{{ asset('assets/modules/betatransfer.svg') }}" alt="" width="40" height="40"></span>
     <div class="setup-head-copy">
         <h2>{{ $driver->name() }}</h2>
         @php($betaTransferActive = $state['enabled'] && $diagnostic['state'] === 'local_ok' && \KaevCMS\Modules\Donations\Services\DonationPaymentCheckout::enabled())

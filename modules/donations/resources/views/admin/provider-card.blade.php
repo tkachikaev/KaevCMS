@@ -7,6 +7,7 @@
     'primepayments' => 'primepayments.png',
     'pally' => 'pally.svg',
     'antilopay' => 'antilopay.svg',
+    'betatransfer' => 'betatransfer.svg',
     default => null,
 })
 <x-admin.card class="donations-provider-card" data-provider="{{ $code }}">
