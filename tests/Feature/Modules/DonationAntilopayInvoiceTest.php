@@ -73,7 +73,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
     }
 
     /** @return array<string,mixed> */
-    private function status(string $status = 'PENDING'): array
+    private function paymentStatusData(string $status = 'PENDING'): array
     {
         return ['payment_id' => self::ID, 'order_id' => $this->intent->orderUuid,
             'payment_url' => self::URL, 'project_identificator' => 'ProjectFixture',
@@ -104,7 +104,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
             $this->assertSame(self::API.'check', $request->url());
             $this->assertSame(['project_identificator', 'order_id'], array_keys($data));
 
-            return Http::response($this->status('SUCCESS'));
+            return Http::response($this->paymentStatusData('SUCCESS'));
         });
         $api = app(AntilopayInvoiceApi::class);
         $this->assertSame(['id' => self::ID, 'url' => self::URL], $api->createInvoice($this->intent, $this->credentials, 'player@example.test'));
@@ -135,7 +135,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
     #[DataProvider('mismatches')]
     public function test_lookup_rejects_mismatched_evidence(string $field, mixed $value): void
     {
-        Http::fake([self::API.'check' => Http::response(array_replace($this->status(), [$field => $value]))]);
+        Http::fake([self::API.'check' => Http::response(array_replace($this->paymentStatusData(), [$field => $value]))]);
         $this->expectException(RuntimeException::class);
         app(AntilopayInvoiceApi::class)->lookup($this->intent, $this->credentials, self::ID);
     }
@@ -192,7 +192,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
     public function test_unknown_creation_is_recovered_by_order_without_recreating(): void
     {
         $preparation = $this->attempt();
-        Http::fake([self::API.'check' => Http::response($this->status())]);
+        Http::fake([self::API.'check' => Http::response($this->paymentStatusData())]);
         $operations = app(AntilopayInvoiceOperations::class);
         $result = $operations->reconcile($preparation, $this->intent, $this->credentials);
         $this->assertSame('created', $result['localStatus']);
@@ -213,7 +213,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
     public function test_known_id_survives_failed_reconciliation(): void
     {
         $preparation = $this->attempt('created_unverified', self::ID);
-        Http::fake([self::API.'check' => Http::sequence()->push('unavailable', 503)->push($this->status())]);
+        Http::fake([self::API.'check' => Http::sequence()->push('unavailable', 503)->push($this->paymentStatusData())]);
         $operations = app(AntilopayInvoiceOperations::class);
         try {
             $operations->reconcile($preparation, $this->intent, $this->credentials);
@@ -230,8 +230,8 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $preparation = $this->attempt('created', self::ID);
         $refund = ['refund_id' => 'RefundFixture', 'order_id' => 'RefundOrder', 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([self::API.'check' => Http::sequence()
-            ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]]))
-            ->push($this->status('SUCCESS'))]);
+            ->push(array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$refund]]))
+            ->push($this->paymentStatusData('SUCCESS'))]);
         $operations = app(AntilopayInvoiceOperations::class);
         $this->assertSame('refund_notified', $operations->reconcile($preparation, $this->intent, $this->credentials)['localStatus']);
         $this->assertSame('refund_notified', $operations->reconcile($preparation, $this->intent, $this->credentials)['localStatus']);
@@ -272,7 +272,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
     /** @param array<string,mixed> $changes */
     private function notify(array $changes = [], bool $validSignature = true): TestResponse
     {
-        $body = json_encode(array_replace($this->status('SUCCESS'), ['type' => 'payment'], $changes), JSON_THROW_ON_ERROR);
+        $body = json_encode(array_replace($this->paymentStatusData('SUCCESS'), ['type' => 'payment'], $changes), JSON_THROW_ON_ERROR);
         $signature = AntilopayKeys::sign($body, $this->credentials['secret_key']);
 
         return $this->call('POST', '/payments/antilopay/notify', [], [], [],
@@ -286,7 +286,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $user = User::query()->findOrFail($order->user_id);
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))->push($this->paymentStatusData('SUCCESS')),
         ]);
         $checkout = app(DonationPaymentCheckout::class);
         $this->assertTrue($checkout->available($user, $order));
@@ -317,8 +317,8 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $preparation = $this->prepareInvoice();
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status())
-                ->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData())
+                ->push($this->paymentStatusData('SUCCESS'))->push($this->paymentStatusData('SUCCESS')),
         ]);
         app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
         $this->notify()->assertStatus(503);
@@ -337,7 +337,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $preparation = $this->prepareInvoice();
         Http::fake([
             self::API.'create' => Http::response('unavailable', 503),
-            self::API.'check' => Http::response($this->status('SUCCESS')),
+            self::API.'check' => Http::response($this->paymentStatusData('SUCCESS')),
         ]);
         $ops = app(AntilopayInvoiceOperations::class);
         try {
@@ -364,8 +364,8 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'RefundFixture', 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
-                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]])),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))
+                ->push(array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$refund]])),
         ]);
         app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
         config(['donation-payments.credits_enabled' => false]);
@@ -382,7 +382,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $preparation = $this->prepareInvoice();
         Http::fake([
             self::API.'create' => Http::response('unavailable', 503),
-            self::API.'check' => Http::response($this->status('SUCCESS')),
+            self::API.'check' => Http::response($this->paymentStatusData('SUCCESS')),
         ]);
         $operations = app(AntilopayInvoiceOperations::class);
         try {
@@ -418,9 +418,9 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'FAIL'];
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
-                ->push('unavailable', 503)->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]]))
-                ->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))
+                ->push('unavailable', 503)->push(array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$refund]]))
+                ->push($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
@@ -444,9 +444,9 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))
-                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]]))
-                ->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))
+                ->push(array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$refund]]))
+                ->push($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         app(AntilopayInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
@@ -475,8 +475,8 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'RefundFixture', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
             self::API.'create' => Http::response('unavailable', 503),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS'))
-                ->push(array_replace($this->status('SUCCESS'), ['refunds' => [$refund]])),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))->push($this->paymentStatusData('SUCCESS'))
+                ->push(array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$refund]])),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
@@ -519,10 +519,10 @@ final class DonationAntilopayInvoiceTest extends TestCase
             }
             if ($request->url() === self::API.'check') {
                 return Http::response(match ($checks++) {
-                    0 => $this->status(),
-                    1 => array_replace($this->status('SUCCESS'), ['refunds' => [$firstPending, $secondPending]]),
-                    2 => array_replace($this->status('SUCCESS'), ['refunds' => [$first, $secondPending]]),
-                    default => array_replace($this->status('SUCCESS'), ['refunds' => [$first, $second]]),
+                    0 => $this->paymentStatusData(),
+                    1 => array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$firstPending, $secondPending]]),
+                    2 => array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$first, $secondPending]]),
+                    default => array_replace($this->paymentStatusData('SUCCESS'), ['refunds' => [$first, $second]]),
                 });
             }
             $this->assertSame('https://lk.antilopay.com/api/v1/refund/check', $request->url());
@@ -564,7 +564,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
             $this->assertSame(self::API.'check', $request->url());
             $this->assertDatabaseHas($table, ['reference' => $reference, 'payment_id' => self::ID, 'api_status' => 'created_unverified']);
 
-            return Http::response($this->status());
+            return Http::response($this->paymentStatusData());
         });
         $path = '/admin/extensions/donations/providers/antilopay/test';
         $form = ['request_key' => $key, 'amount' => '10.28'];
@@ -582,7 +582,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'EarlyRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
             self::API.'create' => Http::response('unavailable', 503),
-            self::API.'check' => Http::response($this->status('SUCCESS')),
+            self::API.'check' => Http::response($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         try {
@@ -609,7 +609,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'HintRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS'))->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS'))->push($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::sequence()
                 ->push(array_replace($refund, ['status' => 'WAIT_ANSWER']))->push($refund),
         ]);
@@ -666,7 +666,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
         $refund = ['refund_id' => 'FailedTestRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'FAIL'];
         Http::fake([
             self::API.'create' => Http::response(['payment_id' => self::ID, 'payment_url' => self::URL]),
-            self::API.'check' => Http::sequence()->push($this->status())->push($this->status('SUCCESS')),
+            self::API.'check' => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         $path = '/admin/extensions/donations/providers/antilopay/test';
@@ -686,7 +686,7 @@ final class DonationAntilopayInvoiceTest extends TestCase
             ->update(['reversal_holds' => json_encode(['refund:KnownRefund'], JSON_THROW_ON_ERROR)]);
         $refund = ['refund_id' => 'KnownRefund', 'payment_id' => self::ID, 'amount' => '1.00', 'status' => 'COMPLETE'];
         Http::fake([
-            self::API.'check' => Http::response($this->status('SUCCESS')),
+            self::API.'check' => Http::response($this->paymentStatusData('SUCCESS')),
             'https://lk.antilopay.com/api/v1/refund/check' => Http::response($refund),
         ]);
         $result = app(AntilopayInvoiceOperations::class)->reconcile($preparation, $this->intent, $this->credentials);

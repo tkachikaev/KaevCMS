@@ -71,7 +71,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
     }
 
     /** @return array<string,mixed> */
-    private function status(array $changes = []): array
+    private function paymentStatusData(array $changes = []): array
     {
         return ['status' => 'OK', 'result' => array_replace([
             'order_id' => '7654321', 'innerID' => $this->intent->orderUuid,
@@ -107,7 +107,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
                 'provider_order_id' => '7654321', 'status' => 'created_unverified',
             ]);
 
-            return Http::response($this->status());
+            return Http::response($this->paymentStatusData());
         });
         $service = app(PrimePaymentsInvoiceOperations::class);
         $this->assertSame(self::CHECKOUT, $service->create($this->preparation, $this->intent, $this->credentials)->redirectUrl);
@@ -124,10 +124,10 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $checkout = app(DonationPaymentCheckout::class);
         Http::fake([self::API => Http::sequence()
             ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
-            ->push($this->status())
-            ->push($this->status(['pay_status' => '1', 'currency' => 'USD']))
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1']))]);
+            ->push($this->paymentStatusData())
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'USD']))
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1']))]);
 
         $this->assertTrue($checkout->available($user, $order));
         Http::assertNothingSent();
@@ -176,7 +176,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
     {
         Http::fake([self::API => Http::sequence()
             ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
-            ->push($this->status(['sum' => '10.29']))]);
+            ->push($this->paymentStatusData(['sum' => '10.29']))]);
         $service = app(PrimePaymentsInvoiceOperations::class);
         try {
             $service->create($this->preparation, $this->intent, $this->credentials);
@@ -206,7 +206,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         ] as $url) {
             $this->assertFalse(PrimePaymentsInvoiceApi::validCheckoutUrl($url));
         }
-        Http::fake([self::API => Http::sequence()->push($this->status())->push($this->status(['currency' => 'USD']))]);
+        Http::fake([self::API => Http::sequence()->push($this->paymentStatusData())->push($this->paymentStatusData(['currency' => 'USD']))]);
         $api = app(PrimePaymentsInvoiceApi::class);
         $this->assertFalse($api->lookup('7654321', $this->intent->orderUuid, 1028, $this->credentials, 'RUB')['currency_confirmed']);
         $this->expectException(RuntimeException::class);
@@ -243,9 +243,9 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
     {
         $this->bindInvoice();
         Http::fake([self::API => Http::sequence()
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))]);
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))]);
 
         $this->notify(key: 'wrong-secret')->assertStatus(400);
         $this->notify(['orderID' => '7654322'])->assertStatus(400);
@@ -272,8 +272,8 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
     {
         $this->bindInvoice();
         Http::fake([self::API => Http::sequence()
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))
-            ->push($this->status(['pay_status' => '3', 'currency' => 'RUB']))]);
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))
+            ->push($this->paymentStatusData(['pay_status' => '3', 'currency' => 'RUB']))]);
         config(['donation-payments.credits_enabled' => false]);
         $this->notify()->assertOk();
         $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'primepayments', 'status' => 'pending']);
@@ -304,7 +304,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
         $url = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/primepayments-recovery';
-        Http::fake([self::API => Http::response($this->status(['pay_status' => '1', 'currency' => 'RUB']))]);
+        Http::fake([self::API => Http::response($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))]);
         $this->actingAs($auditor, 'admin')->post($url)->assertForbidden();
         Http::assertNothingSent();
         $this->actingAs($owner, 'admin')->post($url)->assertSessionHasNoErrors();
@@ -324,10 +324,10 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $url = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/primepayments-recovery';
         $fields = ['provider_order_id' => '7654321'];
         Http::fake([self::API => Http::sequence()
-            ->push($this->status(['innerID' => 'unrelated']))
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))]);
+            ->push($this->paymentStatusData(['innerID' => 'unrelated']))
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))]);
 
         $this->actingAs($auditor, 'admin')->post($url, $fields)->assertForbidden();
         Http::assertNothingSent();
@@ -392,7 +392,7 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
 
     public function test_non_rub_lookup_rejects_an_explicit_wrong_currency(): void
     {
-        Http::fake([self::API => Http::response($this->status(['currency' => 'RUB', 'pay_status' => '1']))]);
+        Http::fake([self::API => Http::response($this->paymentStatusData(['currency' => 'RUB', 'pay_status' => '1']))]);
         $this->expectException(RuntimeException::class);
         app(PrimePaymentsInvoiceApi::class)->lookup('7654321', $this->intent->orderUuid, 1028, $this->credentials, 'EUR');
     }
@@ -411,10 +411,10 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $this->assertContains('primepayments', array_column(app(DonationPaymentPreparations::class)->available('EUR'), 'code'));
         Http::fake([self::API => Http::sequence()
             ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
-            ->push($this->status())
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'EUR']))]);
+            ->push($this->paymentStatusData())
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'EUR']))]);
         $checkout = app(DonationPaymentCheckout::class);
         $this->assertTrue($checkout->available($user, $order));
         Http::assertNothingSent();

@@ -55,7 +55,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
     /** @param array<string,string> $changes
      * @return array<string,mixed>
      */
-    private function status(array $changes = []): array
+    private function paymentStatusData(array $changes = []): array
     {
         return ['status' => 'OK', 'result' => array_replace([
             'order_id' => '7654321', 'innerID' => $this->reference, 'sum' => '10.28', 'pay_status' => '0',
@@ -101,7 +101,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
             $this->assertSame('7654321', $request['orderID']);
             $this->assertDatabaseHas('module_donation_primepayments_admin_tests', ['provider_order_id' => '7654321']);
 
-            return Http::response($this->status());
+            return Http::response($this->paymentStatusData());
         });
         $this->actingAs($this->owner, 'admin')->post(self::PATH, $this->form())->assertSessionHasNoErrors();
         $this->post(self::PATH, $this->form())->assertSessionHasNoErrors();
@@ -120,10 +120,10 @@ final class DonationPrimePaymentsAdminTest extends TestCase
     {
         Http::fake([self::API => Http::sequence()
             ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
-            ->push($this->status())
-            ->push($this->status(['pay_status' => '1']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))
-            ->push($this->status(['pay_status' => '3', 'currency' => 'RUB']))]);
+            ->push($this->paymentStatusData())
+            ->push($this->paymentStatusData(['pay_status' => '1']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))
+            ->push($this->paymentStatusData(['pay_status' => '3', 'currency' => 'RUB']))]);
         $this->post(self::PATH, $this->form())->assertSessionHasNoErrors();
         $fields = [
             'action' => 'order_payed', 'project' => '12345', 'orderID' => '7654321',
@@ -154,8 +154,8 @@ final class DonationPrimePaymentsAdminTest extends TestCase
     {
         Http::fake([self::API => Http::sequence()
             ->push('unavailable', 503)
-            ->push($this->status(['innerID' => 'unrelated']))
-            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))]);
+            ->push($this->paymentStatusData(['innerID' => 'unrelated']))
+            ->push($this->paymentStatusData(['pay_status' => '1', 'currency' => 'RUB']))]);
         $this->post(self::PATH, $this->form())->assertSessionHasErrors('primepayments_test');
         $this->assertDatabaseHas('module_donation_primepayments_admin_tests', ['api_status' => 'create_unknown', 'provider_order_id' => null]);
         $this->post(self::PATH, $this->form())->assertSessionHasNoErrors();
@@ -212,7 +212,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
                 return Http::response(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321]);
             }
 
-            return Http::response($this->status(['currency' => 'EUR']));
+            return Http::response($this->paymentStatusData(['currency' => 'EUR']));
         });
         $this->post(self::PATH, array_replace($this->form(), ['currency' => 'EUR']))->assertSessionHasNoErrors();
         $this->assertDatabaseHas('module_donation_primepayments_admin_tests', ['reference' => $this->reference,
