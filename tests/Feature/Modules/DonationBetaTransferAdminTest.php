@@ -119,16 +119,22 @@ final class DonationBetaTransferAdminTest extends TestCase
         Http::fake([self::API.'payment*' => Http::response('unavailable', 503),
             self::API.'info*' => function (Request $request) {
                 parse_str($request->body(), $form);
-                $this->assertSame($this->reference, $form['orderId']);
+                if (isset($form['orderId'])) {
+                    $this->assertSame($this->reference, $form['orderId']);
+                } else {
+                    $this->assertSame(self::ID, $form['id']);
+                }
 
                 return Http::response($this->info('success', 'JPY', '100.00'));
             }]);
         $this->start('JPY', '100')->assertSessionHasErrors('betatransfer_test');
         $this->assertDatabaseHas(self::TABLE, ['api_status' => 'create_unknown', 'currency_code' => 'JPY', 'amount_minor' => 100]);
         $this->start('JPY', '100')->assertSessionHasNoErrors();
+        $this->post(self::PATH.'/test/'.$this->reference.'/refresh')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['api_status' => 'success', 'payment_id' => self::ID, 'webhook_status' => null]);
         $this->notify('JPY', '100.00')->assertOk();
         $this->assertDatabaseHas(self::TABLE, ['api_status' => 'success', 'payment_id' => self::ID, 'webhook_status' => 'success']);
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
         $this->assertIsolated();
     }
 

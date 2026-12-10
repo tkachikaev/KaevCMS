@@ -212,7 +212,7 @@ final class BetaTransferAdminTests
         DB::transaction(function () use ($test, $credentials, $remote, $state, $webhook): void {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->firstOrFail();
-            if ($row->reference !== $test->reference || $row->payment_id !== $test->payment_id
+            if ($row === null || $row->reference !== $test->reference || $row->payment_id !== $test->payment_id
                 || $row->api_status !== $test->api_status || (int) $row->evidence_revision !== (int) $test->evidence_revision
                 || $this->credentials($row) !== $credentials || ($row->payment_id !== null && $row->payment_id !== $remote['id'])
                 || DB::table('module_donation_betatransfer_attempts')->where('payment_id', $remote['id'])->exists()) {
@@ -225,7 +225,7 @@ final class BetaTransferAdminTests
                 $next = $row->api_status;
             }
             // A dispute after a completed test remains visible.
-            if ($row->api_status === 'review' && $row->webhook_status === 'success') {
+            if ($row->api_status === 'review' && in_array($row->webhook_status, ['success', 'review'], true)) {
                 $next = 'review';
             }
             $updates = [
@@ -234,7 +234,8 @@ final class BetaTransferAdminTests
                 'reported_order_minor' => $remote['orderMinor'],
                 'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now(),
             ];
-            if ($webhook !== null && $row->webhook_status !== $webhook) {
+            if ($webhook !== null && $row->webhook_status !== $webhook
+                && ! ($row->webhook_status === 'review' && $webhook === 'success')) {
                 $updates['webhook_status'] = $webhook;
                 $updates['webhook_at'] = now();
             }

@@ -415,6 +415,8 @@ final class DonationPaymentSettlements
                     || $this->providerSettings->credentialsForDriver('betatransfer') !== $betaTransferCredentials
                     || $attempt === null || $attempt->merchant_key_hash !== hash('sha256', $betaTransferCredentials['api_key'])
                     || $attempt->payment_id !== $verified->providerPaymentId || ! BetaTransferInvoiceApi::validId($verified->providerPaymentId)
+                    || (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+                        && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $verified->providerPaymentId)->exists())
                     || $attempt->order_uuid !== $order->order_uuid || $attempt->merchant_reference !== $preparation->provider_label
                     || $preparation->mode !== 'live' || $preparation->checkout_method !== 'GET'
                     || $attempt->currency_code !== $order->currency_code || $verified->currencyCode !== $order->currency_code
