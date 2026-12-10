@@ -154,7 +154,8 @@ final class DonationBetaTransferAdminTest extends TestCase
     public function test_pending_diagnostic_blocks_credential_change_and_other_admin_recovery(): void
     {
         Http::fake([self::API.'payment*' => Http::response(['status' => 'success', 'id' => self::ID, 'url' => self::URL]),
-            self::API.'info*' => Http::response($this->info())]);
+            self::API.'info*' => Http::response($this->info()),
+            self::API.'account-info*' => Http::response('unavailable', 503)]);
         $this->start()->assertSessionHasNoErrors();
         try {
             app(DonationProviderSettings::class)->save($this->owner, 'betatransfer', false, 'live', ['EUR', 'JPY'], ['api_secret' => 'replacement']);
@@ -164,7 +165,7 @@ final class DonationBetaTransferAdminTest extends TestCase
         }
         $other = Admin::factory()->create(['role' => AdminRole::Administrator]);
         $this->actingAs($other, 'admin')->post(self::PATH.'/test/'.$this->reference.'/refresh')->assertForbidden();
-        Http::assertSentCount(2);
+        Http::assertSentCount(3);
         $this->assertIsolated();
     }
 }

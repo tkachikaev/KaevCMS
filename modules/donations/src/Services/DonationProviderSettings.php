@@ -231,7 +231,26 @@ final class DonationProviderSettings
                 }
             }
         }
-        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver, $clearPallySignature, $antilopayRotation): void {
+        // The API token is the existing merchant scope. A replacement secret
+        // for the SAME token can recover access; never rebind to another token.
+        $betaTransferRotation = null;
+        if ($code === 'betatransfer' && $suppliedCredentials !== []) {
+            $current = DonationProviderSetting::query()->find('betatransfer');
+            if ($current !== null) {
+                $before = array_intersect_key($this->readCredentials($current), $fields);
+                $after = array_replace($before, array_filter($suppliedCredentials, static fn (string $value): bool => $value !== ''));
+                if (isset($before['api_key'], $after['api_key']) && $before !== $after
+                    && $before['api_key'] === $after['api_key'] && $this->betaTransferHasOutstanding($before['api_key'])) {
+                    try {
+                        app(BetaTransferAccountApi::class)->checkConnection($after);
+                    } catch (Throwable) {
+                        throw new InvalidArgumentException('BetaTransfer replacement API secret could not be verified.');
+                    }
+                    $betaTransferRotation = ['before' => $before, 'after' => $after];
+                }
+            }
+        }
+        DB::transaction(function () use ($admin, $code, $enabled, $mode, $currencyCodes, $suppliedCredentials, $callbackSenderIps, $callbackProxyIps, $fields, $driver, $clearPallySignature, $antilopayRotation, $betaTransferRotation): void {
             // Serialize the initial insert too, not only updates to an existing provider row.
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DonationProviderSetting::query()->whereKey($code)->lockForUpdate()->first();
@@ -446,15 +465,16 @@ final class DonationProviderSettings
                 throw new InvalidArgumentException('Reconcile outstanding PrimePayments tests before changing credentials.');
             }
             if ($code === 'betatransfer' && isset($stored['api_key'], $credentials['api_key'])
-                && array_intersect_key($stored, $fields) !== $credentials
-                && ((Schema::hasTable('module_donation_betatransfer_attempts')
-                    && DB::table('module_donation_betatransfer_attempts')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
-                        ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_reported', 'payment_verified', 'review'])->exists())
-                    || (Schema::hasTable('module_donation_betatransfer_admin_tests')
-                        && DB::table('module_donation_betatransfer_admin_tests')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
-                            ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'review'])->exists()))) {
-                // A2 cannot establish that replacement keys belong to the same merchant.
-                throw new InvalidArgumentException('Reconcile outstanding BetaTransfer invoices before changing credentials.');
+                && array_intersect_key($stored, $fields) !== $credentials && $this->betaTransferHasOutstanding($stored['api_key'])) {
+                if ($betaTransferRotation === null || $betaTransferRotation['before'] !== array_intersect_key($stored, $fields)
+                    || $betaTransferRotation['after'] !== $credentials) {
+                    throw new InvalidArgumentException('Reconcile outstanding BetaTransfer invoices before changing credentials.');
+                }
+                if ($this->audit->success('module', 'donations.betatransfer_api_secret_recovered', $admin, 'donations-provider', [
+                    'provider_code' => 'betatransfer',
+                ]) === null) {
+                    throw new RuntimeException('Unable to audit BetaTransfer credential recovery.');
+                }
             }
             if ($code === 'antilopay' && isset($stored['project_id'], $credentials['project_id'])
                 && array_intersect_key($stored, $fields) !== $credentials && $this->antilopayHasOutstanding($stored['project_id'])) {
@@ -709,6 +729,18 @@ final class DonationProviderSettings
         } catch (Throwable) {
             return false;
         }
+    }
+
+    private function betaTransferHasOutstanding(string $key): bool
+    {
+        $hash = hash('sha256', $key);
+
+        return (Schema::hasTable('module_donation_betatransfer_attempts')
+                && DB::table('module_donation_betatransfer_attempts')->where('merchant_key_hash', $hash)
+                    ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_reported', 'payment_verified', 'verification', 'review'])->exists())
+            || (Schema::hasTable('module_donation_betatransfer_admin_tests')
+                && DB::table('module_donation_betatransfer_admin_tests')->where('merchant_key_hash', $hash)
+                    ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'verification', 'review'])->exists());
     }
 
     private function antilopayHasOutstanding(string $project): bool

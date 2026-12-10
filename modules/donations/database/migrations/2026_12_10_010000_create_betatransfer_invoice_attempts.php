@@ -25,6 +25,11 @@ return new class extends Migration
             $table->unsignedBigInteger('reported_amount_minor')->nullable();
             $table->unsignedBigInteger('reported_paid_minor')->nullable();
             $table->unsignedBigInteger('reported_order_minor')->nullable();
+            $table->char('reported_currency_code', 3)->nullable();
+            $table->string('reported_amount_raw', 40)->nullable();
+            $table->string('reported_paid_raw', 40)->nullable();
+            $table->string('reported_order_raw', 40)->nullable();
+            $table->boolean('reference_confirmed')->default(false);
             $table->unsignedBigInteger('evidence_revision')->default(0);
             $table->timestamp('checkout_until');
             $table->timestamps();

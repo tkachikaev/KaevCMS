@@ -191,14 +191,17 @@ final class BetaTransferAdminTests
             throw new RuntimeException('BetaTransfer diagnostic evidence not ready.');
         }
         $intent = $this->intent($test);
-        $remote = $this->api->lookup($intent, $credentials, $test->payment_id ?? $notificationId);
-        $exact = $remote['amountMinor'] === $intent->amountMinor && $remote['paidMinor'] === $intent->amountMinor
+        $remote = $this->api->lookup($intent, $credentials, $test->payment_id ?? $notificationId, $test->payment_id !== null);
+        $exact = $remote['referenceConfirmed'] && $remote['reportedCurrency'] === $intent->currencyCode
+                && $remote['amountMinor'] === $intent->amountMinor && $remote['paidMinor'] === $intent->amountMinor
             && ($remote['orderMinor'] === null || $remote['orderMinor'] === $intent->amountMinor)
             && ($signed === null || $signed === $remote['amountMinor']);
         $state = match (true) {
             $remote['status'] === 'success' && $exact => 'success',
-            in_array($remote['status'], ['success', 'partial_payment', 'checkPayment', 'verification'], true) => 'review',
-            in_array($remote['status'], ['new', 'pending', 'processing'], true)
+            $remote['status'] === 'verification' => 'verification',
+            ! $remote['referenceConfirmed'] || $remote['reportedCurrency'] !== $intent->currencyCode => 'review',
+            in_array($remote['status'], ['success', 'partial_payment', 'checkPayment'], true) => 'review',
+            in_array($remote['status'], ['new', 'pending', 'processing'], true) && $remote['referenceConfirmed']
                 && $remote['amountMinor'] === $intent->amountMinor && BetaTransferInvoiceApi::validCheckoutUrl($test->checkout_url) => 'created',
             in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
             default => 'closed',
@@ -224,18 +227,24 @@ final class BetaTransferAdminTests
             } elseif (in_array($row->api_status, ['review', 'closed'], true) && in_array($next, ['created', 'created_unverified'], true)) {
                 $next = $row->api_status;
             }
-            // A dispute after a completed test remains visible.
-            if ($row->api_status === 'review' && in_array($row->webhook_status, ['success', 'review'], true)) {
+            // Keep a dispute after an independently confirmed completion, not a temporary review.
+            if ($row->api_status === 'review' && $row->confirmed_at !== null) {
                 $next = 'review';
             }
             $updates = [
                 'payment_id' => $remote['id'], 'api_status' => $next, 'remote_status' => $remote['status'],
                 'reported_amount_minor' => $remote['amountMinor'], 'reported_paid_minor' => $remote['paidMinor'],
                 'reported_order_minor' => $remote['orderMinor'],
+                'reported_currency_code' => $remote['reportedCurrency'], 'reported_amount_raw' => $remote['rawAmount'],
+                'reported_paid_raw' => $remote['rawPaid'], 'reported_order_raw' => $remote['rawOrder'],
+                'reference_confirmed' => $remote['referenceConfirmed'],
                 'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now(),
             ];
+            if ($next === 'success' && $row->confirmed_at === null) {
+                $updates['confirmed_at'] = now();
+            }
             if ($webhook !== null && $row->webhook_status !== $webhook
-                && ! ($row->webhook_status === 'review' && $webhook === 'success')) {
+                && ! ($row->confirmed_at !== null && $next === 'review' && $webhook === 'success')) {
                 $updates['webhook_status'] = $webhook;
                 $updates['webhook_at'] = now();
             }

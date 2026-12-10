@@ -121,6 +121,13 @@ final class BetaTransferVerification
                 $credentials,
             );
         }
+        if ($remote['localStatus'] === 'verification') {
+            if ($callback) {
+                throw new RuntimeException('BetaTransfer payment still awaits final verification.');
+            }
+
+            return 'unpaid';
+        }
         if ($remote['localStatus'] === 'review') {
             if ($callback && in_array($remote['status'], ['new', 'pending', 'processing', 'verification'], true)) {
                 throw new RuntimeException('BetaTransfer payment still awaits final verification.');

@@ -423,6 +423,8 @@ final class DonationPaymentSettlements
                     || $preparation->currency_code !== $order->currency_code || (int) $attempt->currency_exponent !== $order->exponent
                     || (int) $attempt->amount_minor !== $order->total_minor || $preparation->payer_amount_minor !== $order->total_minor
                     || $verified->amountMinor !== $order->total_minor || $attempt->remote_status !== 'success'
+                    || ! in_array($attempt->reference_confirmed, [true, 1, '1'], true)
+                    || $attempt->reported_currency_code !== $order->currency_code
                     || $attempt->reported_amount_minor === null || (int) $attempt->reported_amount_minor !== $order->total_minor
                     || $attempt->reported_paid_minor === null || (int) $attempt->reported_paid_minor !== $order->total_minor
                     || ($attempt->reported_order_minor !== null && (int) $attempt->reported_order_minor !== $order->total_minor)

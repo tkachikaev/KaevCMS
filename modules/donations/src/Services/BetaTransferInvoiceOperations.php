@@ -104,7 +104,7 @@ final class BetaTransferInvoiceOperations
      * otherwise by the saved provider ID. Never Create during recovery.
      *
      * @param array<string,string> $credentials
-     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,orderMinor:?int,localStatus:string}
+     * @return array{id:string,status:string,amountMinor:?int,paidMinor:?int,orderMinor:?int,referenceConfirmed:bool,reportedCurrency:string,rawAmount:string,rawPaid:?string,rawOrder:?string,localStatus:string}
      */
     public function reconcile(DonationPaymentPreparation $preparation, PaymentIntent $intent, array $credentials, ?string $expectedId = null, ?int $signedAmount = null): array
     {
@@ -120,7 +120,7 @@ final class BetaTransferInvoiceOperations
             || ($attempt->status === 'creating' && CarbonImmutable::parse((string) $attempt->created_at)->greaterThan(now()->subMinutes(2)))) {
             throw new RuntimeException('BetaTransfer payment evidence is not ready.');
         }
-        $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $expectedId);
+        $remote = $this->api->lookup($intent, $credentials, $attempt->payment_id ?? $expectedId, $attempt->payment_id !== null);
         $state = DB::transaction(function () use ($order, $preparation, $intent, $credentials, $attempt, $remote, $signedAmount): string {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
@@ -141,27 +141,30 @@ final class BetaTransferInvoiceOperations
             // A balance amount is not proof of the payer amount. Until the
             // modern contract is confirmed, only exact, same-currency amounts
             // can be eligible for automatic settlement, without guessing fees.
-            $exact = $remote['amountMinor'] === $intent->amountMinor
+            $exact = $remote['referenceConfirmed'] && $remote['reportedCurrency'] === $intent->currencyCode
+                && $remote['amountMinor'] === $intent->amountMinor
                 && $remote['paidMinor'] === $intent->amountMinor
                 && ($remote['orderMinor'] === null || $remote['orderMinor'] === $intent->amountMinor)
                 && ($signedAmount === null || $signedAmount === $remote['amountMinor']);
             $next = match (true) {
                 $remote['status'] === 'success' && $exact => 'payment_verified',
                 $remote['status'] === 'success' => 'review',
-                in_array($remote['status'], ['partial_payment', 'checkPayment', 'verification'], true) => 'review',
-                in_array($remote['status'], ['new', 'pending', 'processing'], true)
+                $remote['status'] === 'verification' => 'verification',
+                ! $remote['referenceConfirmed'] || $remote['reportedCurrency'] !== $intent->currencyCode => 'review',
+                in_array($remote['status'], ['partial_payment', 'checkPayment'], true) => 'review',
+                in_array($remote['status'], ['new', 'pending', 'processing'], true) && $remote['referenceConfirmed']
                     && $remote['amountMinor'] === $intent->amountMinor
                     && BetaTransferInvoiceApi::validCheckoutUrl($row->checkout_url) => 'created',
                 in_array($remote['status'], ['new', 'pending', 'processing'], true) => 'created_unverified',
                 default => 'closed',
             };
-            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review', 'closed'], true)
+            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review', 'verification', 'closed'], true)
                 && in_array($next, ['created', 'created_unverified'], true)) {
                 // A stale pending reply must not reopen an order or leave a
                 // stale verified state eligible for a concurrent settlement.
                 $next = $row->status === 'closed' ? 'closed' : 'review';
             }
-            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review'], true) && $next === 'closed') {
+            if (in_array($row->status, ['payment_reported', 'payment_verified', 'confirmed', 'review'], true) && in_array($next, ['closed', 'verification'], true)) {
                 $next = 'review';
             }
             if ($row->status === 'confirmed' && $next === 'payment_verified') {
@@ -178,6 +181,9 @@ final class BetaTransferInvoiceOperations
                 'payment_id' => $remote['id'], 'status' => $next, 'remote_status' => $remote['status'],
                 'reported_amount_minor' => $remote['amountMinor'], 'reported_paid_minor' => $remote['paidMinor'],
                 'reported_order_minor' => $remote['orderMinor'],
+                'reported_currency_code' => $remote['reportedCurrency'], 'reported_amount_raw' => $remote['rawAmount'],
+                'reported_paid_raw' => $remote['rawPaid'], 'reported_order_raw' => $remote['rawOrder'],
+                'reference_confirmed' => $remote['referenceConfirmed'],
                 'evidence_revision' => (int) $row->evidence_revision + 1, 'updated_at' => now(),
             ]);
             if ($row->status !== $next || $row->payment_id === null) {

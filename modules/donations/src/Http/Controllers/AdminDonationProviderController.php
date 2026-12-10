@@ -400,6 +400,7 @@ final class AdminDonationProviderController extends Controller
             } : ($providerCode === 'betatransfer' ? match ($error->getMessage()) {
                 'Reconcile outstanding BetaTransfer invoices before changing credentials.' => 'betatransfer_credentials_pending',
                 'BetaTransfer checkout is not implemented.' => 'betatransfer_checkout_unavailable',
+                'BetaTransfer replacement API secret could not be verified.' => 'betatransfer_credentials_recovery_failed',
                 default => 'provider_invalid_config',
             } : ($providerCode === 'antilopay' ? match ($error->getMessage()) {
                 'Reconcile outstanding Antilopay invoices before changing credentials.' => 'antilopay_credentials_pending',

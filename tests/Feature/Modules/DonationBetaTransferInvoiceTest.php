@@ -86,24 +86,22 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         });
         $api = app(BetaTransferInvoiceApi::class);
         $this->assertSame(['id' => self::ID, 'url' => self::URL], $api->createInvoice($this->intent, self::CREDENTIALS));
-        $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0, 'orderMinor' => null],
+        $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0, 'orderMinor' => null,
+                'referenceConfirmed' => true, 'reportedCurrency' => 'EUR', 'rawAmount' => '10.28', 'rawPaid' => '0.00', 'rawOrder' => null],
             $api->lookup($this->intent, self::CREDENTIALS, self::ID));
         Http::assertSentCount(2);
     }
 
-    public function test_info_rejects_currency_mismatch_and_non_deposits(): void
+    public function test_info_retains_other_currency_evidence_but_rejects_non_deposits(): void
     {
         Http::fake([self::API.'info*' => Http::sequence()->push(array_replace($this->info(), ['currency' => 'USD']))
             ->push(array_replace($this->info(), ['type' => 'withdrawal']))]);
-        for ($i = 0; $i < 2; $i++) {
-            try {
-                app(BetaTransferInvoiceApi::class)->lookup($this->intent, self::CREDENTIALS, self::ID);
-                $this->fail('Contradictory transaction evidence accepted.');
-            } catch (RuntimeException) {
-                $this->assertTrue(true);
-            }
-        }
-        Http::assertSentCount(2);
+        $api = app(BetaTransferInvoiceApi::class);
+        $remote = $api->lookup($this->intent, self::CREDENTIALS, self::ID);
+        $this->assertSame('USD', $remote['reportedCurrency']);
+        $this->assertNull($remote['amountMinor']);
+        $this->expectException(RuntimeException::class);
+        $api->lookup($this->intent, self::CREDENTIALS, self::ID);
     }
 
     public function test_create_preserves_id_even_when_checkout_link_is_unsafe(): void
@@ -264,7 +262,7 @@ final class DonationBetaTransferInvoiceTest extends TestCase
             ->push(array_replace($this->paidInfo(), ['paidAmount' => '9.28']))
             ->push(array_replace($this->paidInfo(), ['orderAmount' => '9.28']))]);
         $this->notify()->assertStatus(503);
-        $this->notify()->assertStatus(503);
+        $this->notify()->assertOk();
         $this->notify()->assertOk();
         $this->notify()->assertOk();
         $this->assertDatabaseHas(self::TABLE, ['status' => 'review']);

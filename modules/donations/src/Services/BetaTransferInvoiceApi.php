@@ -146,9 +146,9 @@ final class BetaTransferInvoiceApi
      * immutable order total or authorize Wallet credit in this layer.
      *
      * @param array<string,string> $credentials
-     * @return array{id:string,status:string,amountMinor:int,paidMinor:?int,orderMinor:?int}
+     * @return array{id:string,status:string,amountMinor:?int,paidMinor:?int,orderMinor:?int,referenceConfirmed:bool,reportedCurrency:string,rawAmount:string,rawPaid:?string,rawOrder:?string}
      */
-    public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null): array
+    public function lookup(PaymentIntent $intent, array $credentials, ?string $expectedId = null, bool $knownLocalId = false): array
     {
         $this->terms($intent, $credentials);
         if ($expectedId !== null && ! self::validId($expectedId)) {
@@ -159,32 +159,50 @@ final class BetaTransferInvoiceApi
         $data = $this->request('info', $credentials, $params);
         $currency = $data['currency'] ?? null;
         $status = $data['status'] ?? null;
+        $referenceConfirmed = ($data['orderId'] ?? null) === $reference;
+        // Legacy Info may omit orderId. Accept evidence only for an ID already
+        // bound locally before this lookup, never an ID supplied by a callback.
+        $legacy = ! array_key_exists('orderId', $data) && $knownLocalId && $expectedId !== null;
         if (! self::validId($data['id'] ?? null) || ($expectedId !== null && $data['id'] !== $expectedId)
-            || ($data['orderId'] ?? null) !== $reference || ($data['type'] ?? null) !== 'deposit'
+            || (! $referenceConfirmed && ! $legacy) || ($data['type'] ?? null) !== 'deposit'
             || ! is_string($currency) || preg_match('/\A[A-Za-z]{3}\z/D', $currency) !== 1
-            || strtoupper($currency) !== $intent->currencyCode
             || ! is_string($status) || ! in_array($status, self::STATUSES, true)
             || ! is_string($data['amount'] ?? null)) {
             throw new RuntimeException('BetaTransfer Info does not match the order.');
         }
-        $amount = $this->money->parse($data['amount'], $intent->currencyCode, $intent->currencyExponent);
-        $paid = null;
-        if (array_key_exists('paidAmount', $data) && $data['paidAmount'] !== null) {
-            if (! is_string($data['paidAmount'])) {
-                throw new RuntimeException('Invalid BetaTransfer paid amount.');
+        $currency = strtoupper($currency);
+        // Keep the provider's raw decimal fields even when their monetary
+        // semantics differ. Only same-currency, representable amounts become
+        // local minor units. Never relabel a settlement currency as the order.
+        $rawAmount = $this->decimalField($data['amount']);
+        $rawPaid = $this->decimalField($data['paidAmount'] ?? null);
+        $rawOrder = $this->decimalField($data['orderAmount'] ?? null);
+        $amount = $paid = $original = null;
+        if ($currency === $intent->currencyCode) {
+            try {
+                $amount = $this->money->parse($rawAmount, $intent->currencyCode, $intent->currencyExponent);
+                $paid = $rawPaid === null ? null : $this->money->parse($rawPaid, $intent->currencyCode, $intent->currencyExponent);
+                $original = $rawOrder === null ? null : $this->money->parse($rawOrder, $intent->currencyCode, $intent->currencyExponent);
+            } catch (RuntimeException) {
+                $amount = $paid = $original = null;
             }
-            $paid = $this->money->parse($data['paidAmount'], $intent->currencyCode, $intent->currencyExponent);
         }
 
-        $original = null;
-        if (array_key_exists('orderAmount', $data) && $data['orderAmount'] !== null) {
-            if (! is_string($data['orderAmount'])) {
-                throw new RuntimeException('Invalid BetaTransfer original order amount.');
-            }
-            $original = $this->money->parse($data['orderAmount'], $intent->currencyCode, $intent->currencyExponent);
+        return ['id' => $data['id'], 'status' => $status, 'amountMinor' => $amount, 'paidMinor' => $paid,
+            'orderMinor' => $original, 'referenceConfirmed' => $referenceConfirmed, 'reportedCurrency' => $currency,
+            'rawAmount' => $rawAmount, 'rawPaid' => $rawPaid, 'rawOrder' => $rawOrder];
+    }
+
+    private function decimalField(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (! is_string($value) || preg_match('/\A[0-9]{1,15}(?:\.[0-9]{1,18})?\z/D', $value) !== 1) {
+            throw new RuntimeException('Invalid BetaTransfer reported amount.');
         }
 
-        return ['id' => $data['id'], 'status' => $status, 'amountMinor' => $amount, 'paidMinor' => $paid, 'orderMinor' => $original];
+        return $value;
     }
 
     /** @param array<string,string> $credentials
