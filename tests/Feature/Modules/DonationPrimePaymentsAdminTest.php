@@ -65,7 +65,7 @@ final class DonationPrimePaymentsAdminTest extends TestCase
     /** @return array<string,string> */
     private function form(): array
     {
-        return ['request_key' => $this->key, 'amount' => '10.28'];
+        return ['request_key' => $this->key, 'amount' => '10.28', 'currency' => 'RUB'];
     }
 
     private function assertIsolated(): void
@@ -197,6 +197,26 @@ final class DonationPrimePaymentsAdminTest extends TestCase
         } catch (\InvalidArgumentException) {
             $this->assertSame($new, $settings->credentialsForDriver('primepayments'));
         }
+        Http::assertSentCount(2);
+        $this->assertIsolated();
+    }
+
+    public function test_eur_diagnostic_persists_original_currency_and_never_credits_wallet(): void
+    {
+        app(DonationProviderSettings::class)->save($this->owner, 'primepayments', false, 'live', ['RUB', 'EUR'], $this->credentials);
+        Http::fake(function (Request $request) {
+            if ($request['action'] === 'initPayment') {
+                $this->assertSame('EUR', $request['currency']);
+                $this->assertSame(md5('fixture-prime-apiinitPayment1234510.28EUR'.$this->reference.'merchant@example.test'), $request['sign']);
+
+                return Http::response(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321]);
+            }
+
+            return Http::response($this->status(['currency' => 'EUR']));
+        });
+        $this->post(self::PATH, array_replace($this->form(), ['currency' => 'EUR']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('module_donation_primepayments_admin_tests', ['reference' => $this->reference,
+            'currency_code' => 'EUR', 'amount_minor' => 1028, 'api_status' => 'created']);
         Http::assertSentCount(2);
         $this->assertIsolated();
     }

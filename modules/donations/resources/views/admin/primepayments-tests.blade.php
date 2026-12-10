@@ -13,23 +13,35 @@
         <p class="admin-field-help">{{ __('module-donations::messages.primepayments_test_help') }}</p>
         @if($webhookIsLocal)
             <p class="setup-warning">{{ __('module-donations::messages.provider_https_warning') }}</p>
-        @elseif($primepaymentsTestInstalled)
+        @elseif($primepaymentsTestInstalled && $state['currency_codes'] !== [])
             <form method="POST" action="{{ route('admin.module-pages.donations.providers.primepayments.test.start', ['adminPath' => $adminPath]) }}" class="settings-form" autocomplete="off">
                 @csrf
                 <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                <div class="form-group">
+                <div class="setup-copy-row">
+                    <div class="form-group">
+                        <label for="primepayments-test-currency">{{ __('module-donations::messages.primepayments_test_currency') }}</label>
+                        <select id="primepayments-test-currency" name="currency" required>
+                            @foreach($state['currency_codes'] as $currency)
+                                @if(in_array($currency, $driver->supportedCurrencies(), true))<option value="{{ $currency }}">{{ $currency }}</option>@endif
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
                     <label for="primepayments-test-amount">{{ __('module-donations::messages.primepayments_test_amount') }}</label>
                     <input id="primepayments-test-amount" name="amount" type="number" min="1" max="1000" step="0.01" value="10" required>
+                    </div>
                 </div>
                 <div><button type="submit" class="button button-secondary">{{ __('module-donations::messages.primepayments_test_create') }}</button></div>
             </form>
-        @else
+        @elseif(!$primepaymentsTestInstalled)
             <p class="setup-warning">{{ __('module-donations::messages.primepayments_test_migration') }}</p>
+        @else
+            <p class="admin-field-help">{{ __('module-donations::messages.primepayments_test_select_currency') }}</p>
         @endif
         @foreach($primepaymentsTests as $test)
             <div class="setup-result">
                 <strong>{{ \Illuminate\Support\Str::after($test->reference, 'primepayments-test-') }}</strong>
-                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.primepayments_test_state_'.$test->api_status) }}</p>
+                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} {{ $test->currency_code ?? 'RUB' }} · API: {{ __('module-donations::messages.primepayments_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.primepayments_invoice_id') }}: {{ $test->provider_order_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.primepayments_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.primepayments_test_state_'.$test->webhook_status) : '—' }}</p>
                 @if($test->provider_order_id === null && $test->api_status !== 'create_rejected')<p class="admin-field-help">{{ __('module-donations::messages.primepayments_reconcile_help') }}</p>@endif

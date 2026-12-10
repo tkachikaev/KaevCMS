@@ -15,7 +15,7 @@ final class PrimePaymentsProjectApi
 
     /**
      * @param  array<string,string>  $credentials
-     * @return array{status:string,rub_methods:int}
+     * @return array{status:string,rub_methods:int,currency_methods:array<string,int>}
      */
     public function checkConnection(array $credentials): array
     {
@@ -60,17 +60,21 @@ final class PrimePaymentsProjectApi
         if (! is_array($ways)) {
             throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
-        $rub = $ways['RUB'] ?? [];
-        if (! is_array($rub) || count($rub) > 100) {
-            throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
-        }
-        foreach ($rub as $method => $details) {
-            if (preg_match('/\A[1-9][0-9]{0,5}\z/D', (string) $method) !== 1 || ! is_array($details) || $details === []) {
+        $counts = [];
+        foreach (app(PrimePaymentsProvider::class)->supportedCurrencies() as $currency) {
+            $methods = $ways[$currency] ?? [];
+            if (! is_array($methods) || count($methods) > 100) {
                 throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
             }
+            foreach ($methods as $method => $details) {
+                if (preg_match('/\A[1-9][0-9]{0,5}\z/D', (string) $method) !== 1 || ! is_array($details) || $details === []) {
+                    throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
+                }
+            }
+            $counts[$currency] = count($methods);
         }
 
-        // Do not return balances, credentials, provider descriptions or raw JSON.
-        return ['status' => $status, 'rub_methods' => count($rub)];
+        // Retain the old count for existing internal consumers; never expose balances.
+        return ['status' => $status, 'rub_methods' => $counts['RUB'], 'currency_methods' => $counts];
     }
 }

@@ -30,7 +30,7 @@ final class PrimePaymentsProvider implements DeferredCheckoutProvider
 
     public function supportedCurrencies(): array
     {
-        return ['RUB'];
+        return ['RUB', 'USD', 'EUR', 'UAH'];
     }
 
     public function supportsTestMode(): bool

@@ -48,10 +48,11 @@ final class PrimePaymentsAdminTests
         return $unresolved->concat($query->latest('id')->limit(10)->get())->unique('id')->sortByDesc('id')->values();
     }
 
-    public function start(Admin $admin, string $key, string $amount): void
+    public function start(Admin $admin, string $key, string $amount, string $currency = 'RUB'): void
     {
         $this->authorize($admin);
         if (! Schema::hasTable(self::TABLE) || ! Schema::hasColumn(self::TABLE, 'signed_create_confirmed') || ! Str::isUuid($key)
+            || ! Schema::hasColumn(self::TABLE, 'currency_code') || ! PrimePaymentsInvoiceApi::supportsCurrency($currency)
             || preg_match('/\A(?:[1-9][0-9]{0,2}|1000)(?:\.[0-9]{1,2})?\z/D', $amount) !== 1
             || DB::transactionLevel() !== 0 || config('donation-payments.callbacks_enabled') !== true) {
             throw new InvalidArgumentException('Invalid PrimePayments test request.');
@@ -73,17 +74,20 @@ final class PrimePaymentsAdminTests
         }
 
         $reference = 'primepayments-test-'.strtolower($key);
-        $intent = new PaymentIntent($reference, 0, 'RUB', $minor, 2, $url, '');
+        $intent = new PaymentIntent($reference, 0, $currency, $minor, 2, $url, '');
         $email = $admin->email; // Explicit test action sends the administrator email to the merchant API.
-        $claim = DB::transaction(function () use ($admin, $intent, $reference, $minor, $email): ?array {
+        $claim = DB::transaction(function () use ($admin, $intent, $reference, $minor, $email, $currency): ?array {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
-            DonationProviderSetting::query()->whereKey('primepayments')->lockForUpdate()->firstOrFail();
+            $provider = DonationProviderSetting::query()->whereKey('primepayments')->lockForUpdate()->firstOrFail();
+            if (! in_array($currency, $provider->currency_codes ?? [], true)) {
+                throw new InvalidArgumentException('Select a saved PrimePayments currency.');
+            }
             $credentials = $this->settings->credentialsForDriver('primepayments');
             $this->api->assertTerms($intent, $credentials, $email);
             $previous = DB::table(self::TABLE)->where('reference', $reference)->lockForUpdate()->first();
             if ($previous !== null) {
                 if ((int) $previous->admin_id !== (int) $admin->getKey() || (int) $previous->amount_minor !== $minor
-                    || $previous->project_id !== $credentials['project_id']) {
+                    || $previous->project_id !== $credentials['project_id'] || $previous->currency_code !== $currency) {
                     throw new InvalidArgumentException('Conflicting PrimePayments test reference.');
                 }
 
@@ -91,11 +95,11 @@ final class PrimePaymentsAdminTests
             }
             $id = DB::table(self::TABLE)->insertGetId([
                 'reference' => $reference, 'admin_id' => $admin->getKey(), 'project_id' => $credentials['project_id'],
-                'amount_minor' => $minor, 'api_status' => 'creating', 'expires_at' => now()->addMinutes(30),
+                'amount_minor' => $minor, 'currency_code' => $currency, 'api_status' => 'creating', 'expires_at' => now()->addMinutes(30),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($this->audit->success('module', 'donations.primepayments_test_started', $admin,
-                'donations-primepayments-test', ['reference' => $reference, 'amount_minor' => $minor]) === null) {
+                'donations-primepayments-test', ['reference' => $reference, 'amount_minor' => $minor, 'currency_code' => $currency]) === null) {
                 throw new RuntimeException('Unable to audit PrimePayments test.');
             }
 
@@ -141,13 +145,13 @@ final class PrimePaymentsAdminTests
                 || $test->provider_order_id !== null || ! $this->mayRecoverUnknown($test)) {
                 throw new InvalidArgumentException('Invalid PrimePayments test recovery ID.');
             }
-            $remote = $this->api->lookup($suppliedId, $reference, (int) $test->amount_minor, $credentials);
+            $remote = $this->api->lookup($suppliedId, $reference, (int) $test->amount_minor, $credentials, (string) ($test->currency_code ?? 'RUB'));
             $this->record($test, $credentials, $suppliedId, $this->status($remote), null, true);
 
             return;
         }
         $id = $this->knownId($test);
-        $remote = $this->api->lookup($id, $reference, (int) $test->amount_minor, $credentials);
+        $remote = $this->api->lookup($id, $reference, (int) $test->amount_minor, $credentials, (string) ($test->currency_code ?? 'RUB'));
         $this->record($test, $credentials, $id, $this->status($remote, in_array($test->signed_create_confirmed ?? false, [true, 1, '1'], true)), null);
     }
 
@@ -170,12 +174,12 @@ final class PrimePaymentsAdminTests
         $paid = $data['action'] === 'order_payed';
         if ($paid) {
             $parts = explode('.', $data['sum'], 2);
-            if (($data['currency'] ?? '') !== 'RUB'
+            if (($data['currency'] ?? '') !== ($test->currency_code ?? 'RUB')
                 || $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0') !== $this->money->format((int) $test->amount_minor, 2)) {
                 throw new InvalidArgumentException('PrimePayments test amount or currency mismatch.');
             }
         }
-        $remote = $this->api->lookup($id, $test->reference, (int) $test->amount_minor, $credentials);
+        $remote = $this->api->lookup($id, $test->reference, (int) $test->amount_minor, $credentials, (string) ($test->currency_code ?? 'RUB'));
         if ($paid && $remote['status'] !== '1' && ! in_array($remote['status'], ['2', '3'], true)) {
             throw new RuntimeException('PrimePayments test payment not confirmed.');
         }
@@ -249,6 +253,7 @@ final class PrimePaymentsAdminTests
                     && ! ($recoverUnknown && $row->provider_order_id === null && $this->mayRecoverUnknown($row)))
                 || $row->project_id !== $test->project_id
                 || $row->reference !== $test->reference || (int) $row->amount_minor !== (int) $test->amount_minor
+                || ($row->currency_code ?? 'RUB') !== ($test->currency_code ?? 'RUB')
                 || $this->credentials($row) !== $credentials) {
                 throw new LogicException('PrimePayments test evidence changed.');
             }

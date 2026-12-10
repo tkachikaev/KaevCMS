@@ -170,7 +170,7 @@ final class AdminDonationProviderController extends Controller
             'pallyTestInstalled' => $providerCode === 'pally' && Schema::hasTable('module_donation_pally_admin_tests'),
             'pallyTests' => $providerCode === 'pally' && ! $request->attributes->get('admin_read_only') ? app(PallyAdminTests::class)->recent($admin) : collect(),
             'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests')
-                && Schema::hasColumn('module_donation_primepayments_admin_tests', 'signed_create_confirmed'),
+                && Schema::hasColumns('module_donation_primepayments_admin_tests', ['signed_create_confirmed', 'currency_code']),
             'primepaymentsTests' => $providerCode === 'primepayments' && ! $request->attributes->get('admin_read_only') ? app(PrimePaymentsAdminTests::class)->recent($admin) : collect(),
             'lavaTestInstalled' => $providerCode === 'lava' && Schema::hasTable('module_donation_lava_admin_tests'),
             'lavaTests' => $providerCode === 'lava' && ! $request->attributes->get('admin_read_only') ? app(LavaAdminTests::class)->recent($admin) : collect(),

@@ -93,12 +93,13 @@ final class PrimePaymentsInvoiceOperations
                 || ! app(DonationSettings::class)->isVisibleToPlayers()
                 || ! $this->settings->isAvailableForLivePayment('primepayments', $order->currency_code)
                 || ! in_array($provider->getRawOriginal('enabled'), [true, 1, '1'], true)
-                || $provider->mode !== 'live' || ! in_array('RUB', $provider->currency_codes ?? [], true)
+                || $provider->mode !== 'live' || ! in_array($order->currency_code, $provider->currency_codes ?? [], true)
                 || $this->settings->credentialsForDriver('primepayments') !== $credentials
                 || $prepared->provider_code !== 'primepayments' || $prepared->mode !== 'live'
                 || $prepared->checkout_method !== 'GET' || $prepared->order_id !== $order->id
                 || $prepared->provider_label !== $order->order_uuid || $intent->orderUuid !== $order->order_uuid
-                || $prepared->currency_code !== 'RUB' || $order->currency_code !== 'RUB' || $order->exponent !== 2
+                || $prepared->currency_code !== $order->currency_code || $intent->currencyCode !== $order->currency_code
+                || ! PrimePaymentsInvoiceApi::supportsCurrency($order->currency_code) || $order->exponent !== 2 || $intent->currencyExponent !== $order->exponent
                 || $intent->coins !== $order->coins || $intent->amountMinor !== $order->total_minor
                 || $prepared->payer_amount_minor !== $order->total_minor
                 || $order->status !== DonationOrder::DRAFT || $order->expires_at === null || $order->expires_at->isPast()
@@ -110,7 +111,7 @@ final class PrimePaymentsInvoiceOperations
             if ($existing !== null) {
                 if ($existing->status !== 'created' || $existing->project_id !== $credentials['project_id']
                     || $existing->order_uuid !== $order->order_uuid || (int) $existing->amount_minor !== $order->total_minor
-                    || $existing->currency_code !== 'RUB' || CarbonImmutable::parse((string) $existing->checkout_until)->isPast()
+                    || $existing->currency_code !== $order->currency_code || CarbonImmutable::parse((string) $existing->checkout_until)->isPast()
                     || PrimePaymentsInvoiceApi::canonicalId($existing->provider_order_id) === null
                     || ! is_string($existing->checkout_url) || ! PrimePaymentsInvoiceApi::validCheckoutUrl($existing->checkout_url)) {
                     throw new LogicException('PrimePayments invoice requires reconciliation; another Create is forbidden.');
@@ -122,7 +123,7 @@ final class PrimePaymentsInvoiceOperations
             $id = DB::table(self::TABLE)->insertGetId([
                 'preparation_id' => $prepared->id, 'order_uuid' => $order->order_uuid,
                 'project_id' => $credentials['project_id'], 'amount_minor' => $order->total_minor,
-                'currency_code' => 'RUB', 'status' => 'creating', 'checkout_until' => $order->expires_at,
+                'currency_code' => $order->currency_code, 'status' => 'creating', 'checkout_until' => $order->expires_at,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($this->audit->system('module', 'donations.primepayments_create_claimed', 'donation-order', [
@@ -157,7 +158,7 @@ final class PrimePaymentsInvoiceOperations
             throw new LogicException('PrimePayments invoice claim changed.');
         }
 
-        $remote = $this->api->lookup($invoice['id'], $intent->orderUuid, $intent->amountMinor, $credentials);
+        $remote = $this->api->lookup($invoice['id'], $intent->orderUuid, $intent->amountMinor, $credentials, $intent->currencyCode);
         if ($remote['status'] !== '0' || $invoice['url'] === null) {
             throw new RuntimeException('PrimePayments invoice requires reconciliation.');
         }
@@ -191,7 +192,7 @@ final class PrimePaymentsInvoiceOperations
             || ! $user->is_active || ! DonationPaymentCheckout::enabled()
             || ! DonationPaymentCheckout::allowedForUser($user) || ! app(DonationSettings::class)->isVisibleToPlayers()
             || ! in_array($provider->getRawOriginal('enabled'), [true, 1, '1'], true) || $provider->mode !== 'live'
-            || ! in_array('RUB', $provider->currency_codes ?? [], true)
+            || ! in_array($order->currency_code, $provider->currency_codes ?? [], true)
             || $this->settings->isAvailableForLivePayment('primepayments', $order->currency_code) === false
             || $this->settings->credentialsForDriver('primepayments') !== $credentials
             || DB::table('module_donation_payment_receipts')->where('order_id', $order->id)->exists()) {

@@ -120,8 +120,8 @@ final class PrimePaymentsVerification
         if ($attempt === null || $attempt->project_id !== $credentials['project_id']
             || $attempt->order_uuid !== $reference || $preparation->provider_label !== $reference
             || $preparation->mode !== 'live' || $preparation->checkout_method !== 'GET'
-            || $order->currency_code !== 'RUB' || $order->exponent !== 2 || $order->total_minor < 1
-            || $preparation->currency_code !== 'RUB' || $attempt->currency_code !== 'RUB'
+            || ! PrimePaymentsInvoiceApi::supportsCurrency($order->currency_code) || $order->exponent !== 2 || $order->total_minor < 1
+            || $preparation->currency_code !== $order->currency_code || $attempt->currency_code !== $order->currency_code
             || $preparation->payer_amount_minor !== $order->total_minor
             || (int) $attempt->amount_minor !== $order->total_minor
             || (! ($allowUnknown && $this->canRecoverUnknown($attempt))
@@ -148,7 +148,7 @@ final class PrimePaymentsVerification
         }
         if ($data['action'] === 'order_payed') {
             $parts = explode('.', $data['sum'], 2);
-            if (($data['currency'] ?? '') !== 'RUB'
+            if (($data['currency'] ?? '') !== $order->currency_code
                 || $parts[0].'.'.str_pad($parts[1] ?? '', 2, '0') !== $this->money->format($order->total_minor, 2)) {
                 throw new InvalidArgumentException('PrimePayments notification terms mismatch.');
             }
@@ -185,7 +185,7 @@ final class PrimePaymentsVerification
         }
         // This verifies the merchant-scoped ID, exact original reference and amount.
         // Missing currency still cannot authorize credit.
-        $this->api->lookup($id, $reference, $order->total_minor, $credentials);
+        $this->api->lookup($id, $reference, $order->total_minor, $credentials, $order->currency_code);
         DB::transaction(function () use ($admin, $order, $preparation, $attempt, $id, $credentials): void {
             User::query()->whereKey($order->user_id)->lockForUpdate()->firstOrFail();
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
@@ -198,8 +198,8 @@ final class PrimePaymentsVerification
                 || (int) $row->preparation_id !== $prepared->id || $prepared->order_id !== $locked->id
                 || $prepared->provider_code !== 'primepayments' || $prepared->provider_label !== $locked->order_uuid
                 || $prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
-                || $locked->currency_code !== 'RUB' || $locked->exponent !== 2
-                || $prepared->currency_code !== 'RUB' || $row->currency_code !== 'RUB'
+                || ! PrimePaymentsInvoiceApi::supportsCurrency($locked->currency_code) || $locked->exponent !== 2
+                || $prepared->currency_code !== $locked->currency_code || $row->currency_code !== $locked->currency_code
                 || (int) $row->amount_minor !== $locked->total_minor || $prepared->payer_amount_minor !== $locked->total_minor
                 || DB::table('module_donation_payment_receipts')->where('order_id', $locked->id)->exists()) {
                 throw new LogicException('PrimePayments recovery evidence changed.');
@@ -229,7 +229,7 @@ final class PrimePaymentsVerification
     private function reconcile(DonationOrder $order, DonationPaymentPreparation $preparation, stdClass $attempt, array $credentials, bool $expectPaid, bool $allowSettlement = true): string
     {
         $id = (string) $attempt->provider_order_id;
-        $remote = $this->api->lookup($id, $order->order_uuid, $order->total_minor, $credentials);
+        $remote = $this->api->lookup($id, $order->order_uuid, $order->total_minor, $credentials, $order->currency_code);
         if (in_array($remote['status'], ['2', '3'], true)) {
             $this->mark($order, $preparation, $id, $credentials, 'refund_notified');
 
@@ -249,7 +249,7 @@ final class PrimePaymentsVerification
             return 'unpaid';
         }
         // getOrderInfo is scoped to the merchant and the exact invoice created
-        // with signed RUB terms. A missing currency field is normal for API v2.
+        // with signed original currency terms. A missing currency field is normal for API v2.
         // A manually recovered ID has no signed Create response binding and needs
         // explicit API currency proof. A conflicting returned currency is rejected by lookup().
         if (! $remote['currency_confirmed'] && ! in_array($attempt->signed_create_confirmed ?? false, [true, 1, '1'], true)) {
@@ -263,7 +263,7 @@ final class PrimePaymentsVerification
         if (! $allowSettlement) {
             return 'ignored';
         }
-        $payment = new VerifiedPayment($order->order_uuid, $id, 'received_unsettled', 'RUB', $order->total_minor);
+        $payment = new VerifiedPayment($order->order_uuid, $id, 'received_unsettled', $order->currency_code, $order->total_minor);
 
         return app(DonationPaymentSettlements::class)->recordVerifiedPrimePayments($payment, $credentials, $remote['currency_confirmed']);
     }
@@ -279,7 +279,7 @@ final class PrimePaymentsVerification
             if ($attempt === null || $attempt->project_id !== $credentials['project_id']
                 || $this->settings->credentialsForDriver('primepayments') !== $credentials
                 || $attempt->provider_order_id !== $id || $attempt->order_uuid !== $locked->order_uuid
-                || (int) $attempt->amount_minor !== $locked->total_minor || $attempt->currency_code !== 'RUB') {
+                || (int) $attempt->amount_minor !== $locked->total_minor || $attempt->currency_code !== $locked->currency_code) {
                 throw new LogicException('PrimePayments invoice evidence changed.');
             }
             if ($status === 'created' && ($attempt->status !== 'created_unverified'

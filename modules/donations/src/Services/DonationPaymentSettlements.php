@@ -257,7 +257,8 @@ final class DonationPaymentSettlements
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
             ->where('provider_code', 'primepayments')->firstOrFail();
         if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
-            || $payment->testNotification || $payment->environment !== 'live' || $payment->currencyCode !== 'RUB') {
+            || $payment->testNotification || $payment->environment !== 'live' || ! PrimePaymentsInvoiceApi::supportsCurrency($payment->currencyCode)
+            || $payment->currencyCode !== $order->currency_code) {
             throw new InvalidArgumentException('Invalid PrimePayments recovery evidence.');
         }
 
@@ -393,10 +394,10 @@ final class DonationPaymentSettlements
                     || $attempt === null || $attempt->project_id !== ($primePaymentsCredentials['project_id'] ?? '')
                     || $attempt->order_uuid !== $order->order_uuid || $preparation->mode !== 'live'
                     || $preparation->checkout_method !== 'GET' || $order->exponent !== 2
-                    || $order->currency_code !== 'RUB' || $preparation->currency_code !== 'RUB'
-                    || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
+                    || ! PrimePaymentsInvoiceApi::supportsCurrency($order->currency_code) || $preparation->currency_code !== $order->currency_code
+                    || $attempt->currency_code !== $order->currency_code || (int) $attempt->amount_minor !== $order->total_minor
                     || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
-                    || $verified->currencyCode !== 'RUB' || PrimePaymentsInvoiceApi::canonicalId($verified->providerPaymentId) !== $verified->providerPaymentId
+                    || $verified->currencyCode !== $order->currency_code || PrimePaymentsInvoiceApi::canonicalId($verified->providerPaymentId) !== $verified->providerPaymentId
                     || $attempt->provider_order_id !== $verified->providerPaymentId
                     || (! $primePaymentsApiCurrencyConfirmed && ! in_array($attempt->signed_create_confirmed ?? false, [true, 1, '1'], true))
                     || ! in_array($attempt->status, ['created_unverified', 'created', 'currency_unverified', 'confirmed', 'closed', 'refund_notified'], true)) {

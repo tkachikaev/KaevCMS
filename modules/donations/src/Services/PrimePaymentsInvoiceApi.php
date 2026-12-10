@@ -20,13 +20,18 @@ final class PrimePaymentsInvoiceApi
 
     public function __construct(private readonly DonationMoney $money) {}
 
+    public static function supportsCurrency(string $currency): bool
+    {
+        return in_array($currency, app(PrimePaymentsProvider::class)->supportedCurrencies(), true);
+    }
+
     /** @param array<string,string> $credentials */
     public function assertTerms(PaymentIntent $intent, array $credentials, string $email): void
     {
         app(PrimePaymentsProvider::class)->assertConfiguration($credentials, 'live');
         $test = self::isTestReference($intent->orderUuid);
         if (! self::validReference($intent->orderUuid)
-            || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
+            || ! self::supportsCurrency($intent->currencyCode) || $intent->currencyExponent !== 2
             || ($test ? ($intent->coins !== 0 || $intent->amountMinor < 100 || $intent->amountMinor > 100000)
                 : ($intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS))
             || $intent->amountMinor < 1 || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS
@@ -50,8 +55,8 @@ final class PrimePaymentsInvoiceApi
         // Do not request directPay or choose a payment channel; stay at the merchant checkout.
         $fields = [
             'action' => $action, 'project' => $project, 'sum' => $sum,
-            'currency' => 'RUB', 'innerID' => $intent->orderUuid, 'email' => $email,
-            'sign' => md5($credentials['secret_1'].$action.$project.$sum.'RUB'.$intent->orderUuid.$email),
+            'currency' => $intent->currencyCode, 'innerID' => $intent->orderUuid, 'email' => $email,
+            'sign' => md5($credentials['secret_1'].$action.$project.$sum.$intent->currencyCode.$intent->orderUuid.$email),
         ];
         if (self::isTestReference($intent->orderUuid)) {
             $fields['needFailNotice'] = '1'; // Documented optional cancellation notification for diagnostics.
@@ -74,10 +79,10 @@ final class PrimePaymentsInvoiceApi
      * @param  array<string,string>  $credentials
      * @return array{id:string,status:string,currency_confirmed:bool}
      */
-    public function lookup(string $id, string $reference, int $amountMinor, array $credentials): array
+    public function lookup(string $id, string $reference, int $amountMinor, array $credentials, string $currency): array
     {
         app(PrimePaymentsProvider::class)->assertConfiguration($credentials, 'live');
-        if (self::canonicalId($id) !== $id || ! self::validReference($reference)
+        if (! self::supportsCurrency($currency) || self::canonicalId($id) !== $id || ! self::validReference($reference)
             || $amountMinor < 1 || $amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS) {
             throw new InvalidArgumentException('Invalid PrimePayments lookup terms.');
         }
@@ -93,7 +98,7 @@ final class PrimePaymentsInvoiceApi
             || ($data['innerID'] ?? null) !== $reference
             || ! $this->matchesAmount($data['sum'] ?? null, $amountMinor)
             || (array_key_exists('project', $data) && self::canonicalId($data['project']) !== $project)
-            || (array_key_exists('currency', $data) && $data['currency'] !== 'RUB')) {
+            || (array_key_exists('currency', $data) && $data['currency'] !== $currency)) {
             throw new PrimePaymentsApiException(PrimePaymentsApiException::MISMATCH);
         }
         $status = $data['pay_status'] ?? null;
@@ -101,7 +106,7 @@ final class PrimePaymentsInvoiceApi
             throw new PrimePaymentsApiException(PrimePaymentsApiException::INVALID_RESPONSE);
         }
 
-        return ['id' => $id, 'status' => (string) $status, 'currency_confirmed' => ($data['currency'] ?? null) === 'RUB'];
+        return ['id' => $id, 'status' => (string) $status, 'currency_confirmed' => ($data['currency'] ?? null) === $currency];
     }
 
     private function matchesAmount(mixed $value, int $minor): bool
@@ -183,7 +188,8 @@ final class PrimePaymentsInvoiceApi
             // The documented initPayment minimum-amount failure is explicit.
             $minimum = $fields['action'] === 'initPayment' && ! array_key_exists('order_id', $data)
                 && is_string($data['result'] ?? null)
-                && preg_match('/\AMinimal amount: [0-9]{1,12}(?:\.[0-9]{1,2})? RUB\z/D', $data['result']) === 1;
+                && preg_match('/\AMinimal amount: [0-9]{1,12}(?:\.[0-9]{1,2})? (RUB|USD|EUR|UAH)\z/D', $data['result'], $minimumParts) === 1
+                && $minimumParts[1] === ($fields['currency'] ?? null);
             throw new PrimePaymentsApiException($minimum ? PrimePaymentsApiException::MINIMUM : PrimePaymentsApiException::REJECTED);
         }
         if (! is_array($data) || ($data['status'] ?? null) !== 'OK') {

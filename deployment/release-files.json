@@ -418,6 +418,7 @@
         "modules/donations/database/migrations/2026_12_10_000000_create_antilopay_refund_inbox.php",
         "modules/donations/database/migrations/2026_12_10_010000_create_betatransfer_invoice_attempts.php",
         "modules/donations/database/migrations/2026_12_10_020000_create_betatransfer_admin_tests.php",
+        "modules/donations/database/migrations/2026_12_10_030000_add_primepayments_test_currency.php",
         "modules/donations/lang/en/messages.php",
         "modules/donations/lang/ru/messages.php",
         "modules/donations/module.json",

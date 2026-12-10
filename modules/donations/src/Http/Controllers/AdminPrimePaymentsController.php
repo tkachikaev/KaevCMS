@@ -32,7 +32,8 @@ final class AdminPrimePaymentsController extends Controller
 
             return $redirect->with('primepayments_check', __('module-donations::messages.primepayments_check_ok', [
                 'status' => __('module-donations::messages.primepayments_status_'.$info['status']),
-                'count' => $info['rub_methods'],
+                'count' => implode(' · ', array_map(static fn (string $code, int $count): string => $code.': '.$count,
+                    array_keys($info['currency_methods']), array_values($info['currency_methods']))),
             ]));
         } catch (PrimePaymentsApiException $error) {
             return $redirect->withErrors(['primepayments_check' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
@@ -46,11 +47,12 @@ final class AdminPrimePaymentsController extends Controller
         $admin = $this->authorizeTest($request, $access, 'start');
         $amount = $request->input('amount');
         $key = $request->input('request_key');
-        if (! is_string($amount) || ! is_string($key)) {
+        $currency = $request->input('currency', 'RUB');
+        if (! is_string($amount) || ! is_string($key) || ! is_string($currency)) {
             return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_test_failed')]);
         }
         try {
-            $tests->start($admin, $key, $amount);
+            $tests->start($admin, $key, $amount, $currency);
         } catch (PrimePaymentsApiException $error) {
             return $this->testRedirect()->withErrors(['primepayments_test' => __('module-donations::messages.primepayments_api_'.$error->reason)]);
         } catch (Throwable) {
