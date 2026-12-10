@@ -396,4 +396,40 @@ final class DonationPrimePaymentsInvoiceTest extends TestCase
         $this->expectException(RuntimeException::class);
         app(PrimePaymentsInvoiceApi::class)->lookup('7654321', $this->intent->orderUuid, 1028, $this->credentials, 'EUR');
     }
+
+    public function test_eur_checkout_and_wallet_settlement_without_test_payment(): void
+    {
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin');
+        app(DonationRates::class)->saveRate('EUR', '10.28', true, $owner);
+        app(DonationProviderSettings::class)->save($owner, 'primepayments', true, 'live', ['RUB', 'EUR'], $this->credentials);
+        $user = User::factory()->create(['email_verified_at' => now()]);
+        $order = app(DonationOrders::class)->createDraft($user, 'EUR', 1, (string) Str::uuid());
+        $this->intent = new PaymentIntent($order->order_uuid, 1, 'EUR', 1028, 2, '', '');
+        $preparation = app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'primepayments');
+        $this->assertSame('EUR', $preparation->currency_code);
+        $this->assertContains('primepayments', array_column(app(DonationPaymentPreparations::class)->available('EUR'), 'code'));
+        Http::fake([self::API => Http::sequence()
+            ->push(['status' => 'OK', 'result' => self::CHECKOUT, 'order_id' => 7654321])
+            ->push($this->status())
+            ->push($this->status(['pay_status' => '1', 'currency' => 'RUB']))
+            ->push($this->status(['pay_status' => '1']))
+            ->push($this->status(['pay_status' => '1', 'currency' => 'EUR']))]);
+        $checkout = app(DonationPaymentCheckout::class);
+        $this->assertTrue($checkout->available($user, $order));
+        Http::assertNothingSent();
+        $this->assertSame(self::CHECKOUT, $checkout->build($user, $order)->redirectUrl);
+        $this->assertDatabaseHas('module_donation_primepayments_attempts', ['order_uuid' => $order->order_uuid,
+            'currency_code' => 'EUR', 'signed_create_confirmed' => true]);
+        $this->notify(['currency' => 'RUB'])->assertStatus(400);
+        $this->notify(['currency' => 'EUR'])->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->notify(['currency' => 'EUR'])->assertOk();
+        $this->notify(['currency' => 'EUR'])->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'primepayments',
+            'currency_code' => 'EUR', 'status' => 'credited']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseCount('module_donation_primepayments_admin_tests', 0);
+        Http::assertSentCount(5);
+    }
 }
