@@ -47,17 +47,34 @@
     @if($betaTransferAttempt !== null)
         <h3>{{ __('module-donations::messages.betatransfer_invoice_title') }}</h3>
         <p>{{ __('module-donations::messages.betatransfer_invoice_id') }}: {{ $betaTransferAttempt->payment_id ?? '—' }} · {{ __('module-donations::messages.betatransfer_attempt_'.$betaTransferAttempt->status) }}</p>
-        @if($betaTransferAttempt->reported_amount_minor !== null || $betaTransferAttempt->reported_paid_minor !== null)
-            <p class="admin-field-help">
-                @if($betaTransferAttempt->reported_amount_minor !== null){{ __('module-donations::messages.betatransfer_reported_amount') }}: {{ $money->format((int) $betaTransferAttempt->reported_amount_minor, (int) $betaTransferAttempt->currency_exponent) }} {{ $betaTransferAttempt->currency_code }}@endif
-                @if($betaTransferAttempt->reported_paid_minor !== null) · {{ __('module-donations::messages.betatransfer_reported_paid') }}: {{ $money->format((int) $betaTransferAttempt->reported_paid_minor, (int) $betaTransferAttempt->currency_exponent) }} {{ $betaTransferAttempt->currency_code }}@endif
+        @if(($betaTransferAttempt->reported_amount_raw ?? null) !== null)
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_reported_amount') }}: {{ $betaTransferAttempt->reported_amount_raw }} {{ $betaTransferAttempt->reported_currency_code }}
+                @if($betaTransferAttempt->reported_paid_raw !== null) · {{ __('module-donations::messages.betatransfer_reported_paid') }}: {{ $betaTransferAttempt->reported_paid_raw }}@endif
+                @if($betaTransferAttempt->reported_order_raw !== null) · orderAmount: {{ $betaTransferAttempt->reported_order_raw }}@endif
             </p>
+            @if(!$betaTransferAttempt->reference_confirmed)<p class="admin-field-help">{{ __('module-donations::messages.betatransfer_legacy_evidence') }}</p>@endif
         @endif
         @if(in_array($betaTransferAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
             <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_reconcile_help') }}</p>
         @elseif($betaTransferAttempt->status === 'review')
             <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_review_help') }}</p>
         @endif
+        @if(($betaTransferAttempt->review_note ?? null) !== null)
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_review_note') }} · {{ $betaTransferAttempt->review_noted_at }} · #{{ $betaTransferAttempt->review_admin_id }}: {{ $betaTransferAttempt->review_note }}</p>
+        @endif
+        @if($canNoteBetaTransfer)
+            <details class="setup-more">
+                <summary>{{ __('module-donations::messages.betatransfer_review_note') }}</summary>
+                <form method="POST" action="{{ route('admin.module-pages.donations.orders.betatransfer.review', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $betaTransferAttempt->evidence_revision }}">
+                    <label for="betatransfer-review-note">{{ __('module-donations::messages.betatransfer_review_note_help') }}</label>
+                    <textarea id="betatransfer-review-note" name="note" maxlength="1000" rows="2" required>{{ old('note', $betaTransferAttempt->review_note ?? '') }}</textarea>
+                    <button type="submit" class="button button-secondary">{{ __('module-donations::messages.betatransfer_review_note_save') }}</button>
+                </form>
+            </details>
+        @endif
+        @error('betatransfer_review')<p role="alert">{{ $message }}</p>@enderror
         @error('betatransfer_recovery')<p role="alert">{{ $message }}</p>@enderror
         @if($canRecoverBetaTransfer)
             <form method="POST" action="{{ route('admin.module-pages.donations.orders.betatransfer.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">

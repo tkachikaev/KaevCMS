@@ -350,4 +350,35 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 1);
         Http::assertSentCount(3);
     }
+
+    public function test_legacy_known_id_retains_review_without_credit_and_allows_operator_note(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        $legacy = $this->info('success');
+        unset($legacy['orderId'], $legacy['paidAmount']);
+        $legacy['amount'] = '9.28';
+        Http::fake([self::API.'info*' => Http::response($legacy)]);
+        $this->assertSame('review', app(BetaTransferVerification::class)->recover($this->intent->orderUuid));
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'review', 'reference_confirmed' => false, 'reported_amount_raw' => '9.28']);
+        $revision = (int) DB::table(self::TABLE)->value('evidence_revision');
+        $path = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/betatransfer-review';
+        $this->post($path, ['revision' => $revision, 'note' => 'Checked provider dashboard.'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'review', 'review_note' => 'Checked provider dashboard.']);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(1);
+    }
+
+    public function test_legacy_missing_reference_cannot_bind_unknown_callback_id(): void
+    {
+        $this->attempt();
+        config(['donation-payments.callbacks_enabled' => true]);
+        $legacy = $this->info('success');
+        unset($legacy['orderId']);
+        Http::fake([self::API.'info*' => Http::response($legacy)]);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'create_unknown', 'payment_id' => null]);
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
 }

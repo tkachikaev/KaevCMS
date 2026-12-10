@@ -26,6 +26,8 @@ Route::put('/settings', [AdminDonationController::class, 'update'])->name('setti
 Route::put('/limits', [AdminDonationController::class, 'limits'])->name('limits.update');
 Route::post('/rates', [AdminDonationController::class, 'rate'])->name('rates.store');
 Route::get('/orders', [AdminDonationController::class, 'orders'])->name('orders.index');
+Route::post('/orders/{orderUuid}/betatransfer-review', [AdminDonationController::class, 'noteBetaTransferReview'])
+    ->whereUuid('orderUuid')->middleware('throttle:10,1,donations-betatransfer-review')->name('orders.betatransfer.review');
 Route::post('/orders/{orderUuid}/betatransfer-recovery', [AdminDonationController::class, 'recoverBetaTransfer'])
     ->whereUuid('orderUuid')->middleware('throttle:5,1,donations-betatransfer-recovery')->name('orders.betatransfer.recovery');
 Route::post('/orders/{orderUuid}/antilopay-recovery', [AdminDonationController::class, 'recoverAntilopay'])

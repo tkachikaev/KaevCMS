@@ -174,7 +174,7 @@ final class BetaTransferInvoiceApi
         // Keep the provider's raw decimal fields even when their monetary
         // semantics differ. Only same-currency, representable amounts become
         // local minor units. Never relabel a settlement currency as the order.
-        $rawAmount = $this->decimalField($data['amount']);
+        $rawAmount = $this->decimalField($data['amount']) ?? throw new RuntimeException('Missing BetaTransfer reported amount.');
         $rawPaid = $this->decimalField($data['paidAmount'] ?? null);
         $rawOrder = $this->decimalField($data['orderAmount'] ?? null);
         $amount = $paid = $original = null;

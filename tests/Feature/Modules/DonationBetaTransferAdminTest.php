@@ -168,4 +168,34 @@ final class DonationBetaTransferAdminTest extends TestCase
         Http::assertSentCount(3);
         $this->assertIsolated();
     }
+
+    public function test_same_token_secret_recovery_keeps_diagnostic_reference(): void
+    {
+        Http::fake([self::API.'payment*' => Http::response('unavailable', 503),
+            self::API.'account-info*' => Http::response(['account' => ['lockAccount' => false, 'lockWithdrawal' => false], 'balance' => ['EUR' => '0.00']])]);
+        $this->start()->assertSessionHasErrors('betatransfer_test');
+        $settings = app(DonationProviderSettings::class);
+        $settings->save($this->owner, 'betatransfer', false, 'live', ['EUR', 'JPY'], ['api_secret' => 'replacement']);
+        $this->assertSame('replacement', $settings->credentialsForDriver('betatransfer')['api_secret']);
+        $this->assertDatabaseHas(self::TABLE, ['reference' => $this->reference, 'api_status' => 'create_unknown']);
+        try {
+            $settings->save($this->owner, 'betatransfer', false, 'live', ['EUR', 'JPY'], ['api_key' => 'other-merchant']);
+            $this->fail('Outstanding invoice rebound.');
+        } catch (\InvalidArgumentException) {
+            $this->assertSame(self::CREDENTIALS['api_key'], $settings->credentialsForDriver('betatransfer')['api_key']);
+        }
+        Http::assertSentCount(2);
+        $this->assertIsolated();
+    }
+
+    public function test_temporary_verification_can_resolve_to_confirmed_diagnostic(): void
+    {
+        Http::fake([self::API.'payment*' => Http::response(['status' => 'success', 'id' => self::ID, 'url' => self::URL]),
+            self::API.'info*' => Http::sequence()->push($this->info('verification'))->push($this->info('success'))]);
+        $this->start()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['api_status' => 'verification', 'confirmed_at' => null]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['api_status' => 'success', 'webhook_status' => 'success']);
+        $this->assertIsolated();
+    }
 }

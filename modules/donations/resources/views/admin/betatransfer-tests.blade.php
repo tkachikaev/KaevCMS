@@ -34,11 +34,12 @@
             <span class="admin-field-help">{{ \Carbon\CarbonImmutable::parse($test->created_at)->format('d.m.Y H:i') }}</span>
             <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, (int) $test->currency_exponent) }} {{ $test->currency_code }} · API: {{ __('module-donations::messages.betatransfer_test_state_'.$test->api_status) }}</p>
             <p>{{ __('module-donations::messages.betatransfer_invoice_id') }}: {{ $test->payment_id ?? '—' }} · {{ __('module-donations::messages.betatransfer_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.betatransfer_test_state_'.$test->webhook_status) : '—' }}</p>
-            @if($test->reported_amount_minor !== null || $test->reported_paid_minor !== null)
-                <p class="admin-field-help">
-                    @if($test->reported_amount_minor !== null){{ __('module-donations::messages.betatransfer_reported_amount') }}: {{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->reported_amount_minor, (int) $test->currency_exponent) }} {{ $test->currency_code }}@endif
-                    @if($test->reported_paid_minor !== null) · {{ __('module-donations::messages.betatransfer_reported_paid') }}: {{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->reported_paid_minor, (int) $test->currency_exponent) }} {{ $test->currency_code }}@endif
+            @if(($test->reported_amount_raw ?? null) !== null)
+                <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_reported_amount') }}: {{ $test->reported_amount_raw }} {{ $test->reported_currency_code }}
+                    @if($test->reported_paid_raw !== null) · {{ __('module-donations::messages.betatransfer_reported_paid') }}: {{ $test->reported_paid_raw }}@endif
+                    @if($test->reported_order_raw !== null) · orderAmount: {{ $test->reported_order_raw }}@endif
                 </p>
+                @if(!$test->reference_confirmed)<p class="admin-field-help">{{ __('module-donations::messages.betatransfer_legacy_evidence') }}</p>@endif
             @endif
             @if($test->payment_id === null)
                 <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_test_reference') }}: {{ $test->reference }}</p>

@@ -43,6 +43,15 @@
                 @endforeach
             </div>
             <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_currency_help') }}</p>
+            @if(session()->has('betatransfer_order_currencies'))
+                @php($reportedCurrencies = session('betatransfer_order_currencies'))
+                <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_currency_available') }}: {{ implode(', ', $reportedCurrencies) ?: '—' }}</p>
+                @if(array_diff($state['currency_codes'], $reportedCurrencies) !== [])
+                    <p class="setup-warning">{{ __('module-donations::messages.betatransfer_currency_unconfirmed') }}: {{ implode(', ', array_diff($state['currency_codes'], $reportedCurrencies)) }}</p>
+                @endif
+            @elseif(session('betatransfer_currency_check_failed'))
+                <p class="setup-warning">{{ __('module-donations::messages.betatransfer_currency_check_failed') }}</p>
+            @endif
         </fieldset>
     </section>
     <div class="setup-savebar">
@@ -55,11 +64,6 @@
         <h3 class="setup-card-title">{{ __('module-donations::messages.betatransfer_check_title') }}</h3>
         <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_check_help') }}</p>
         @if(session('betatransfer_check'))<p class="setup-status" role="status">{{ session('betatransfer_check') }}</p>@endif
-        @if(session()->has('betatransfer_order_currencies'))
-            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_currency_available') }}: {{ implode(', ', session('betatransfer_order_currencies')) ?: '—' }}</p>
-        @elseif(session('betatransfer_currency_check_failed'))
-            <p class="setup-warning">{{ __('module-donations::messages.betatransfer_currency_check_failed') }}</p>
-        @endif
         @error('betatransfer_check')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
         @error('betatransfer_test')<p class="admin-field-error" role="alert">{{ $message }}</p>@enderror
         <form method="POST" action="{{ route('admin.module-pages.donations.providers.betatransfer.check', ['adminPath' => $adminPath]) }}">

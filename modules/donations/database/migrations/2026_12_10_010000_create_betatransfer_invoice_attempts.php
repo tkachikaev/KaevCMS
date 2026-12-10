@@ -30,6 +30,9 @@ return new class extends Migration
             $table->string('reported_paid_raw', 40)->nullable();
             $table->string('reported_order_raw', 40)->nullable();
             $table->boolean('reference_confirmed')->default(false);
+            $table->text('review_note')->nullable();
+            $table->unsignedBigInteger('review_admin_id')->nullable();
+            $table->timestamp('review_noted_at')->nullable();
             $table->unsignedBigInteger('evidence_revision')->default(0);
             $table->timestamp('checkout_until');
             $table->timestamps();

@@ -219,6 +219,8 @@ final class AdminDonationController extends Controller
             'pallyAttempt' => $pallyAttempt,
             'antilopayAttempt' => $antilopayAttempt,
             'betaTransferAttempt' => $betaTransferAttempt,
+            'canNoteBetaTransfer' => $betaTransferAttempt !== null && $betaTransferAttempt->status === 'review'
+                && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.betatransfer.review', 'POST', $admin),
             'canRecoverBetaTransfer' => $betaTransferAttempt !== null
                 && ($betaTransferAttempt->status !== 'creating' || \Carbon\CarbonImmutable::parse($betaTransferAttempt->created_at)->lessThanOrEqualTo(now()->subMinutes(2)))
                 && $admin instanceof Admin && app(ModuleAdminAuthorizer::class)->can('admin.module-pages.donations.orders.betatransfer.recovery', 'POST', $admin),
@@ -280,6 +282,26 @@ final class AdminDonationController extends Controller
         return redirect()->route('admin.module-pages.donations.orders.show', [
             'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
         ])->with('status', __('module-donations::messages.lava_recovery_'.$status));
+    }
+
+    public function noteBetaTransferReview(string $orderUuid, Request $request, AdminPathSettings $paths,
+        ModuleAdminAuthorizer $access, \KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations $operations): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        abort_unless($admin instanceof Admin, 403);
+        $access->authorize('admin.module-pages.donations.orders.betatransfer.review', 'POST', $admin);
+        $data = $request->validate(['note' => ['required', 'string', 'max:1000'], 'revision' => ['required', 'integer', 'min:0']]);
+        try {
+            $operations->noteReview($admin, $orderUuid, $data['note'], (int) $data['revision']);
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            abort(403);
+        } catch (\Throwable) {
+            return back()->withErrors(['betatransfer_review' => __('module-donations::messages.betatransfer_review_note_failed')]);
+        }
+
+        return redirect()->route('admin.module-pages.donations.orders.show', [
+            'adminPath' => $paths->path(), 'orderUuid' => $orderUuid,
+        ])->with('status', __('module-donations::messages.betatransfer_review_note_saved'));
     }
 
     public function recoverBetaTransfer(string $orderUuid, Request $request, AdminPathSettings $paths,

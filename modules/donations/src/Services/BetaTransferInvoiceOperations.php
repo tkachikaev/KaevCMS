@@ -2,6 +2,8 @@
 
 namespace KaevCMS\Modules\Donations\Services;
 
+use App\Auth\AdminRole;
+use App\Models\Admin;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Carbon\CarbonImmutable;
@@ -194,6 +196,44 @@ final class BetaTransferInvoiceOperations
         }, 3);
 
         return [...$remote, 'localStatus' => $state];
+    }
+
+    /** Operator notes do not alter payment, receipt or wallet state. */
+    public function noteReview(Admin $admin, string $uuid, string $note, int $revision): void
+    {
+        $current = auth('admin')->user();
+        if (! $current instanceof Admin || (int) $current->getKey() !== (int) $admin->getKey()
+            || ! $admin->is_active || ! in_array($admin->role, [AdminRole::Owner, AdminRole::Administrator], true)) {
+            throw new \Illuminate\Auth\Access\AuthorizationException;
+        }
+        $note = trim($note);
+        if ($note === '' || mb_strlen($note) > 1000 || $revision < 0) {
+            throw new \InvalidArgumentException('Invalid BetaTransfer review note.');
+        }
+        $candidate = DonationOrder::query()->where('order_uuid', $uuid)->firstOrFail();
+        DB::transaction(function () use ($admin, $candidate, $uuid, $note, $revision): void {
+            User::query()->whereKey($candidate->user_id)->lockForUpdate()->firstOrFail();
+            DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
+            $order = DonationOrder::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
+            $prepared = DonationPaymentPreparation::query()->where('order_id', $order->id)
+                ->where('provider_code', 'betatransfer')->lockForUpdate()->firstOrFail();
+            $row = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->lockForUpdate()->firstOrFail();
+            if ($row->order_uuid !== $uuid || $row->status !== 'review' || (int) $row->evidence_revision !== $revision) {
+                throw new LogicException('BetaTransfer review evidence changed.');
+            }
+            if ($row->review_note === $note && (int) $row->review_admin_id === (int) $admin->getKey()) {
+                return;
+            }
+            DB::table(self::TABLE)->where('id', $row->id)->update([
+                'review_note' => $note, 'review_admin_id' => $admin->getKey(), 'review_noted_at' => now(),
+                'evidence_revision' => $revision + 1, 'updated_at' => now(),
+            ]);
+            if ($this->audit->success('module', 'donations.betatransfer_review_noted', $admin, 'donation-order', [
+                'order_uuid' => $uuid, 'payment_id' => $row->payment_id, 'note' => $note,
+            ]) === null) {
+                throw new RuntimeException('Unable to audit BetaTransfer review note.');
+            }
+        }, 3);
     }
 
     /** Read-only, no HTTP; called before exposing an existing checkout. */
