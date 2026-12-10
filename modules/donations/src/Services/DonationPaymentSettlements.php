@@ -272,7 +272,8 @@ final class DonationPaymentSettlements
         $preparation = DonationPaymentPreparation::query()->where('order_id', $order->id)
             ->where('provider_code', 'pally')->firstOrFail();
         if ($preparation->mode !== 'live' || $payment->status !== 'received_unsettled'
-            || $payment->testNotification || $payment->environment !== 'live' || $payment->currencyCode !== 'RUB') {
+            || $payment->testNotification || $payment->environment !== 'live' || ! PallyInvoiceApi::supportsCurrency($payment->currencyCode)
+            || $payment->currencyCode !== $order->currency_code) {
             throw new InvalidArgumentException('Invalid Pally recovery evidence.');
         }
 
@@ -460,10 +461,10 @@ final class DonationPaymentSettlements
                     || $attempt->invoice_id !== $pallyBillId || ! PallyInvoiceApi::validId($pallyBillId)
                     || $attempt->order_uuid !== $order->order_uuid || $preparation->mode !== 'live'
                     || $preparation->checkout_method !== 'GET' || $order->exponent !== 2
-                    || $order->currency_code !== 'RUB' || $preparation->currency_code !== 'RUB'
-                    || $attempt->currency_code !== 'RUB' || (int) $attempt->amount_minor !== $order->total_minor
+                    || ! PallyInvoiceApi::supportsCurrency($order->currency_code) || $preparation->currency_code !== $order->currency_code
+                    || $attempt->currency_code !== $order->currency_code || (int) $attempt->amount_minor !== $order->total_minor
                     || $preparation->payer_amount_minor !== $order->total_minor || $verified->amountMinor !== $order->total_minor
-                    || $verified->currencyCode !== 'RUB' || ! PallyInvoiceApi::validId($verified->providerPaymentId)
+                    || $verified->currencyCode !== $order->currency_code || ! PallyInvoiceApi::validId($verified->providerPaymentId)
                     || (! in_array($attempt->status, ['created_unverified', 'created', 'confirmed', 'closed', 'underpaid', 'overpaid'], true)
                         && ! ($attempt->status === 'reversal_pending' && $pallyReleaseHold))) {
                     throw new InvalidArgumentException('Pally settlement has no matching attempt.');

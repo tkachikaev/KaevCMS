@@ -52,10 +52,11 @@ final class PallyAdminTests
         return $unresolved->concat($query->latest('id')->limit(10)->get())->unique('id')->sortByDesc('id')->values();
     }
 
-    public function start(Admin $admin, string $key, string $amount): void
+    public function start(Admin $admin, string $key, string $amount, string $currency = 'RUB'): void
     {
         $this->authorize($admin);
-        if (! Schema::hasTable(self::TABLE) || ! Str::isUuid($key)
+        if (! Schema::hasTable(self::TABLE) || ! Schema::hasColumn(self::TABLE, 'currency_code') || ! Str::isUuid($key)
+            || ! PallyInvoiceApi::supportsCurrency($currency)
             || preg_match('/\A(?:[1-9][0-9]{0,2}|1000)(?:\.[0-9]{1,2})?\z/D', $amount) !== 1
             || DB::transactionLevel() !== 0 || config('donation-payments.callbacks_enabled') !== true) {
             throw new InvalidArgumentException('Invalid Pally test request.');
@@ -77,16 +78,19 @@ final class PallyAdminTests
         }
 
         $reference = 'pally-test-'.strtolower($key);
-        $intent = new PaymentIntent($reference, 0, 'RUB', $minor, 2, $url, '');
-        $claim = DB::transaction(function () use ($admin, $intent, $reference, $minor): ?array {
+        $intent = new PaymentIntent($reference, 0, $currency, $minor, 2, $url, '');
+        $claim = DB::transaction(function () use ($admin, $intent, $reference, $minor, $currency): ?array {
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
-            DonationProviderSetting::query()->whereKey('pally')->lockForUpdate()->firstOrFail();
+            $provider = DonationProviderSetting::query()->whereKey('pally')->lockForUpdate()->firstOrFail();
+            if (! in_array($currency, $provider->currency_codes ?? [], true)) {
+                throw new InvalidArgumentException('Select a saved Pally currency.');
+            }
             $credentials = $this->settings->credentialsForDriver('pally');
             $this->api->preflight($intent, $credentials, 1800);
             $previous = DB::table(self::TABLE)->where('reference', $reference)->lockForUpdate()->first();
             if ($previous !== null) {
                 if ((int) $previous->admin_id !== (int) $admin->getKey() || (int) $previous->amount_minor !== $minor
-                    || $previous->shop_id !== $credentials['shop_id']) {
+                    || $previous->shop_id !== $credentials['shop_id'] || $previous->currency_code !== $currency) {
                     throw new InvalidArgumentException('Conflicting Pally test reference.');
                 }
 
@@ -94,11 +98,11 @@ final class PallyAdminTests
             }
             $id = DB::table(self::TABLE)->insertGetId([
                 'reference' => $reference, 'admin_id' => $admin->getKey(), 'shop_id' => $credentials['shop_id'],
-                'amount_minor' => $minor, 'api_status' => 'creating', 'expires_at' => now()->addMinutes(30),
+                'amount_minor' => $minor, 'currency_code' => $currency, 'api_status' => 'creating', 'expires_at' => now()->addMinutes(30),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             if ($this->audit->success('module', 'donations.pally_test_started', $admin,
-                'donations-pally-test', ['reference' => $reference, 'amount_minor' => $minor]) === null) {
+                'donations-pally-test', ['reference' => $reference, 'amount_minor' => $minor, 'currency_code' => $currency]) === null) {
                 throw new RuntimeException('Unable to audit Pally test.');
             }
 
@@ -146,7 +150,8 @@ final class PallyAdminTests
                 $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->first();
                 if ($row === null || ! $this->unknown($row) || $row->reference !== $test->reference
                     || ! $this->canManage($admin, $row)
-                    || (int) $row->amount_minor !== (int) $test->amount_minor || $this->credentials($row) !== $credentials) {
+                    || (int) $row->amount_minor !== (int) $test->amount_minor
+                    || ($row->currency_code ?? 'RUB') !== ($test->currency_code ?? 'RUB') || $this->credentials($row) !== $credentials) {
                     throw new LogicException('Pally test recovery evidence changed.');
                 }
                 DB::table(self::TABLE)->where('id', $row->id)->update([
@@ -177,8 +182,11 @@ final class PallyAdminTests
         if ($this->credentials($test) !== $credentials) {
             throw new LogicException('Pally test credentials changed.');
         }
+        if ($data['CurrencyIn'] !== ($test->currency_code ?? 'RUB')) {
+            throw new InvalidArgumentException('Pally test currency mismatch.');
+        }
         if ($data['Status'] === 'SUCCESS') {
-            if ($data['CurrencyIn'] !== 'RUB' || ! $this->api->matchesAmount($data['OutSum'], (int) $test->amount_minor)) {
+            if (! $this->api->matchesAmount($data['OutSum'], (int) $test->amount_minor)) {
                 throw new InvalidArgumentException('Pally test payment mismatch.');
             }
             $this->check($test, $credentials, $data['TrsId']);
@@ -277,7 +285,7 @@ final class PallyAdminTests
 
     private function intent(stdClass $test): PaymentIntent
     {
-        return new PaymentIntent($test->reference, 0, 'RUB', (int) $test->amount_minor, 2, '', '');
+        return new PaymentIntent($test->reference, 0, (string) ($test->currency_code ?? 'RUB'), (int) $test->amount_minor, 2, '', '');
     }
 
     private function unknown(stdClass $test): bool
@@ -331,7 +339,8 @@ final class PallyAdminTests
             DonationSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $row = DB::table(self::TABLE)->where('id', $test->id)->lockForUpdate()->first();
             if ($row === null || $row->invoice_id !== $id || $row->reference !== $test->reference
-                || (int) $row->amount_minor !== (int) $test->amount_minor || $this->credentials($row) !== $credentials) {
+                || (int) $row->amount_minor !== (int) $test->amount_minor
+                    || ($row->currency_code ?? 'RUB') !== ($test->currency_code ?? 'RUB') || $this->credentials($row) !== $credentials) {
                 throw new LogicException('Pally test evidence changed.');
             }
             if ($row->api_status === 'review' || $status === 'review') {

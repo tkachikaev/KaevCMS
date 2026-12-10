@@ -62,7 +62,7 @@ final class DonationPallyInvoiceTest extends TestCase
         return [
             'success' => true, 'id' => self::BILL, 'order_id' => $this->intent->orderUuid,
             'status' => 'NEW', 'type' => 'NORMAL', 'active' => true,
-            'amount' => 10.28, 'currency_in' => 'RUB',
+            'amount' => 10.28, 'currency_in' => $this->intent->currencyCode,
         ];
     }
 
@@ -132,14 +132,14 @@ final class DonationPallyInvoiceTest extends TestCase
         }
     }
 
-    private function prepareInvoice(bool $withBonus = false): DonationPaymentPreparation
+    private function prepareInvoice(bool $withBonus = false, string $currency = 'RUB'): DonationPaymentPreparation
     {
         $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
         $this->actingAs($owner, 'admin');
         app(DonationSettings::class)->updateVisibility(true, $owner);
-        app(DonationRates::class)->saveRate('RUB', '10.28', true, $owner);
+        app(DonationRates::class)->saveRate($currency, '10.28', true, $owner);
         $settings = app(DonationProviderSettings::class);
-        $settings->save($owner, 'pally', true, 'live', ['RUB'], $this->credentials);
+        $settings->save($owner, 'pally', true, 'live', [$currency], $this->credentials);
         config([
             'donation-payments.checkout_enabled' => true,
             'donation-payments.callbacks_enabled' => true,
@@ -150,14 +150,14 @@ final class DonationPallyInvoiceTest extends TestCase
         app(DonationLiveActivation::class)->update($owner, 'live', null);
         if ($withBonus) {
             $bonuses = app(DonationBonusSettings::class);
-            $bonuses->save(true, [['currency' => 'RUB', 'threshold' => '10.28', 'percent' => '100']],
+            $bonuses->save(true, [['currency' => $currency, 'threshold' => '10.28', 'percent' => '100']],
                 $bonuses->read()['snapshot'], $owner);
         }
         $user = User::factory()->create();
-        $order = app(DonationOrders::class)->createDraft($user, 'RUB', 1, (string) Str::uuid());
+        $order = app(DonationOrders::class)->createDraft($user, $currency, 1, (string) Str::uuid());
         $preparation = app(DonationPaymentPreparations::class)->prepare($user, $order->order_uuid, 'pally');
         $this->credentials = $settings->credentialsForDriver('pally');
-        $this->intent = new PaymentIntent($order->order_uuid, 1, 'RUB', 1028, 2,
+        $this->intent = new PaymentIntent($order->order_uuid, 1, $currency, 1028, 2,
             'https://cms.test/payments/pally/notify', 'https://cms.test/orders');
 
         return $preparation;
@@ -239,7 +239,7 @@ final class DonationPallyInvoiceTest extends TestCase
     {
         return array_replace([
             'success' => true, 'id' => 'PaymentFixture123', 'bill_id' => self::BILL,
-            'status' => 'SUCCESS', 'amount' => '10.28', 'currency_in' => 'RUB',
+            'status' => 'SUCCESS', 'amount' => '10.28', 'currency_in' => $this->intent->currencyCode,
             'refunded_amount' => '0.00', 'refunds' => [], 'chargeback' => [],
         ], $changes);
     }
@@ -248,7 +248,7 @@ final class DonationPallyInvoiceTest extends TestCase
     private function notify(array $changes = []): TestResponse
     {
         $data = array_replace([
-            'InvId' => $this->intent->orderUuid, 'OutSum' => '10.28', 'CurrencyIn' => 'RUB',
+            'InvId' => $this->intent->orderUuid, 'OutSum' => '10.28', 'CurrencyIn' => $this->intent->currencyCode,
             'Status' => 'SUCCESS', 'TrsId' => self::BILL, 'Commission' => '0.20',
             'SignatureValue' => strtoupper(md5('10.28:'.$this->intent->orderUuid.':'.$this->credentials['api_token'])),
         ], $changes);
@@ -496,5 +496,45 @@ final class DonationPallyInvoiceTest extends TestCase
         $this->assertDatabaseHas('module_donation_pally_attempts', ['status' => 'refund_notified']);
         $this->assertSame('review', app(PallyVerification::class)->recover($this->intent->orderUuid));
         $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    /** @return array<string,array{string}> */
+    public static function additionalCurrencies(): array
+    {
+        return ['USD' => ['USD'], 'EUR' => ['EUR']];
+    }
+
+    #[DataProvider('additionalCurrencies')]
+    public function test_non_rub_checkout_and_credit_preserve_original_currency(string $currency): void
+    {
+        $preparation = $this->prepareInvoice(true, $currency);
+        Http::fake([
+            self::API.'create' => function (Request $request) use ($currency) {
+                $this->assertSame($currency, $request['currency_in']);
+                $this->assertSame('10.28', $request['amount']);
+
+                return Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]);
+            },
+            self::API.'status*' => Http::sequence()->push($this->statusData())
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS']))
+                ->push(array_replace($this->statusData(), ['status' => 'SUCCESS'])),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$this->paymentData()]]),
+            'https://pally.info/api/v1/payment/status*' => Http::sequence()
+                ->push($this->paymentData(['currency_in' => 'RUB']))
+                ->push($this->paymentData())->push($this->paymentData()),
+        ]);
+        app(PallyInvoiceOperations::class)->create($preparation, $this->intent, $this->credentials);
+        $this->assertDatabaseHas('module_donation_pally_attempts', ['currency_code' => $currency, 'amount_minor' => 1028]);
+        $this->notify(['CurrencyIn' => 'RUB'])->assertStatus(400);
+        $this->notify()->assertStatus(503);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'pally',
+            'currency_code' => $currency, 'status' => 'credited']);
+        $this->assertDatabaseHas('wallet_entries', ['source_key' => 'donation:'.$this->intent->orderUuid, 'amount' => 2]);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        $this->assertDatabaseCount('module_donation_pally_admin_tests', 0);
     }
 }

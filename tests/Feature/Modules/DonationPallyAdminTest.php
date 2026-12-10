@@ -78,7 +78,7 @@ final class DonationPallyAdminTest extends TestCase
     /** @return array<string,string> */
     private function form(): array
     {
-        return ['request_key' => $this->key, 'amount' => '10.28'];
+        return ['request_key' => $this->key, 'amount' => '10.28', 'currency' => 'RUB'];
     }
 
     /** @param array<string,string> $data */
@@ -200,6 +200,33 @@ final class DonationPallyAdminTest extends TestCase
         $this->actingAs($this->owner, 'admin')->post(self::PATH.'/'.$this->reference.'/refresh')->assertSessionHasNoErrors();
         $this->assertDatabaseHas(self::TABLE, ['admin_id' => $creator->getKey(), 'api_status' => 'created']);
         Http::assertSentCount(3);
+        $this->assertIsolated();
+    }
+
+    public function test_eur_diagnostic_persists_currency_and_checks_payment_without_wallet_credit(): void
+    {
+        app(DonationProviderSettings::class)->save($this->owner, 'pally', false, 'live', ['RUB', 'EUR'], []);
+        $bill = array_replace($this->bill(), ['currency_in' => 'EUR']);
+        $paid = array_replace($this->bill('SUCCESS'), ['currency_in' => 'EUR']);
+        $payment = $this->payment(['currency_in' => 'EUR']);
+        Http::fake([
+            self::API.'create' => function (Request $request) {
+                $this->assertSame('EUR', $request['currency_in']);
+
+                return Http::response(['success' => true, 'bill_id' => self::BILL, 'link_page_url' => self::CHECKOUT]);
+            },
+            self::API.'status*' => Http::sequence()->push($bill)->push($paid),
+            self::API.'payments*' => Http::response(['success' => true, 'data' => [$payment]]),
+            self::PAYMENT => Http::response($payment),
+        ]);
+        $this->post(self::PATH, array_replace($this->form(), ['currency' => 'EUR']))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['currency_code' => 'EUR', 'api_status' => 'created']);
+        $data = ['InvId' => $this->reference, 'OutSum' => '10.28', 'CurrencyIn' => 'EUR',
+            'Status' => 'SUCCESS', 'TrsId' => self::BILL,
+            'SignatureValue' => strtoupper(md5('10.28:'.$this->reference.':fixture-pally-hook'))];
+        $this->notify(array_replace($data, ['CurrencyIn' => 'USD']))->assertStatus(400);
+        $this->notify($data)->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['currency_code' => 'EUR', 'api_status' => 'success', 'webhook_status' => 'success']);
         $this->assertIsolated();
     }
 }

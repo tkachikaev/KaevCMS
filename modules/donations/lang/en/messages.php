@@ -149,7 +149,7 @@ return [
     'pally_notify_label' => 'Result / Refund / Chargeback URL',
     'pally_test_payment' => 'Test payment',
     'pally_test_help' => 'Real merchant invoice, not a sandbox. Funds reach the merchant; no coins are credited. Save credentials first. The minimum amount depends on the shop.',
-    'pally_test_amount' => 'Amount, RUB',
+    'pally_test_amount' => 'Amount',
     'pally_test_create' => 'Create test invoice',
     'pally_test_open' => 'Open payment',
     'pally_test_recover' => 'Reconcile original invoice',
@@ -886,4 +886,6 @@ return [
     'betatransfer_review_note_saved' => 'Review outcome recorded.',
     'primepayments_test_currency' => 'Currency',
     'primepayments_test_select_currency' => 'Save at least one provider currency first.',
+    'pally_test_currency' => 'Currency',
+    'pally_test_select_currency' => 'Save at least one provider currency first.',
 ];

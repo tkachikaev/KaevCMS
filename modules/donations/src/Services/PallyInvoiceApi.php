@@ -43,7 +43,7 @@ final class PallyInvoiceApi
             'amount' => $this->money->format($intent->amountMinor, 2),
             'shop_id' => $credentials['shop_id'],
             'order_id' => $intent->orderUuid,
-            'currency_in' => 'RUB',
+            'currency_in' => $intent->currencyCode,
             'type' => 'normal',
             'payer_pays_commission' => '0',
             'ttl' => (string) $seconds,
@@ -75,7 +75,7 @@ final class PallyInvoiceApi
         $status = $data['status'] ?? null;
         if (($data['id'] ?? null) !== $invoiceId
             || ($data['order_id'] ?? null) !== $intent->orderUuid
-            || ($data['currency_in'] ?? null) !== 'RUB'
+            || ($data['currency_in'] ?? null) !== $intent->currencyCode
             || ($data['type'] ?? null) !== 'NORMAL'
             || (array_key_exists('shop_id', $data) && $data['shop_id'] !== $credentials['shop_id'])
             || ! $this->matchesAmount($data['amount'] ?? null, $intent->amountMinor)
@@ -126,7 +126,7 @@ final class PallyInvoiceApi
             'id' => $paymentId, 'refunds' => '1', 'chargeback' => '1',
         ]);
         if (($payment['id'] ?? null) !== $paymentId || ($payment['bill_id'] ?? null) !== $billId
-            || ($payment['currency_in'] ?? null) !== 'RUB'
+            || ($payment['currency_in'] ?? null) !== $intent->currencyCode
             || ! $this->matchesAmount($payment['amount'] ?? null, $intent->amountMinor)
             || (array_key_exists('shop_id', $payment) && $payment['shop_id'] !== $credentials['shop_id'])
             || ! in_array($payment['status'] ?? null, ['NEW', 'PROCESS', 'UNDERPAID', 'SUCCESS', 'OVERPAID', 'FAIL'], true)) {
@@ -245,12 +245,17 @@ final class PallyInvoiceApi
     {
         app(PallyProvider::class)->assertConfiguration($credentials, 'live');
         if ((! Str::isUuid($intent->orderUuid) && ! self::isTestReference($intent->orderUuid)) || $intent->orderUuid !== strtolower($intent->orderUuid)
-            || $intent->currencyCode !== 'RUB' || $intent->currencyExponent !== 2
+            || ! self::supportsCurrency($intent->currencyCode) || $intent->currencyExponent !== 2
             || (self::isTestReference($intent->orderUuid) ? $intent->coins !== 0 : $intent->coins < 1 || $intent->coins > DonationMoney::MAX_COINS)
             || $intent->amountMinor < 1
             || $intent->amountMinor > DonationMoney::MAX_UNIT_PRICE_MINOR * DonationMoney::MAX_COINS) {
             throw new InvalidArgumentException('Invalid Pally invoice terms.');
         }
+    }
+
+    public static function supportsCurrency(string $currency): bool
+    {
+        return in_array($currency, app(PallyProvider::class)->supportedCurrencies(), true);
     }
 
     public function matchesAmount(mixed $value, int $minor): bool

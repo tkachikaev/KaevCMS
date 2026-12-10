@@ -13,24 +13,36 @@
         <p class="admin-field-help">{{ __('module-donations::messages.pally_test_help') }}</p>
         @if($webhookIsLocal)
             <p class="setup-warning">{{ __('module-donations::messages.provider_https_warning') }}</p>
-        @elseif($pallyTestInstalled)
+        @elseif($pallyTestInstalled && array_intersect($state['currency_codes'], $driver->supportedCurrencies()) !== [])
             <form method="POST" action="{{ route('admin.module-pages.donations.providers.pally.test.start', ['adminPath' => $adminPath]) }}" class="settings-form" autocomplete="off">
                 @csrf
                 <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
-                <div class="form-group">
-                    <label for="pally-test-amount">{{ __('module-donations::messages.pally_test_amount') }}</label>
-                    <input id="pally-test-amount" name="amount" type="number" min="1" max="1000" step="0.01" value="10" required>
+                <div class="setup-copy-row">
+                    <div class="form-group">
+                        <label for="pally-test-currency">{{ __('module-donations::messages.pally_test_currency') }}</label>
+                        <select id="pally-test-currency" name="currency" required>
+                            @foreach(array_intersect($state['currency_codes'], $driver->supportedCurrencies()) as $currency)
+                                <option value="{{ $currency }}">{{ $currency }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="pally-test-amount">{{ __('module-donations::messages.pally_test_amount') }}</label>
+                        <input id="pally-test-amount" name="amount" type="number" min="1" max="1000" step="0.01" value="10" required>
+                    </div>
                 </div>
                 <div><button type="submit" class="button button-secondary">{{ __('module-donations::messages.pally_test_create') }}</button></div>
             </form>
-        @else
+        @elseif(!$pallyTestInstalled)
             <p class="setup-warning">{{ __('module-donations::messages.pally_test_migration') }}</p>
+        @else
+            <p class="admin-field-help">{{ __('module-donations::messages.pally_test_select_currency') }}</p>
         @endif
         @foreach($pallyTests as $test)
             <div class="setup-result">
                 <strong>#{{ $test->id }}</strong>
                 <span class="admin-field-help">{{ \Carbon\CarbonImmutable::parse($test->created_at)->format('Y-m-d H:i') }}</span>
-                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} RUB · API: {{ __('module-donations::messages.pally_test_state_'.$test->api_status) }}</p>
+                <p>{{ app(\KaevCMS\Modules\Donations\Services\DonationMoney::class)->format((int) $test->amount_minor, 2) }} {{ $test->currency_code ?? 'RUB' }} · API: {{ __('module-donations::messages.pally_test_state_'.$test->api_status) }}</p>
                 <p>{{ __('module-donations::messages.pally_invoice_id') }}: {{ $test->invoice_id ?? '—' }}</p>
                 <p>{{ __('module-donations::messages.pally_test_webhook') }}: {{ $test->webhook_status ? __('module-donations::messages.pally_test_state_'.$test->webhook_status) : '—' }}</p>
                 @if($test->invoice_id === null && $test->api_status !== 'create_rejected')<p class="admin-field-help">{{ __('module-donations::messages.pally_reconcile_help') }}</p>@endif

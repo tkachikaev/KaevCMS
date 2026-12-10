@@ -47,11 +47,12 @@ final class AdminPallyController extends Controller
         $admin = $this->authorizeTest($request, $access, 'start');
         $amount = $request->input('amount');
         $key = $request->input('request_key');
-        if (! is_string($amount) || ! is_string($key)) {
+        $currency = $request->input('currency', 'RUB');
+        if (! is_string($amount) || ! is_string($key) || ! is_string($currency)) {
             return $this->testRedirect()->withErrors(['pally_test' => __('module-donations::messages.pally_test_failed')]);
         }
         try {
-            $tests->start($admin, $key, $amount);
+            $tests->start($admin, $key, $amount, $currency);
         } catch (PallyCreateRejected $error) {
             $reason = $error->reason === 'amount' ? 'pally_create_amount' : 'pally_create_access';
 

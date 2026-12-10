@@ -149,7 +149,7 @@ return [
     'pally_notify_label' => 'Result / Refund / Chargeback URL',
     'pally_test_payment' => 'Тестовая оплата',
     'pally_test_help' => 'Реальный счёт, не Sandbox. Оплата поступает в кассу; монеты не начисляются. Сначала сохраните реквизиты. Минимальная сумма зависит от магазина.',
-    'pally_test_amount' => 'Сумма, RUB',
+    'pally_test_amount' => 'Сумма',
     'pally_test_create' => 'Создать тестовый счёт',
     'pally_test_open' => 'Открыть оплату',
     'pally_test_recover' => 'Сверить исходный счёт',
@@ -886,4 +886,6 @@ return [
     'betatransfer_review_note_saved' => 'Результат проверки записан.',
     'primepayments_test_currency' => 'Валюта',
     'primepayments_test_select_currency' => 'Сначала сохраните хотя бы одну валюту провайдера.',
+    'pally_test_currency' => 'Валюта',
+    'pally_test_select_currency' => 'Сначала сохраните хотя бы одну валюту провайдера.',
 ];

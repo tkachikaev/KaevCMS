@@ -167,7 +167,8 @@ final class AdminDonationProviderController extends Controller
             'betaTransferTestCurrencies' => $betaTransferManage ? app(BetaTransferAdminTests::class)->testCurrencies() : [],
             'betaTransferTestPage' => $betaTransferPage, 'betaTransferTestPages' => $betaTransferPages,
             'betaTransferMerchantHash' => $betaTransferMerchantHash,
-            'pallyTestInstalled' => $providerCode === 'pally' && Schema::hasTable('module_donation_pally_admin_tests'),
+            'pallyTestInstalled' => $providerCode === 'pally' && Schema::hasTable('module_donation_pally_admin_tests')
+                && Schema::hasColumn('module_donation_pally_admin_tests', 'currency_code'),
             'pallyTests' => $providerCode === 'pally' && ! $request->attributes->get('admin_read_only') ? app(PallyAdminTests::class)->recent($admin) : collect(),
             'primepaymentsTestInstalled' => $providerCode === 'primepayments' && Schema::hasTable('module_donation_primepayments_admin_tests')
                 && Schema::hasColumns('module_donation_primepayments_admin_tests', ['signed_create_confirmed', 'currency_code']),

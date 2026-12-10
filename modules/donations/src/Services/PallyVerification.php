@@ -93,13 +93,13 @@ final class PallyVerification
         if ($data['Status'] !== 'SUCCESS') {
             // Status is not covered by the signature. Persist only the API's
             // independently confirmed state, not the incoming label.
-            if ($data['TrsId'] !== $attempt->invoice_id || $data['CurrencyIn'] !== 'RUB') {
+            if ($data['TrsId'] !== $attempt->invoice_id || $data['CurrencyIn'] !== $order->currency_code) {
                 throw new InvalidArgumentException('Pally notification identity mismatch.');
             }
 
             return $this->reconcile($order, $preparation, $attempt, $intent, $credentials);
         }
-        if ($data['CurrencyIn'] !== 'RUB' || ! $this->api->matchesAmount($data['OutSum'], $order->total_minor)) {
+        if ($data['CurrencyIn'] !== $order->currency_code || ! $this->api->matchesAmount($data['OutSum'], $order->total_minor)) {
             throw new InvalidArgumentException('Pally notification amount mismatch.');
         }
 
@@ -154,7 +154,7 @@ final class PallyVerification
         }
         if ($row->status === 'reversal_pending' && $payment['clearEvidence']
             && $bill['status'] === 'SUCCESS' && $payment['paid']) {
-            $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', 'RUB', $order->total_minor);
+            $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', $order->currency_code, $order->total_minor);
 
             return app(DonationPaymentSettlements::class)->recordVerifiedPally($verified, $credentials, $data['BillId'], true);
         }
@@ -200,8 +200,8 @@ final class PallyVerification
                 || $prepared->order_id !== $locked->id || $prepared->provider_code !== 'pally'
                 || $prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
                 || $prepared->provider_label !== $locked->order_uuid
-                || $locked->currency_code !== 'RUB' || $locked->exponent !== 2
-                || $row->currency_code !== 'RUB' || $prepared->currency_code !== 'RUB'
+                || ! PallyInvoiceApi::supportsCurrency($locked->currency_code) || $locked->exponent !== 2
+                || $row->currency_code !== $locked->currency_code || $prepared->currency_code !== $locked->currency_code
                 || (int) $row->amount_minor !== $locked->total_minor || $prepared->payer_amount_minor !== $locked->total_minor
                 || DB::table('module_donation_payment_receipts')->where('order_id', $locked->id)->exists()) {
                 throw new LogicException('Pally recovery evidence changed.');
@@ -241,8 +241,8 @@ final class PallyVerification
         if ($row === null || $row->shop_id !== ($credentials['shop_id'] ?? '')
             || $row->order_uuid !== $reference || $prepared->provider_label !== $reference
             || $prepared->mode !== 'live' || $prepared->checkout_method !== 'GET'
-            || $order->currency_code !== 'RUB' || $order->exponent !== 2
-            || $row->currency_code !== 'RUB' || $prepared->currency_code !== 'RUB'
+            || ! PallyInvoiceApi::supportsCurrency($order->currency_code) || $order->exponent !== 2
+            || $row->currency_code !== $order->currency_code || $prepared->currency_code !== $order->currency_code
             || (int) $row->amount_minor !== $order->total_minor || $prepared->payer_amount_minor !== $order->total_minor
             || (! ($allowUnknown && $this->unknown($row))
                 && (! is_string($row->invoice_id) || ! PallyInvoiceApi::validId($row->invoice_id)
@@ -250,7 +250,7 @@ final class PallyVerification
             throw new LogicException('Pally bill is not bound to the original order.');
         }
 
-        return [$order, $prepared, $row, new PaymentIntent($reference, $order->coins, 'RUB', $order->total_minor, 2, '', '')];
+        return [$order, $prepared, $row, new PaymentIntent($reference, $order->coins, $order->currency_code, $order->total_minor, $order->exponent, '', '')];
     }
 
     /** @param array<string,string> $credentials */
@@ -308,7 +308,7 @@ final class PallyVerification
 
             return 'unpaid';
         }
-        $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', 'RUB', $order->total_minor);
+        $verified = new VerifiedPayment($order->order_uuid, $payment['id'], 'received_unsettled', $order->currency_code, $order->total_minor);
 
         if ($row->status === 'reversal_pending' && ! $payment['clearEvidence']) {
             return 'review';
@@ -328,7 +328,7 @@ final class PallyVerification
             $row = DB::table(self::TABLE)->where('preparation_id', $prepared->id)->lockForUpdate()->first();
             if ($row === null || $row->invoice_id !== $billId || $row->shop_id !== $credentials['shop_id']
                 || $this->settings->credentialsForDriver('pally') !== $credentials || $row->order_uuid !== $locked->order_uuid
-                || (int) $row->amount_minor !== $locked->total_minor || $row->currency_code !== 'RUB') {
+                || (int) $row->amount_minor !== $locked->total_minor || $row->currency_code !== $locked->currency_code) {
                 throw new LogicException('Pally evidence changed.');
             }
             if ($row->status === $status || $row->status === 'refund_notified'

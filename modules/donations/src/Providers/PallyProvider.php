@@ -30,7 +30,7 @@ final class PallyProvider implements DeferredCheckoutProvider
 
     public function supportedCurrencies(): array
     {
-        return ['RUB'];
+        return ['RUB', 'USD', 'EUR'];
     }
 
     public function supportsTestMode(): bool
