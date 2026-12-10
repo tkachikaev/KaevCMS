@@ -34,6 +34,20 @@ final class BetaTransferInvoiceApi
         return str_replace('-', '', $uuid);
     }
 
+    public static function isTestReference(string $reference): bool
+    {
+        return preg_match('/\Abttest[0-9a-f]{32}\z/D', $reference) === 1;
+    }
+
+    private function intentReference(PaymentIntent $intent): string
+    {
+        if ($intent->coins === 0 && self::isTestReference($intent->orderUuid)) {
+            return $intent->orderUuid;
+        }
+
+        return self::reference($intent->orderUuid);
+    }
+
     public static function validId(mixed $id): bool
     {
         return is_string($id) && preg_match('/\A[1-9][0-9]{0,30}\z/D', $id) === 1;
@@ -94,7 +108,7 @@ final class BetaTransferInvoiceApi
     private function terms(PaymentIntent $intent, array $credentials): void
     {
         app(BetaTransferProvider::class)->assertConfiguration($credentials, 'live');
-        self::reference($intent->orderUuid);
+        $this->intentReference($intent);
         $this->money->format($intent->amountMinor, $intent->currencyCode, $intent->currencyExponent);
     }
 
@@ -112,7 +126,7 @@ final class BetaTransferInvoiceApi
         $params = [
             'amount' => $this->money->format($intent->amountMinor, $intent->currencyCode, $intent->currencyExponent),
             'currency' => strtolower($intent->currencyCode),
-            'orderId' => self::reference($intent->orderUuid),
+            'orderId' => $this->intentReference($intent),
             'urlResult' => $intent->notificationUrl,
             'urlSuccess' => $intent->returnUrl,
             'urlFail' => $intent->returnUrl,
@@ -140,7 +154,7 @@ final class BetaTransferInvoiceApi
         if ($expectedId !== null && ! self::validId($expectedId)) {
             throw new InvalidArgumentException('Invalid BetaTransfer payment ID.');
         }
-        $reference = self::reference($intent->orderUuid);
+        $reference = $this->intentReference($intent);
         $params = $expectedId === null ? ['orderId' => $reference] : ['id' => $expectedId];
         $data = $this->request('info', $credentials, $params);
         $currency = $data['currency'] ?? null;

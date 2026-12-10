@@ -123,6 +123,10 @@ final class BetaTransferInvoiceOperations
             $this->assertTerms($lockedOrder, $prepared, $intent, $credentials);
             $row = DB::table(self::TABLE)->where('id', $attempt->id)->lockForUpdate()->firstOrFail();
             $this->assertAttempt($row, $intent, $credentials);
+            if (\Illuminate\Support\Facades\Schema::hasTable('module_donation_betatransfer_admin_tests')
+                && DB::table('module_donation_betatransfer_admin_tests')->where('payment_id', $remote['id'])->exists()) {
+                throw new RuntimeException('BetaTransfer diagnostic payment cannot settle a player order.');
+            }
             if ($row->status !== $attempt->status || $row->payment_id !== $attempt->payment_id
                 || (int) $row->evidence_revision !== (int) $attempt->evidence_revision
                 || ($row->payment_id !== null && $row->payment_id !== $remote['id'])) {
@@ -157,11 +161,12 @@ final class BetaTransferInvoiceOperations
             if ($row->status === 'confirmed' && $next === 'payment_verified') {
                 $next = 'confirmed';
             }
-            if ($row->status === 'review' && $next === 'payment_verified') {
-                // A later success may resolve a previously incomplete API
-                // response; a credited receipt is never credited twice.
-                $next = DB::table('module_donation_payment_receipts')->where('preparation_id', $prepared->id)
-                    ->where('status', 'credited')->exists() ? 'confirmed' : 'payment_verified';
+            if ($row->status === 'review' && $next === 'payment_verified'
+                && DB::table('module_donation_payment_receipts')->where('preparation_id', $prepared->id)
+                    ->where('status', 'credited')->exists()) {
+                // A dispute after credit remains visible for manual review.
+                // No provider status automatically debits or hides that history.
+                $next = 'review';
             }
             DB::table(self::TABLE)->where('id', $row->id)->update([
                 'payment_id' => $remote['id'], 'status' => $next, 'remote_status' => $remote['status'],

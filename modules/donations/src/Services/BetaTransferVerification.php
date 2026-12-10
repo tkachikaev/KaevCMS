@@ -42,7 +42,7 @@ final class BetaTransferVerification
             }
             $data[$key] = $value;
         }
-        if (preg_match('/\A[0-9a-f]{32}\z/D', $data['orderId'] ?? '') !== 1
+        if (preg_match('/\A(?:bttest)?[0-9a-f]{32}\z/D', $data['orderId'] ?? '') !== 1
             || ! BetaTransferInvoiceApi::validId($data['id'] ?? null)
             || preg_match('/\A[A-Fa-f0-9]{32}\z/D', $data['sign'] ?? '') !== 1
             || preg_match('/\A[0-9]{1,15}(?:\.[0-9]{1,18})?\z/D', $data['amount'] ?? '') !== 1
@@ -58,12 +58,16 @@ final class BetaTransferVerification
     {
         $data = self::payload($callback);
         $credentials = $this->settings->credentialsForDriver('betatransfer');
+        app(\KaevCMS\Modules\Donations\Providers\BetaTransferProvider::class)->assertConfiguration($credentials, 'live');
         if (! hash_equals(md5($data['amount'].$data['orderId'].$credentials['api_secret']), strtolower($data['sign']))) {
             throw new InvalidArgumentException('Invalid BetaTransfer callback signature.');
         }
         // Only amount and orderId are signed. Never trust id, currency, status
         // or orderAmount as authority for settlement; Info binds all terms.
         $reference = $data['orderId'];
+        if (BetaTransferInvoiceApi::isTestReference($reference)) {
+            return app(BetaTransferAdminTests::class)->receive($data, $credentials);
+        }
         $uuid = substr($reference, 0, 8).'-'.substr($reference, 8, 4).'-'.substr($reference, 12, 4).'-'.substr($reference, 16, 4).'-'.substr($reference, 20);
         [$order, $prepared, $intent] = $this->terms($uuid);
         try {

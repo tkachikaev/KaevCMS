@@ -447,9 +447,12 @@ final class DonationProviderSettings
             }
             if ($code === 'betatransfer' && isset($stored['api_key'], $credentials['api_key'])
                 && array_intersect_key($stored, $fields) !== $credentials
-                && Schema::hasTable('module_donation_betatransfer_attempts')
-                && DB::table('module_donation_betatransfer_attempts')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
-                    ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_reported', 'payment_verified', 'review'])->exists()) {
+                && ((Schema::hasTable('module_donation_betatransfer_attempts')
+                    && DB::table('module_donation_betatransfer_attempts')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
+                        ->whereIn('status', ['creating', 'create_unknown', 'created_unverified', 'created', 'payment_reported', 'payment_verified', 'review'])->exists())
+                    || (Schema::hasTable('module_donation_betatransfer_admin_tests')
+                        && DB::table('module_donation_betatransfer_admin_tests')->where('merchant_key_hash', hash('sha256', $stored['api_key']))
+                            ->whereIn('api_status', ['creating', 'create_unknown', 'created_unverified', 'created', 'review'])->exists()))) {
                 // A2 cannot establish that replacement keys belong to the same merchant.
                 throw new InvalidArgumentException('Reconcile outstanding BetaTransfer invoices before changing credentials.');
             }
