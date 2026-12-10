@@ -81,7 +81,7 @@ Do not recursively assign `0777`. Typical permissions and hosting caveats are do
 - Server-bound web inventory and neutral `kaev_reward_queue` delivery.
 - Trusted modules with strict manifests and immutable migration tracking.
 - Bundled Promo Codes, Daily Rewards, Support Tickets, Donations, Referrals, News Comments, Shop, Forum and [Voting](docs/en/VOTING.md) modules.
-- A coin wallet for every CMS account, with YooMoney top-ups through Donations.
+- A coin wallet for every CMS account, with multi-provider top-ups and configurable currency-specific bonuses through Donations.
 - Versioned chronicle item catalogs with localized manual overrides and one owner-managed icon pool under `public/uploads/game-assets`.
 - Cumulative Web Updater for shared hosting, a local VDS update agent for browser-started deployments, and a deployment-user CLI fallback, with hashes, backups, recovery, and path policy.
 
@@ -176,7 +176,7 @@ KaevCMS — открытая CMS на Laravel для серверов Lineage II
 - Веб-инвентарь с привязкой к GameServer и нейтральной `kaev_reward_queue`.
 - Доверенные модули со строгим manifest и неизменяемой историей миграций.
 - Встроенные модули Promo Codes, Daily Rewards, Support Tickets, Donations, Referrals, News Comments, Shop, Forum и [Voting](docs/ru/VOTING.md).
-- Кошелёк монет для каждой учётной записи CMS с пополнением через ЮMoney в модуле Donations.
+- Кошелёк монет для каждой учётной записи CMS с пополнением через платёжные системы и настраиваемыми бонусами по валютам в модуле Donations.
 - Версионируемые каталоги предметов по хроникам с ручными переводами и единым внешним пулом иконок под исходными именами.
 - Кумулятивный Web Updater для shared-hosting, локальный агент для запуска обновлений VDS из браузера и резервный CLI-способ от deployment-пользователя с хешами, резервными копиями, восстановлением и политикой путей.
 
