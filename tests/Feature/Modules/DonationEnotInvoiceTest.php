@@ -269,6 +269,32 @@ final class DonationEnotInvoiceTest extends TestCase
         $this->assertDatabaseCount('wallet_entries', 0);
     }
 
+    public function test_pending_credit_rechecks_current_api_status_without_a_refund_webhook(): void
+    {
+        $this->existingAttempt();
+        $status = 'success';
+        Http::fake(['https://api.enot.io/invoice/info*' => function () use (&$status) {
+            return Http::response([
+                'status' => 200, 'status_check' => true, 'data' => [
+                    'invoice_id' => self::INVOICE, 'order_id' => $this->intent->orderUuid,
+                    'shop_id' => $this->credentials['shop_id'], 'status' => $status,
+                    'invoice_amount' => '10.28', 'currency' => 'RUB',
+                ],
+            ]);
+        }]);
+        config(['donation-payments.credits_enabled' => false]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'pending']);
+
+        $status = 'refund';
+        config(['donation-payments.credits_enabled' => true]);
+        $this->assertSame(0, app(DonationPaymentSettlements::class)->retryPending());
+        $this->assertDatabaseHas('module_donation_enot_attempts', ['status' => 'refund_notified']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'review', 'review_reason' => 'enot_refund_notified']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(2);
+    }
+
     private function activate(): void
     {
         $this->actingAs($this->owner, 'admin');

@@ -150,6 +150,7 @@ final class DonationPaymentSettlements
                         throw new InvalidArgumentException('Stored payment reference mismatch.');
                     }
                     $result = match ($receipt->provider_code) {
+                        'enot' => app(EnotPaymentVerification::class)->recover($verified->orderUuid),
                         'lava' => app(LavaPaymentVerification::class)->recover($verified->orderUuid),
                         'primepayments' => app(PrimePaymentsVerification::class)->recover($verified->orderUuid),
                         'pally' => app(PallyVerification::class)->recover($verified->orderUuid, $verified->providerPaymentId),
