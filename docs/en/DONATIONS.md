@@ -17,8 +17,8 @@ New providers are disabled by default. Production requires HTTPS, MySQL/MariaDB,
 | Provider | Order currencies |
 |---|---|
 | YooMoney | RUB |
-| FreeKassa | RUB, USD, EUR, UAH, KZT |
-| PayPal Orders v2 | PayPal-supported currencies with compatible precision |
+| FreeKassa (Alpha) | RUB, USD, EUR, UAH, KZT |
+| PayPal Orders v2 (Alpha) | PayPal-supported currencies with compatible precision |
 | ENOT.io (Alpha) | RUB, USD, EUR, UAH |
 | LAVA Business (Alpha) | RUB |
 | PrimePayments (Alpha) | RUB, USD, EUR, UAH |
@@ -39,7 +39,7 @@ Credit verification uses the amount debited from the payer (withdraw_amount), no
 - Save merchant ID, Secret 1, Secret 2, API key and currencies. Configure POST /payments/freekassa/notify.
 - Maintain allowed callback IPs using the [official documentation](https://docs.freekassa.net/). The initial list is not automatically synchronized; only saved addresses are used. An empty list blocks callbacks.
 - Behind Cloudflare/nginx, trust only actual immediate proxy IPs or CIDRs. The proxy must append the real client IP to X-Forwarded-For.
-- For test purchases, select Test in CMS and enable test mode separately in the FreeKassa dashboard. CMS cannot toggle merchant sandbox remotely. For real payments, disable merchant test mode and select Live.
+- For test purchases (1–100 units of the selected currency), select Test in CMS and enable test mode separately in the FreeKassa dashboard. CMS cannot toggle merchant sandbox remotely. For real payments, disable merchant test mode and select Live.
 - For lost callbacks, reconcile from order details: the merchant API verifies the paid transaction against the original UUID, amount and currency. The canonical ID comes from the API, not an assumed equivalence of intid and fk_order_id.
 - Up to four previous Secret 2 keys for the same merchant can be retained for 24 hours for previously prepared orders.
 
