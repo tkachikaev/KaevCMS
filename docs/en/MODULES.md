@@ -12,7 +12,7 @@ The bundled `referrals` module tracks invitations and grants character-level rew
 
 The bundled `shop` module (1.0.6, DEV) provides a section → product catalogue per game server, an editor with item search and translations for every site language, confirmed CMS coin checkout with Web Inventory delivery, player receipts and a read-only administration purchase journal. **New installations default to sales off.** See [Shop](SHOP.md).
 
-The bundled `donations` module sells CMS wallet coins through YooMoney at the RUB price set by the owner and credits them to the core wallet only after a verified, signed payment notification. Payments are off by default and are enabled from the module's YooMoney page without `.env` changes. An optional exchange turns coins into a game item in the Web Inventory for each game server. See [Donations](DONATIONS.md).
+The bundled `donations` module supports wallet top-ups through payment providers with currency-specific rates and bonuses. Coins are credited after payment verification. New providers are disabled by default; configure and enable them in administration without `.env` changes. After updating files, the owner approves the new module version and applies pending migrations. An optional exchange turns coins into a game item in the Web Inventory for each game server. See [Donations](DONATIONS.md).
 
 The bundled `voting` module connects KTreon, lets players vote for a project and grants configured per-server rewards to Web Inventory from verified vote events. Includes scheduled/manual synchronization and vote history. Player access is off by default. See [Voting](VOTING.md).
 

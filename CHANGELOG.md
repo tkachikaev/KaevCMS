@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Donations 1.17.22: apply the pending module database updates in the Owner administration panel after updating CMS files. Existing provider settings are retained; new providers are disabled by default.
+
 - Donations: updated local ENOT.io, Pally, Antilopay and BetaTransfer logos, clarified optional test payments, and recheck ENOT.io invoice status before retrying pending credits.
 
 - BetaTransfer (Alpha): encrypted API credentials, bilingual settings, signed read-only account diagnostics, merchant-specific order currency discovery and account/withdrawal lock feedback. Currency-aware exact amount handling supports the CMS fiat registry without converting order amounts. Server-side hosted invoice creation and read-only reconciliation preserve the exact order currency and durable attempt evidence. Signed form callbacks, independent Info verification, administrative reconciliation and guarded wallet settlement are implemented for exact matching order amounts; optional isolated multi-currency diagnostic invoices and separate API/webhook status, with retained post-credit dispute evidence; standard player checkout activation is available without mandatory diagnostics or test payments; ambiguous payment evidence remains review-only. Audit fixes retain raw reported currency evidence, review-only legacy Info, verified same-token secret recovery and operator review notes without wallet changes.
