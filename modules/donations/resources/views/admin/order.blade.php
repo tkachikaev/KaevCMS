@@ -44,6 +44,22 @@
             </form>
         @endif
     @endif
+    @if($betaTransferAttempt !== null)
+        <h3>{{ __('module-donations::messages.betatransfer_invoice_title') }}</h3>
+        <p>{{ __('module-donations::messages.betatransfer_invoice_id') }}: {{ $betaTransferAttempt->payment_id ?? '—' }} · {{ __('module-donations::messages.betatransfer_attempt_'.$betaTransferAttempt->status) }}</p>
+        @if(in_array($betaTransferAttempt->status, ['creating', 'create_unknown', 'created_unverified'], true))
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_reconcile_help') }}</p>
+        @elseif($betaTransferAttempt->status === 'review')
+            <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_review_help') }}</p>
+        @endif
+        @error('betatransfer_recovery')<p role="alert">{{ $message }}</p>@enderror
+        @if($canRecoverBetaTransfer)
+            <form method="POST" action="{{ route('admin.module-pages.donations.orders.betatransfer.recovery', ['adminPath' => $adminPath, 'orderUuid' => $order->order_uuid]) }}" class="settings-form">
+                @csrf
+                <button type="submit" class="button button-secondary">{{ __('module-donations::messages.betatransfer_recovery_start') }}</button>
+            </form>
+        @endif
+    @endif
     @if($antilopayAttempt !== null)
         <h3>{{ __('module-donations::messages.antilopay_invoice_title') }}</h3>
         <p>{{ __('module-donations::messages.antilopay_invoice_id') }}: {{ $antilopayAttempt->payment_id ?? '—' }} · {{ __('module-donations::messages.antilopay_attempt_'.$antilopayAttempt->status) }}</p>

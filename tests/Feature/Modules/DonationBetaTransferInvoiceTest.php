@@ -15,6 +15,9 @@ use KaevCMS\Modules\Donations\Data\PaymentIntent;
 use KaevCMS\Modules\Donations\Models\DonationPaymentPreparation;
 use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceApi;
 use KaevCMS\Modules\Donations\Services\BetaTransferInvoiceOperations;
+use KaevCMS\Modules\Donations\Services\BetaTransferVerification;
+use KaevCMS\Modules\Donations\Services\DonationPaymentSettlements;
+use Illuminate\Testing\TestResponse;
 use KaevCMS\Modules\Donations\Services\DonationOrders;
 use KaevCMS\Modules\Donations\Services\DonationProviderSettings;
 use KaevCMS\Modules\Donations\Services\DonationRates;
@@ -82,7 +85,7 @@ final class DonationBetaTransferInvoiceTest extends TestCase
         });
         $api = app(BetaTransferInvoiceApi::class);
         $this->assertSame(['id' => self::ID, 'url' => self::URL], $api->createInvoice($this->intent, self::CREDENTIALS));
-        $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0],
+        $this->assertSame(['id' => self::ID, 'status' => 'pending', 'amountMinor' => 1028, 'paidMinor' => 0, 'orderMinor' => null],
             $api->lookup($this->intent, self::CREDENTIALS, self::ID));
         Http::assertSentCount(2);
     }
@@ -151,11 +154,11 @@ final class DonationBetaTransferInvoiceTest extends TestCase
             return Http::response($this->info('success'));
         });
         $operations = app(BetaTransferInvoiceOperations::class);
-        $this->assertSame('payment_reported', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
-        $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'payment_reported', 'currency_code' => 'EUR']);
+        $this->assertSame('review', $operations->reconcile($preparation, $this->intent, self::CREDENTIALS)['localStatus']);
+        $this->assertDatabaseHas(self::TABLE, ['payment_id' => self::ID, 'status' => 'review', 'currency_code' => 'EUR']);
         try {
             $operations->create($preparation, $this->intent, self::CREDENTIALS);
-            $this->fail('A2 checkout was enabled.');
+            $this->fail('Unaccepted checkout was enabled.');
         } catch (LogicException) {
             Http::assertSentCount(1);
         }
@@ -202,5 +205,106 @@ final class DonationBetaTransferInvoiceTest extends TestCase
             });
             $this->assertSame(self::ID, $api->createInvoice($intent, self::CREDENTIALS)['id']);
         }
+    }
+
+    /** @param array<string,string> $changes */
+    private function notify(array $changes = [], bool $valid = true): TestResponse
+    {
+        $data = array_replace([
+            'id' => self::ID, 'orderId' => BetaTransferInvoiceApi::reference($this->intent->orderUuid),
+            'amount' => '10.28', 'orderAmount' => '10.28', 'currency' => 'EUR',
+        ], $changes);
+        $data['sign'] = $valid ? md5($data['amount'].$data['orderId'].self::CREDENTIALS['api_secret']) : str_repeat('0', 32);
+
+        return $this->call('POST', '/payments/betatransfer/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], http_build_query($data));
+    }
+
+    /** @return array<string,mixed> */
+    private function paidInfo(): array
+    {
+        return array_replace($this->info('success'), ['paidAmount' => '10.28', 'orderAmount' => '10.28']);
+    }
+
+    public function test_signed_success_is_independently_verified_and_credits_exactly_once(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::response($this->paidInfo())]);
+        $this->notify([], false)->assertStatus(400);
+        $this->notify(['currency' => 'USD'])->assertStatus(400);
+        Http::assertNothingSent();
+        $this->notify()->assertOk()->assertSeeText('OK');
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'currency_code' => 'EUR']);
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['provider_code' => 'betatransfer', 'status' => 'credited']);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(2);
+    }
+
+    public function test_callback_with_duplicate_form_fields_fails_before_network(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true]);
+        $body = 'amount=10.28&amount=0&orderId='.BetaTransferInvoiceApi::reference($this->intent->orderUuid);
+        $this->call('POST', '/payments/betatransfer/notify', [], [], [],
+            ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'], $body)->assertStatus(400);
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('wallet_entries', 0);
+    }
+
+    public function test_success_webhook_cannot_credit_partial_or_mismatched_api_evidence(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::sequence()
+            ->push($this->info('pending'))
+            ->push(array_replace($this->paidInfo(), ['currency' => 'USD']))
+            ->push(array_replace($this->paidInfo(), ['paidAmount' => '9.28']))
+            ->push(array_replace($this->paidInfo(), ['orderAmount' => '9.28']))]);
+        $this->notify()->assertStatus(503);
+        $this->notify()->assertStatus(503);
+        $this->notify()->assertOk();
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'review']);
+        $this->assertDatabaseCount('module_donation_payment_receipts', 0);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        Http::assertSentCount(4);
+    }
+
+    public function test_pending_receipt_rechecks_api_before_wallet_guard_reopens(): void
+    {
+        $this->attempt(self::ID, self::URL);
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => false, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::sequence()
+            ->push($this->paidInfo())
+            ->push(array_replace($this->paidInfo(), ['status' => 'checkPayment']))
+            ->push($this->paidInfo())]);
+        $this->notify()->assertOk();
+        $this->assertDatabaseHas('module_donation_payment_receipts', ['status' => 'pending']);
+        $this->assertDatabaseCount('wallet_entries', 0);
+        config(['donation-payments.credits_enabled' => true]);
+        $settlements = app(DonationPaymentSettlements::class);
+        $this->assertSame(0, $settlements->retryPending());
+        $this->assertDatabaseCount('wallet_entries', 0);
+        $this->assertSame(1, $settlements->retryPending());
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(3);
+    }
+
+    public function test_admin_recovery_requires_manage_permission_and_uses_original_reference(): void
+    {
+        $this->attempt();
+        config(['donation-payments.callbacks_enabled' => true, 'donation-payments.credits_enabled' => true, 'wallet.enabled_sources.donations' => true]);
+        Http::fake([self::API.'info*' => Http::response($this->paidInfo())]);
+        $path = '/admin/extensions/donations/orders/'.$this->intent->orderUuid.'/betatransfer-recovery';
+        $auditor = Admin::factory()->create(['role' => AdminRole::Auditor]);
+        $this->actingAs($auditor, 'admin')->post($path)->assertForbidden();
+        Http::assertNothingSent();
+        $owner = Admin::factory()->create(['role' => AdminRole::Owner]);
+        $this->actingAs($owner, 'admin')->post($path)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas(self::TABLE, ['status' => 'confirmed', 'payment_id' => self::ID]);
+        $this->assertDatabaseCount('wallet_entries', 1);
+        Http::assertSentCount(1);
     }
 }

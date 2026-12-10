@@ -6,6 +6,15 @@
     </div>
 </header>
 <p class="setup-card-help">{{ __('module-donations::messages.betatransfer_setup_help') }}</p>
+<section class="setup-card donations-provider-address">
+    <h3 class="setup-card-title">{{ __('module-donations::messages.provider_card_notify_title') }}</h3>
+    <div class="setup-copy-row">
+        <input id="betatransfer-callback-url" type="text" readonly value="{{ $webhookUrl }}" spellcheck="false" aria-label="{{ __('module-donations::messages.provider_notification_address') }}" data-donations-select-copy>
+        <button class="button button-secondary" type="button" data-copy-target="#betatransfer-callback-url" data-copied="{{ __('module-donations::messages.provider_copied') }}">{{ __('module-donations::messages.provider_copy') }}</button>
+    </div>
+    <p class="admin-field-help">{{ __('module-donations::messages.betatransfer_notify_help') }}</p>
+    @if($webhookIsLocal)<p class="setup-warning">{{ __('module-donations::messages.provider_https_warning') }}</p>@endif
+</section>
 @if($errors->has('provider'))<p class="admin-field-error" role="alert">{{ $errors->first('provider') }}</p>@endif
 <form method="POST" action="{{ route('admin.module-pages.donations.providers.update', ['adminPath' => $adminPath, 'providerCode' => 'betatransfer']) }}" class="settings-form setup-form" autocomplete="off">
     @csrf @method('PUT')
