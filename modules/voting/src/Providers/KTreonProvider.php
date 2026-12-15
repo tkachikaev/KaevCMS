@@ -232,15 +232,11 @@ final class KTreonProvider implements VotingProvider
         $stream = $response->toPsrResponse()->getBody();
         $body = '';
         $trace['bytes'] = 0;
-        while (true) {
+        do {
             if (hrtime(true) > $deadline) {
                 $trace['stage'] = 'deadline';
 
                 return null;
-            }
-            $trace['stage'] = 'stream_eof';
-            if ($stream->eof()) {
-                break;
             }
             // Read one extra byte at the limit to distinguish EOF from an oversized body.
             $trace['stage'] = 'stream_read';
@@ -252,13 +248,14 @@ final class KTreonProvider implements VotingProvider
                 return null;
             }
             $trace['stage'] = 'stream_eof';
-            if ($chunk === '' && ! $stream->eof()) {
+            $atEnd = $stream->eof();
+            if ($chunk === '' && ! $atEnd) {
                 $trace['stage'] = 'empty_read';
 
                 return null;
             }
             $body .= $chunk;
-        }
+        } while (! $atEnd);
         if ($length !== null && $trace['bytes'] !== $length) {
             $trace['stage'] = 'length_mismatch';
 
