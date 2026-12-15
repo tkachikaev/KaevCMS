@@ -9,6 +9,8 @@ use App\Models\UserGameAccount;
 use App\Support\Modules\ModuleManager;
 use App\Support\Modules\ModuleNavigationRegistry;
 use App\Support\Modules\ModuleRuntime;
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -16,6 +18,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use KaevCMS\Modules\Voting\Models\VotingBinding;
 use KaevCMS\Modules\Voting\Models\VotingServerReward;
 use KaevCMS\Modules\Voting\Models\VotingSetting;
@@ -179,6 +182,45 @@ final class VotingInvitationTest extends TestCase
         $this->assertDatabaseCount('module_voting_bindings', 1);
         $this->assertDatabaseCount('reward_inventory_grants', 0);
         $this->assertStringNotContainsString($response['vote_url'], json_encode(DB::table('module_voting_bindings')->get(), JSON_THROW_ON_ERROR));
+    }
+
+    public function test_interrupted_created_response_reports_stage_without_secrets_and_shows_one_error(): void
+    {
+        $server = $this->configure();
+        $user = User::factory()->create();
+        $account = $this->account($server, $user);
+        $url = $this->response()['vote_url'];
+        $key = 'kti_'.str_repeat('a', 43);
+        $source = Utils::streamFor('{"vote_url":"'.$url);
+        $stream = FnStream::decorate($source, [
+            'read' => static function (int $length) use ($source, $url, $key, $user): string {
+                if ($source->tell() > 0) {
+                    throw new \RuntimeException($url.' '.$key.' '.$user->email);
+                }
+
+                return $source->read(min(32, $length));
+            },
+        ]);
+        Http::fake([self::ENDPOINT => Http::response($stream, 201, ['Content-Type' => 'application/json'])]);
+        Log::spy();
+
+        $response = $this->actingAs($user)->post(route('modules.voting.invite'), $this->payload($server, $account));
+        $response->assertRedirect()->assertSessionHasErrors('voting');
+        $page = $this->get($response->headers->get('Location'))->assertOk();
+        $this->assertSame(1, substr_count($page->getContent(), e(__('module-voting::messages.invite_unavailable'))));
+        $binding = VotingBinding::query()->firstOrFail();
+        $this->assertNull($binding->intent_id);
+        Log::shouldHaveReceived('warning')->once()->withArgs(function (string $message, array $context) use ($url, $key, $user, $binding): bool {
+            $this->assertSame('stream_read', $context['stage']);
+            $this->assertSame(201, $context['http_status']);
+            $this->assertSame(32, $context['received_bytes']);
+            $logged = $message.json_encode($context, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            foreach ([$url, $key, $user->email, $binding->player_ref, $binding->request_id] as $private) {
+                $this->assertStringNotContainsString($private, $logged);
+            }
+
+            return true;
+        });
     }
 
     public function test_invalid_calendar_expiration_is_not_normalized_into_a_valid_invitation(): void

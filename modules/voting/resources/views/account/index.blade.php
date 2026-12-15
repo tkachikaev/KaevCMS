@@ -15,9 +15,6 @@
                 <a wire:navigate @class(['active' => $reward->id === $selected->id]) @if($reward->id === $selected->id) aria-current="page" @endif href="{{ route('modules.voting.index', ['server' => $reward->game_server_id]) }}">{{ $reward->gameServer->nameFor() }}</a>
             @endforeach
         </nav>
-        @if($errors->any())
-            <div class="account-inline-warning" role="alert">{{ $errors->first() }}</div>
-        @endif
         <h3>{{ __('module-voting::messages.rewards') }}</h3>
         <div class="reward-history-list">
             @foreach($items as $item)

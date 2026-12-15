@@ -12,9 +12,6 @@
                 <a wire:navigate class="account-button secondary" href="{{ public_route('web-inventory.index') }}">{{ __('module-voting::messages.open_inventory') }}</a>
             </x-slot:actions>
         </x-account-panel-header>
-        @if($errors->has('voting'))
-            <div class="account-inline-warning" role="alert">{{ $errors->first('voting') }}</div>
-        @endif
         @unless($votingAvailable)
             <div class="account-inline-warning" role="status">{{ __('module-voting::messages.voting_paused') }}</div>
         @endunless
