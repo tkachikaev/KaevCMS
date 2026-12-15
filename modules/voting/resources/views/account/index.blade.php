@@ -31,7 +31,7 @@
         @if($accounts->isEmpty())
             <x-account-empty class="account-empty"><p>{{ __('module-voting::messages.no_accounts') }}</p></x-account-empty>
         @else
-            <form method="POST" action="{{ route('modules.voting.invite') }}" class="account-form">
+            <form method="POST" action="{{ route('modules.voting.invite') }}" target="_blank" rel="noopener noreferrer" class="account-form">
                 @csrf
                 <input type="hidden" name="game_server_id" value="{{ $selected->game_server_id }}">
                 <label for="voting_game_account">{{ __('module-voting::messages.game_account') }}</label>

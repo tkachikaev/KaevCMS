@@ -102,6 +102,7 @@ final class VotingInvitationTest extends TestCase
         $this->actingAs($user);
 
         $page = $this->get(route('modules.voting.index'))->assertOk();
+        $page->assertSee('target="_blank" rel="noopener noreferrer"', false);
         $this->assertMatchesRegularExpression(
             '/(?:^|;)\s*form-action[^;]* https:\/\/ktreon\.com(?=\s|;|$)/',
             (string) $page->headers->get('Content-Security-Policy'),
