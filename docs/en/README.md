@@ -20,7 +20,7 @@ KaevCMS is a Laravel CMS for Lineage II servers. The public website, player acco
 - [Daily Rewards](DAILY_REWARDS.md)
 - [Shop](SHOP.md)
 - [Referrals](REFERRALS.md)
-- [Donations: YooMoney, FreeKassa and PayPal](DONATIONS.md)
+- [Donations and payment providers](DONATIONS.md)
 - [PayPal Orders v2 setup](PAYPAL.md)
 - [Updates](UPDATES.md)
 - [Operations runbook](OPERATIONS.md)

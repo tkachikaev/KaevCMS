@@ -12,6 +12,8 @@ Donations 1.17.22 tops up the [CMS wallet](WALLET.md) through nine payment provi
 
 New providers are disabled by default. Production requires HTTPS, MySQL/MariaDB, debugging off, valid credentials and active rates. The CMS explains missing prerequisites. No donation-specific .env edits or Artisan commands are required.
 
+If the PrimePayments migration fails on 0.64.2, update CMS to 0.64.3 or later, back up the database and apply the pending Donations update. Do not remove the module or manually edit its migration history.
+
 ## Providers and order currencies
 
 | Provider | Order currencies |

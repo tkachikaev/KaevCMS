@@ -27,13 +27,13 @@ Immediate rewards are risky: a vote can subsequently be rejected. Policy changes
 
 ## Opening player access
 
-On an isolated test installation, verify invitation creation, status changes, Web Inventory delivery and duplicate-event replay. Check that the CMS scheduler is running. Then in **Voting → Providers → KTreon → Player access**, confirm testing and open access. Players select their own active game account and server in the account's Voting page, sign in on KTreon and complete the vote there.
+On an isolated test installation, verify invitation creation, status changes, Web Inventory delivery and duplicate-event replay. Check that the CMS scheduler is running. Then in **Voting → Providers → KTreon → Player access**, confirm testing and open access. Players select their own active game account and server in the account's Voting page, open KTreon in a separate tab using Vote (CMS 0.64.3 or later), sign in and complete the vote there, then return to the account.
 
 Closing player access or disabling the provider stops new invitations but still processes existing invitations while the module remains enabled. Disabling the entire module stops synchronization. Rotating the key, rejected credentials or a decryption failure closes player access. After resolving the issue, check the connection again and explicitly reopen access.
 
 ## Synchronization and history
 
-The existing CMS scheduler runs `kaevcms:voting-sync` every five minutes (up to 100 events per run); no dedicated worker is needed. Owners and administrators may use **Synchronize now** in provider settings (up to five events per request). From the CMS root, a manual CLI run is:
+With Cron configured, the existing CMS scheduler runs `kaevcms:voting-sync` every five minutes (up to 100 events per run); no dedicated worker is needed. Owners and administrators may use **Synchronize now** in provider settings (up to five events per request). From the CMS root, a manual CLI run is:
 
 ```bash
 php artisan kaevcms:voting-sync --pages=1

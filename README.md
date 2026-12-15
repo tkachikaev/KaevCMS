@@ -8,7 +8,7 @@
 
 KaevCMS is an open-source Laravel CMS for Lineage II servers. It provides a public website, a player account, an administration panel, LoginServer/GameServer connections, public statistics, a web reward inventory, trusted modules, themes, localization, mail delivery, runtime diagnostics, cumulative shared-hosting Web Updates, a local VDS update agent, and a VDS CLI updater.
 
-Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md). Universal JSON driver engine and catalog/editor (Servers → Drivers); this release candidate requires acceptance testing: [EN](docs/en/UNIVERSAL_DRIVERS.md) / [RU](docs/ru/UNIVERSAL_DRIVERS.md). Cumulative update baseline: 0.42.4.
+Changes in each release are listed in [CHANGELOG.md](CHANGELOG.md). Cumulative update baseline: 0.42.4.
 
 ### Requirements
 
@@ -48,7 +48,7 @@ Available keys:
 
 The default package removes any copied dependency tree, rebuilds a clean `vendor` with `--no-dev --optimize-autoloader`, excludes runtime uploads, and then creates a portable ZIP.
 
-Documentation:
+Documentation: [complete guide index](docs/en/README.md).
 
 - [Installation](docs/en/INSTALLATION.md)
 - [Ubuntu VDS](docs/en/VDS_UBUNTU.md)
@@ -58,6 +58,7 @@ Documentation:
 - [Wallet: balances, history, manual corrections and spending blocks](docs/en/WALLET.md)
 - [Donations and payment providers](docs/en/DONATIONS.md)
 - [Daily Rewards](docs/en/DAILY_REWARDS.md)
+- [Voting — KTreon](docs/en/VOTING.md)
 - [Security and permissions](docs/en/SECURITY.md)
 - [Operations runbook](docs/en/OPERATIONS.md)
 - [Administration and diagnostic package](docs/en/ADMINISTRATION.md)
@@ -143,7 +144,7 @@ KaevCMS — открытая CMS на Laravel для серверов Lineage II
 
 Обычная сборка удаляет скопированные зависимости, заново создаёт чистый `vendor` через `--no-dev --optimize-autoloader`, исключает рабочие uploads и затем формирует переносимый ZIP.
 
-Документация:
+Документация: [полный перечень инструкций](docs/ru/README.md).
 
 - [Установка](docs/ru/INSTALLATION.md)
 - [Ubuntu VDS](docs/ru/VDS_UBUNTU.md)
@@ -153,6 +154,7 @@ KaevCMS — открытая CMS на Laravel для серверов Lineage II
 - [Кошелёк: балансы, история, ручные корректировки и блокировка расходов](docs/ru/WALLET.md)
 - [Пожертвования и платёжные системы](docs/ru/DONATIONS.md)
 - [Ежедневные награды](docs/ru/DAILY_REWARDS.md)
+- [Голосование — KTreon](docs/ru/VOTING.md)
 - [Безопасность и права](docs/ru/SECURITY.md)
 - [Эксплуатационные инструкции](docs/ru/OPERATIONS.md)
 - [Администрирование и диагностический пакет](docs/ru/ADMINISTRATION.md)

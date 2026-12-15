@@ -20,7 +20,7 @@ KaevCMS — CMS на Laravel для серверов Lineage II. Здесь оп
 - [Ежедневные награды](DAILY_REWARDS.md)
 - [Магазин](SHOP.md)
 - [Реферальная система](REFERRALS.md)
-- [Пожертвования: ЮMoney, FreeKassa и PayPal](DONATIONS.md)
+- [Пожертвования и платёжные системы](DONATIONS.md)
 - [Подключение PayPal Orders v2](PAYPAL.md)
 - [Обновления](UPDATES.md)
 - [Эксплуатационные инструкции](OPERATIONS.md)

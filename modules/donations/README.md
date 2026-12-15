@@ -1,20 +1,13 @@
-# Donations 1.17.7
+# Donations
 
-YooMoney setup uses one administration screen: wallet number, notification secret and a single enable/disable control. Players can create an order and continue directly to YooMoney, without test-draft or provider-selection steps when one live provider is available. Separate provider settings and signed settlement/Wallet APIs remain intact.
+Donations tops up the CMS wallet using the owner's merchant accounts. Supported providers: YooMoney, FreeKassa, PayPal Orders v2, ENOT.io, LAVA Business, PrimePayments, Pally, Antilopay and BetaTransfer. See `module.json` for the module version.
 
-Requires a publicly reachable HTTPS callback for genuine payments. See `docs/ru/DONATIONS.md` and `docs/en/DONATIONS.md`.
+- [Administrator guide (EN)](../../docs/en/DONATIONS.md)
+- [Руководство администратора (RU)](../../docs/ru/DONATIONS.md)
+- [PayPal Orders v2 (EN)](../../docs/en/PAYPAL.md) / [RU](../../docs/ru/PAYPAL.md)
 
-Optional Game Coin Exchange: configure per-server item ID, fixed integer exchange ratio and enable toggle under Donations → Transfer coins to game. Player debits CMS Wallet and receives an item in Web Inventory atomically. No direct game DB writes.
+New providers are disabled by default. Alpha integrations require merchant acceptance before production use; connection checks and isolated test payments are optional. Tests never credit player wallets. Configure payment providers in the administration panel, not by editing `.env`.
 
-## PayPal Orders v2 internals
+Payment credit requires verified settlement through WalletGateway. Browser returns are not proof of payment. Preserve original order amounts, currencies, bonus snapshots and duplicate-payment protection. Optional game coin exchange uses Web Inventory rather than direct game database writes.
 
-The REST client (`PayPalOrdersApi`) and transaction-safe orchestration (`PayPalOrderOperations`) exist as isolated internal services. PayPal is **not** registered in the player provider registry and has no admin credentials page, webhook or settlement. No payment can be started from the CMS in this release.
-
-Implementations must provide a `PayPalApiCredentials(environment, clientId, clientSecret)` object from authenticated, encrypted admin settings. Do not put keys in `.env`, logs, templates or client-side JavaScript. Stable merchant identities derive from environment + client ID; OAuth token cache additionally includes the secret. The no-user Sandbox attempt remains explicitly isolated. Never run any PayPal HTTP method inside a database transaction. Create timeout retries use one persisted request ID for at most the documented 6-hour window; unknown Capture must be resolved by GET, not by a second POST. Even `capture_completed_unsettled` is **not** proof to credit Wallet until server-side checks and settlement confirm it.
-
-Contract test: `php artisan test --filter=DonationPayPalOrdersApiTest`. Pure parser tests (without vendor): `php -d zend.assertions=1 -d assert.exception=1 tests/Integration/Donations/paypal-orders-v2-standalone.php`.
-
-
-### PayPal Orders v2 settings
-
-PayPal configuration is available from Donations → Providers → PayPal. The admin can save separate Sandbox/Live Client IDs, encrypted secrets and Webhook IDs, select currencies, test API credentials, and run a Sandbox purchase with a Sandbox Business and Personal account. The test is an isolated `admin_test` attempt without a player, donation order or Wallet credit. Browser return checks APPROVED with GET and requires a separate POST before Sandbox Capture. Any unclear Create/Capture requires inspection; no unverified order is treated as paid. The webhook URL is reserved but responded with HTTP 503 before signature verification was added, so do not enable production subscriptions or player payments. PayPal is not included in player checkout yet.
+After updating CMS files, apply pending module migrations in **Admin → Modules** on a backed-up database. For the PrimePayments migration fix, use KaevCMS 0.64.3 or later.
