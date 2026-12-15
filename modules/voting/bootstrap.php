@@ -25,6 +25,8 @@ return static function (Application $app, ModuleContext $module): void {
         labelKey: 'module-voting::messages.title',
         descriptionKey: 'module-voting::messages.account_description',
         sortOrder: 80,
+        // Load the voting document with its own CSP on entry from Livewire.
+        standalone: true,
         visibleWhen: static fn (): bool => $app->make(VotingAvailability::class)->visible(),
     );
 

@@ -91,6 +91,22 @@ final class VotingInvitationTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_only_voting_page_allows_form_redirect_to_ktreon(): void
+    {
+        $server = $this->configure();
+        $user = User::factory()->create();
+        $this->account($server, $user);
+        $this->actingAs($user);
+
+        $page = $this->get(route('modules.voting.index'))->assertOk();
+        $this->assertMatchesRegularExpression(
+            '/(?:^|;)\s*form-action[^;]* https:\/\/ktreon\.com(?=\s|;|$)/',
+            (string) $page->headers->get('Content-Security-Policy'),
+        );
+        $history = $this->get(route('modules.voting.history'))->assertOk();
+        $this->assertStringNotContainsString('https://ktreon.com', (string) $history->headers->get('Content-Security-Policy'));
+    }
+
     public function test_guest_cannot_prepare_invitation(): void
     {
         $server = $this->configure();

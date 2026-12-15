@@ -7,7 +7,7 @@
         <x-account-panel-header :title="__('module-voting::messages.history')" :description="__('module-voting::messages.history_help')">
             <x-slot:actions>
                 @if($votingAvailable)
-                    <a wire:navigate class="account-button secondary" href="{{ route('modules.voting.index') }}">{{ __('module-voting::messages.vote') }}</a>
+                    <a class="account-button secondary" href="{{ route('modules.voting.index') }}">{{ __('module-voting::messages.vote') }}</a>
                 @endif
                 <a wire:navigate class="account-button secondary" href="{{ public_route('web-inventory.index') }}">{{ __('module-voting::messages.open_inventory') }}</a>
             </x-slot:actions>

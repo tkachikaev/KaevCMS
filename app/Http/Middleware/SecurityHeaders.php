@@ -33,6 +33,10 @@ final class SecurityHeaders
 
         if (! $headers->has('Content-Security-Policy')) {
             $formAction = "form-action 'self' https://yoomoney.ru";
+            // Chromium checks the invitation POST's 303 destination against form-action.
+            if ($request->routeIs('modules.voting.index')) {
+                $formAction .= ' https://ktreon.com';
+            }
             if ($request->routeIs('modules.donations.orders.checkout')) {
                 $formAction .= ' https://pay.fk.money https://www.paypal.com';
             }
