@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.64.3 - 2026-12-15
+
+- Donations: fix the PrimePayments test-payment migration index name for MySQL and MariaDB, retaining uniqueness and compatibility with previously applied migration checksums. If the Donations update is still pending, apply it under **Admin → Modules** after updating the CMS.
+- Voting: open KTreon in a separate browser tab without access to the originating window.
+
 ## 0.64.2 - 2026-12-15
 
 Includes the unpublished 0.64.1 changes.
