@@ -9,11 +9,13 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Support\Modules\ModuleAdminAccessRegistry;
 use App\Support\Modules\ModuleManager;
+use App\Support\Modules\ModuleMigrationManager;
 use App\Support\Modules\ModuleNavigationRegistry;
 use App\Support\Modules\ModuleRuntime;
 use App\Support\Themes\AccountThemeManager;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use KaevCMS\Modules\Donations\Models\DonationSetting;
 use KaevCMS\Modules\Donations\Services\DonationSettings;
@@ -46,6 +48,39 @@ class DonationsModuleTest extends TestCase
         $this->assertNotContains('modules.donations.index', array_column(app(ModuleNavigationRegistry::class)->accountLinks(), 'route'));
         $this->assertTrue(app(ModuleAdminAccessRegistry::class)->isRegistered('admin.module-pages.donations.index'));
         $this->assertTrue(app(ModuleAdminAccessRegistry::class)->isRegistered('admin.module-pages.donations.settings.update'));
+    }
+
+    public function test_primepayments_test_order_index_has_a_mysql_compatible_name_and_remains_unique(): void
+    {
+        $indexes = collect(Schema::getIndexes('module_donation_primepayments_admin_tests'));
+        $index = $indexes->firstWhere('name', 'donation_primepayments_test_order_unique');
+
+        $this->assertIsArray($index);
+        $this->assertTrue($index['unique']);
+        $this->assertSame(['provider_order_id'], $index['columns']);
+        foreach ($indexes as $definition) {
+            $this->assertLessThanOrEqual(64, strlen($definition['name']));
+        }
+    }
+
+    public function test_primepayments_index_name_fix_accepts_only_reviewed_applied_checksums(): void
+    {
+        $name = '2026_12_09_140000_create_primepayments_admin_tests.php';
+        $module = [
+            'id' => 'donations',
+            'migrations_path' => base_path('modules/donations/database/migrations'),
+            'migration_files' => [$name => base_path('modules/donations/database/migrations/'.$name)],
+        ];
+        $manager = app(ModuleMigrationManager::class);
+        foreach ([
+            'c645d64b6ef081f609d7d626c9e1ed3bc7123f74c9995d8c46030f415eb510f3',
+            '4ace522269d353ec786414a271e136e898267015e93a0f5585109cc2d384e794',
+            str_repeat('0', 64),
+        ] as $checksum) {
+            DB::table('cms_module_migrations')->where('module_id', 'donations')->where('migration', $name)->update(['checksum' => $checksum]);
+            $manager->forgetApplied();
+            $this->assertSame($checksum === str_repeat('0', 64) ? [$name] : [], $manager->inspect($module)['modified_migrations']);
+        }
     }
 
     public function test_top_up_is_reached_from_the_wallet_not_from_the_account_sidebar(): void

@@ -15,7 +15,7 @@ return new class extends Migration
             $table->unsignedBigInteger('admin_id')->index();
             $table->string('project_id', 20);
             $table->unsignedBigInteger('amount_minor');
-            $table->string('provider_order_id', 20)->nullable()->unique();
+            $table->string('provider_order_id', 20)->nullable()->unique('donation_primepayments_test_order_unique');
             $table->text('checkout_url')->nullable();
             $table->string('api_status', 24);
             $table->string('webhook_status', 24)->nullable();

@@ -355,6 +355,20 @@ final class ModuleMigrationManager
                 ], true);
         }
 
+        // The original PrimePayments migration used a 66-character index name.
+        // Accept only this reviewed change of the index name, retaining uniqueness.
+        if ($record->module_id === 'donations'
+            && $record->migration === '2026_12_09_140000_create_primepayments_admin_tests.php') {
+            return in_array($record->checksum, [
+                'c645d64b6ef081f609d7d626c9e1ed3bc7123f74c9995d8c46030f415eb510f3',
+                '4ace522269d353ec786414a271e136e898267015e93a0f5585109cc2d384e794',
+            ], true)
+                && in_array($checksum, [
+                    '900e25f16f013ae77f30a32f771a4b89780638092694b98369313e7a5e89d32b',
+                    '55d79060798a5d62abc697dc69ed00d73f9b4ff72137aefdbb45667fe501a347',
+                ], true);
+        }
+
         // The pre-release Donations migration added identical columns using two DDL
         // statements. Accept only the reviewed atomic revision of that exact file.
         return $record->module_id === 'donations'
