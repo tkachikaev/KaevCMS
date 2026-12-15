@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.64.2 - 2026-12-15
+
+Includes the unpublished 0.64.1 changes.
+
+- Voting: allow browser redirects to KTreon from the voting page while retaining the existing Content Security Policy on other pages.
+- Voting: improve bounded response reading and add safe invitation failure diagnostics without logging credentials or invitation tokens.
+- Voting: display invitation errors once in the player account.
+
 ## 0.64.1 - 2026-12-10
 
 - Donations 1.17.22: added LAVA Business, PrimePayments, Pally, Antilopay and BetaTransfer (Alpha). Nine bundled payment providers in total.
