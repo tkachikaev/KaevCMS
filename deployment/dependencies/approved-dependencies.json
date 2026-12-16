@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "composer_json_sha256": "2c15428b997c1054048a69d16c6cca0ae2996b6d8d0e57276e4b7006e3299475",
-  "composer_lock_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33",
+  "composer_lock_sha256": "6bfb8afa3c0f99f5f57e825ebb242b4709e93cca73c4c47c863d1c18b0efb3b7",
   "key_packages": {
-    "laravel/framework": "v13.44.1",
-    "livewire/livewire": "v4.4.8"
+    "laravel/framework": "v13.46.0",
+    "livewire/livewire": "v4.4.9"
   },
   "approved_by": "KaevCMS owner",
-  "approved_at": "2026-12-01",
-  "reason": "Laravel and Symfony security fixes"
+  "approved_at": "2026-12-16",
+  "reason": "Security fixes for 16 Composer advisories"
 }
