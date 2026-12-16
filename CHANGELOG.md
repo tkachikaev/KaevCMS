@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.64.4 - 2026-12-16
+
+- Security: update Laravel to 13.46.0, Livewire to 4.4.9, Guzzle to 8.6.4, Guzzle PSR-7 to 3.6.2, Carbon to 3.15.2 and Pint to 1.30.7 to address reported Composer security advisories.
+- Release: align the update contract with the owner-approved Composer lock file.
+
 ## 0.64.3 - 2026-12-15
 
 - Donations: fix the PrimePayments migration index name for MySQL/MariaDB while preserving uniqueness and previously applied migration checksum compatibility. If the Donations update is pending, apply it in **Admin → Modules** after updating the CMS.

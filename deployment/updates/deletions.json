@@ -920,5 +920,8 @@
   ],
   "0.64.3": [
     "core/deployment/windows/apply-0.64.2.ps1"
+  ],
+  "0.64.4": [
+    "core/deployment/windows/apply-0.64.3.ps1"
   ]
 }

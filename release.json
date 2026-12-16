@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "version": "0.64.3",
-  "previous_version": "0.64.2",
-  "released_at": "2026-12-15",
+  "version": "0.64.4",
+  "previous_version": "0.64.3",
+  "released_at": "2026-12-16",
   "recovery_floor_version": "0.42.4",
   "cumulative_base_version": "0.42.4",
-  "apply_script": "deployment/windows/apply-0.64.3.ps1",
+  "apply_script": "deployment/windows/apply-0.64.4.ps1",
   "update_script": "deployment/windows/update.ps1",
-  "previous_apply_script": "deployment/windows/apply-0.64.2.ps1",
+  "previous_apply_script": "deployment/windows/apply-0.64.3.ps1",
   "previous_apply_sha256": "c59c8b61c8a990eca1918d32e7590c48dc1d0849a3d1e184063c115e13ed6c6d",
   "composer_lock": {
     "previous_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33",
-    "current_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33"
+    "current_sha256": "6bfb8afa3c0f99f5f57e825ebb242b4709e93cca73c4c47c863d1c18b0efb3b7"
   },
   "repair_files": []
 }
