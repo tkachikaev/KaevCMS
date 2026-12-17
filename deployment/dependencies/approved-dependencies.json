@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "composer_json_sha256": "2c15428b997c1054048a69d16c6cca0ae2996b6d8d0e57276e4b7006e3299475",
-  "composer_lock_sha256": "4593715fc85c92d707a4e6b03e301606d26f26db18e784665aa25344cc2eb81c",
+  "composer_lock_sha256": "e9ce035655773e19f54d53b0ab1eb9cc74ec4ee4c2fec613ea3288aec6efcce0",
   "key_packages": {
     "laravel/framework": "v13.46.0",
     "livewire/livewire": "v4.4.9"
   },
   "approved_by": "KaevCMS owner",
   "approved_at": "2026-12-17",
-  "reason": "Guzzle and Symfony security updates"
+  "reason": "Symfony security updates"
 }
