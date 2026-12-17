@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.64.4 - 2026-12-16
+## 0.64.4 - 2026-12-17
 
-- Security: update Laravel to 13.46.0, Livewire to 4.4.9, Guzzle to 8.6.4, Guzzle PSR-7 to 3.6.2, Carbon to 3.15.2 and Pint to 1.30.7 to address reported Composer security advisories.
+- Security: update Laravel to 13.46.0, Livewire to 4.4.9, Guzzle to 8.8.1, Guzzle PSR-7 to 3.6.2, Carbon to 3.15.2 and Pint to 1.30.7 to address reported Composer security advisories.
+- Security: update Symfony ErrorHandler, HttpFoundation, HttpKernel, Mailer, Mime and Routing to 7.4.27; update related transitive dependencies.
+- Registration: optional Cloudflare Turnstile for regular and social registration, encrypted secret storage, administrator credential testing and Default/Aurelia theme support.
 - Release: align the update contract with the owner-approved Composer lock file.
 
 ## 0.64.3 - 2026-12-15
