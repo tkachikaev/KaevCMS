@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\Concerns\InteractsWithSettingsAudit;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveRegistrationSettingsRequest;
 use App\Services\AuditLogger;
+use App\Services\Auth\RegistrationTurnstile;
 use App\Services\Auth\Social\SocialAuthSettings;
 use App\Services\CmsSettings;
 use App\Services\MailSettings;
@@ -23,12 +24,13 @@ class RegistrationSettingsController extends Controller
 
     public function __construct(private readonly AuditLogger $auditLogger) {}
 
-    public function registration(RegistrationSettings $registrationSettings, MailSettings $mailSettings, SocialAuthSettings $socialAuthSettings): View
+    public function registration(RegistrationSettings $registrationSettings, MailSettings $mailSettings, SocialAuthSettings $socialAuthSettings, RegistrationTurnstile $turnstile): View
     {
         return view('admin.settings.registration', [
             'settings' => $registrationSettings->values(),
             'mailReady' => $mailSettings->isReady(),
             'socialProviders' => $socialAuthSettings->all(),
+            'turnstile' => $turnstile->values(),
         ]);
     }
 
@@ -36,9 +38,10 @@ class RegistrationSettingsController extends Controller
         SaveRegistrationSettingsRequest $request,
         RegistrationSettings $registrationSettings,
         SocialAuthSettings $socialSettings,
+        RegistrationTurnstile $turnstile,
     ): RedirectResponse|JsonResponse {
         try {
-            DB::transaction(function () use ($request, $registrationSettings, $socialSettings): void {
+            DB::transaction(function () use ($request, $registrationSettings, $socialSettings, $turnstile): void {
                 app(CmsSettings::class)->forget();
                 foreach ($request->validated('social_providers', []) as $provider => $enabled) {
                     try {
@@ -47,6 +50,34 @@ class RegistrationSettingsController extends Controller
                         throw ValidationException::withMessages(['social_providers.'.$provider => __('Fill in the provider credentials and a valid HTTPS APP_URL first.')]);
                     }
                     $this->auditLogger->success(category: 'admin', action: 'settings.social_provider_toggled', target: $provider, details: ['enabled' => (bool) $enabled]);
+                }
+                if ($request->has('turnstile_enabled')) {
+                    $previous = $turnstile->values();
+                    $siteKey = $request->has('turnstile_site_key')
+                        ? (string) $request->input('turnstile_site_key')
+                        : $previous['site_key'];
+                    $newSecret = $request->input('turnstile_secret');
+                    try {
+                        $turnstile->update(
+                            $request->boolean('turnstile_enabled'),
+                            $siteKey,
+                            is_string($newSecret) ? $newSecret : null,
+                        );
+                    } catch (DomainException) {
+                        throw ValidationException::withMessages([
+                            'turnstile_enabled' => __('Enter valid Turnstile keys and configure the site URL before enabling protection.'),
+                        ]);
+                    }
+                    $this->auditLogger->success(
+                        category: 'admin',
+                        action: 'settings.registration_updated',
+                        target: __('Cloudflare Turnstile'),
+                        details: [
+                            'enabled' => $turnstile->enabled(),
+                            'site_key_changed' => $siteKey !== $previous['site_key'],
+                            'secret_changed' => is_string($newSecret) && trim($newSecret) !== '',
+                        ],
+                    );
                 }
                 $before = $registrationSettings->values();
                 $registrationSettings->update(
@@ -92,7 +123,7 @@ class RegistrationSettingsController extends Controller
             app(CmsSettings::class)->forget();
         }
         if ($request->expectsJson()) {
-            return response()->json(['message' => __('Registration settings saved.'), 'providers' => $socialSettings->all()]);
+            return response()->json(['message' => __('Registration settings saved.'), 'providers' => $socialSettings->all(), 'turnstile' => $turnstile->values()]);
         }
 
         return redirect()

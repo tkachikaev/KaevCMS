@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Admin;
 use App\Models\CmsSetting;
+use App\Services\Auth\RegistrationTurnstile;
 use App\Services\MailSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -177,6 +178,37 @@ class AdminRegistrationMailSettingsTest extends TestCase
 
         $after = CmsSetting::query()->where('key', MailSettings::KEY_PASSWORD)->value('value');
         $this->assertSame($before, $after);
+    }
+
+    public function test_turnstile_settings_require_keys_and_do_not_return_the_secret(): void
+    {
+        config(['app.url' => 'https://example.com']);
+        $this->actingAs($this->createAdmin(), 'admin');
+        $this->putJson('/admin/settings/registration', [
+            'turnstile_enabled' => '1',
+            'turnstile_site_key' => 'site-key',
+        ])->assertUnprocessable()->assertJsonValidationErrors('turnstile_enabled');
+
+        $this->putJson('/admin/settings/registration', [
+            'turnstile_enabled' => '1',
+            'turnstile_site_key' => 'site-key',
+            'turnstile_secret' => 'private-turnstile-secret',
+        ])->assertOk()->assertJsonPath('turnstile.enabled', true)
+            ->assertJsonPath('turnstile.secret_saved', true)
+            ->assertDontSee('private-turnstile-secret');
+
+        $this->get('/admin/settings/registration')->assertOk()
+            ->assertSee('site-key')->assertDontSee('private-turnstile-secret');
+
+        $this->putJson('/admin/settings/registration', [
+            'turnstile_enabled' => '0',
+            'turnstile_site_key' => 'site-key',
+            'turnstile_secret' => '',
+        ])->assertOk()->assertJsonPath('turnstile.enabled', false)
+            ->assertJsonPath('turnstile.secret_saved', true);
+        $this->assertFalse(app(RegistrationTurnstile::class)->enabled());
+        $this->assertSame('private-turnstile-secret', Crypt::decryptString((string) CmsSetting::query()
+            ->where('key', 'registration.turnstile_secret_encrypted')->value('value')));
     }
 
     private function createAdmin(): Admin

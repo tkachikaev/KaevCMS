@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\Auth\RegistrationTurnstile;
 use App\Services\MailSettings;
 use App\Services\RegistrationSettings;
 use App\Support\Modules\ModuleUserRegistrationRegistry;
@@ -50,6 +51,7 @@ class RegisteredUserController extends Controller
         MailSettings $mailSettings,
         AuditLogger $auditLogger,
         ModuleUserRegistrationRegistry $registrationHooks,
+        RegistrationTurnstile $turnstile,
     ): RedirectResponse {
         abort_unless($settings->enabled(), 403, __('New user registration is disabled.'));
         abort_if(
@@ -59,6 +61,7 @@ class RegisteredUserController extends Controller
         );
 
         $validated = $request->validated();
+        $turnstile->ensureVerified($request, RegistrationTurnstile::ACTION_REGISTRATION);
         $passwordHash = Hash::make((string) $validated['password']);
         // A referral belongs to the creation of a new CMS user, not to a later login.
         // Creating both records in one transaction prevents partially linked accounts.

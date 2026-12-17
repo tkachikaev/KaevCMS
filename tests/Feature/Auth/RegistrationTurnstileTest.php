@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\CmsSetting;
 use App\Services\Auth\RegistrationTurnstile;
+use App\Services\RegistrationSettings;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -99,6 +100,69 @@ class RegistrationTurnstileTest extends TestCase
         $this->assertFalse($turnstile->verify('token', $action, ''));
 
         Http::assertNothingSent();
+    }
+
+    public function test_disabled_protection_does_not_load_or_call_cloudflare(): void
+    {
+        app(RegistrationSettings::class)->update(true, false);
+        Http::fake();
+
+        $response = $this->get('/register')->assertOk()->assertDontSee('data-registration-turnstile', false);
+        $this->assertStringNotContainsString('challenges.cloudflare.com', (string) $response->headers->get('Content-Security-Policy'));
+
+        $this->post('/register', [
+            'name' => 'newplayer',
+            'email' => 'newplayer@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('users', ['name' => 'newplayer']);
+        Http::assertNothingSent();
+    }
+
+    public function test_registration_requires_valid_proof_before_creating_an_account(): void
+    {
+        config(['app.url' => 'https://example.com']);
+        app(RegistrationSettings::class)->update(true, false);
+        $turnstile = app(RegistrationTurnstile::class);
+        $turnstile->update(true, 'site-key', 'secret-key');
+        $this->withSession(['_token' => 'registration-session-token']);
+        $challenge = $turnstile->challengeData('registration-session-token', RegistrationTurnstile::ACTION_REGISTRATION);
+        $response = $this->get('/register')->assertOk()
+            ->assertSee('data-registration-turnstile', false)
+            ->assertSee('site-key')
+            ->assertSee($challenge)
+            ->assertDontSee('secret-key');
+        $policy = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("script-src 'self' https://challenges.cloudflare.com", $policy);
+        $this->assertStringContainsString('frame-src https://challenges.cloudflare.com', $policy);
+        $this->assertStringNotContainsString('challenges.cloudflare.com', (string) $this->get('/login')->headers->get('Content-Security-Policy'));
+
+        Http::fake([RegistrationTurnstile::ENDPOINT => Http::sequence()
+            ->push(['success' => false])
+            ->push([
+                'success' => true,
+                'hostname' => 'example.com',
+                'action' => RegistrationTurnstile::ACTION_REGISTRATION,
+                'cdata' => $challenge,
+            ])]);
+        $form = [
+            'name' => 'newplayer',
+            'email' => 'newplayer@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ];
+
+        $this->from('/register')->post('/register', $form)->assertSessionHasErrors('turnstile');
+        Http::assertNothingSent();
+        $this->post('/register', $form + ['cf-turnstile-response' => 'bad-token'])
+            ->assertSessionHasErrors('turnstile')
+            ->assertSessionMissing('_old_input.cf-turnstile-response');
+        $this->assertDatabaseCount('users', 0);
+        $this->post('/register', $form + ['cf-turnstile-response' => 'good-token'])->assertRedirect();
+        $this->assertDatabaseHas('users', ['name' => 'newplayer']);
+        Http::assertSentCount(2);
     }
 
     public function test_connection_failure_rejects_the_challenge(): void

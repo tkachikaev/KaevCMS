@@ -34,6 +34,8 @@
                 <p class="auth-info">{{ __('A verification link will be sent to the specified email after registration.') }}</p>
             @endif
 
+            @include('auth.registration-turnstile', ['turnstileAction' => \App\Services\Auth\RegistrationTurnstile::ACTION_REGISTRATION])
+
             <button class="button button-gold" type="submit">{{ __('Create account') }}</button>
         </form>
 

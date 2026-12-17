@@ -14,6 +14,7 @@
                     <input id="social_email" type="email" name="email" maxlength="255" value="{{ old('email', $pending['email']) }}" required autocomplete="email">
                 </label>
                 @error('email')<p role="alert">{{ $message }}</p>@enderror
+                @include('auth.registration-turnstile', ['turnstileAction' => \App\Services\Auth\RegistrationTurnstile::ACTION_SOCIAL_EMAIL])
                 <button class="button button-gold" type="submit">{{ __('Send verification email') }}</button>
             </form>
         @else
@@ -26,6 +27,7 @@
                     <small>{{ implode(' ', $usernameRequirements) }}</small>
                 </label>
                 @error('name')<p role="alert">{{ $message }}</p>@enderror
+                @include('auth.registration-turnstile', ['turnstileAction' => \App\Services\Auth\RegistrationTurnstile::ACTION_SOCIAL_REGISTRATION])
                 <button class="button button-gold" type="submit">{{ __('Create account') }}</button>
             </form>
         @endif

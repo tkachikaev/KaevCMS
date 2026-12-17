@@ -3,13 +3,16 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use App\Services\Auth\RegistrationTurnstile;
 use App\Services\Auth\Social\SocialAuthSettings;
+use App\Services\MailSettings;
 use App\Services\RegistrationSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
@@ -61,6 +64,75 @@ class GoogleSocialAuthTest extends TestCase
         $this->assertDatabaseCount('users', 1);
     }
 
+    public function test_social_registration_requires_turnstile_before_creating_an_account(): void
+    {
+        $turnstile = app(RegistrationTurnstile::class);
+        $turnstile->update(true, 'site-key', 'secret-key');
+
+        $this->withSession([
+            '_token' => 'social-session-token',
+            'social_auth.registration' => [
+                'provider' => 'google',
+                'subject' => 'new-social-subject',
+                'email' => 'newplayer@gmail.com',
+                'assured' => true,
+                'issued' => now()->timestamp,
+                'email_verification_hash' => null,
+            ],
+        ]);
+        $this->get('/auth/social/google/register')->assertOk()
+            ->assertSee('data-action="social_registration"', false);
+        Http::fake([RegistrationTurnstile::ENDPOINT => Http::response([
+            'success' => true,
+            'hostname' => 'cms.example.test',
+            'action' => RegistrationTurnstile::ACTION_SOCIAL_REGISTRATION,
+            'cdata' => $turnstile->challengeData('social-session-token', RegistrationTurnstile::ACTION_SOCIAL_REGISTRATION),
+        ])]);
+        $this->from('/auth/social/google/register')->post('/auth/social/google/register', ['name' => 'googleplayer'])
+            ->assertSessionHasErrors('turnstile');
+        $this->assertDatabaseCount('users', 0);
+        Http::assertNothingSent();
+        $this->post('/auth/social/google/register', [
+            'name' => 'googleplayer',
+            'cf-turnstile-response' => 'valid-social-token',
+        ])->assertRedirect(route('account'));
+        $this->assertDatabaseHas('user_social_accounts', ['provider' => 'google', 'provider_user_id' => 'new-social-subject']);
+    }
+
+    public function test_social_email_cannot_be_sent_without_turnstile(): void
+    {
+        $mail = app(MailSettings::class);
+        $mail->update([
+            'host' => 'smtp.example.com',
+            'port' => 587,
+            'encryption' => 'tls',
+            'username' => 'mailer',
+            'password' => 'mail-secret',
+            'from_address' => 'mailer@example.com',
+            'from_name' => 'CMS',
+            'admin_email' => '',
+        ]);
+        $mail->markTested();
+        app(RegistrationTurnstile::class)->update(true, 'site-key', 'secret-key');
+        $this->withSession(['social_auth.registration' => [
+            'provider' => 'google',
+            'subject' => 'new-social-subject',
+            'email' => 'newplayer@example.com',
+            'assured' => false,
+            'issued' => now()->timestamp,
+            'email_verification_hash' => null,
+        ]]);
+        Notification::fake();
+        Http::fake();
+        $this->get('/auth/social/google/register')->assertOk()
+            ->assertSee('data-action="social_email"', false);
+        $this->from('/auth/social/google/register')->post('/auth/social/google/email', ['email' => 'newplayer@example.com'])
+            ->assertSessionHasErrors('turnstile');
+        Notification::assertNothingSent();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('users', 0);
+    }
+
     public function test_preexisting_email_is_not_merged_into_google_identity(): void
     {
         $victim = User::factory()->create(['email' => 'victim@gmail.com']);
@@ -72,6 +144,7 @@ class GoogleSocialAuthTest extends TestCase
 
     public function test_existing_link_logs_into_web_guard_only(): void
     {
+        app(RegistrationTurnstile::class)->update(true, 'site-key', 'secret-key');
         $user = User::factory()->create();
         $user->socialAccounts()->create(['provider' => 'google', 'provider_user_id' => 'existing-subject']);
         $this->completeGoogleCallback('existing-subject', $user->email)->assertRedirect(route('account'));

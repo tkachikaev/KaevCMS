@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Auth\RegistrationTurnstile;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -44,11 +45,17 @@ final class SecurityHeaders
             $frameSource = $request->routeIs('modules.forum.*')
                 ? 'frame-src https://www.youtube-nocookie.com https://player.twitch.tv https://clips.twitch.tv'
                 : null;
+            $turnstilePage = $request->isMethod('GET')
+                && $request->routeIs('register', 'localized.register', 'social.*.register')
+                && app(RegistrationTurnstile::class)->enabled();
+            if ($turnstilePage) {
+                $frameSource = 'frame-src https://challenges.cloudflare.com';
+            }
             // Bundled themes use external scripts and Livewire's CSP-safe build.
             // Inline CSS remains necessary for Livewire styles and dynamic UI sizing.
             $headers->set('Content-Security-Policy', implode('; ', array_filter([
                 "default-src 'self'",
-                "script-src 'self'",
+                "script-src 'self'".($turnstilePage ? ' https://challenges.cloudflare.com' : ''),
                 "style-src 'self' 'unsafe-inline'",
                 "img-src 'self' https: data: blob:",
                 "font-src 'self' data:",

@@ -47,6 +47,24 @@
     </section>
 
     <section class="form-card settings-narrow-card">
+        <x-admin.card-heading :title="__('Cloudflare Turnstile')" />
+        <x-admin.toggle
+            id="turnstile_enabled"
+            name="turnstile_enabled"
+            :label="__('Require CAPTCHA during registration')"
+            :hint="__('Protect new website accounts, including social registration.')"
+            :checked="(bool) old('turnstile_enabled', $turnstile['enabled'])"
+        />
+        <x-admin.field for="turnstile_site_key" name="turnstile_site_key" label="Site Key">
+            <input id="turnstile_site_key" name="turnstile_site_key" type="text" maxlength="256" value="{{ old('turnstile_site_key', $turnstile['site_key']) }}" autocomplete="off" spellcheck="false">
+        </x-admin.field>
+        <x-admin.field for="turnstile_secret" name="turnstile_secret" label="Secret Key" :hint="__('Leave blank to keep the saved secret.')">
+            <input id="turnstile_secret" name="turnstile_secret" type="password" maxlength="256" value="" autocomplete="new-password" placeholder="{{ $turnstile['secret_saved'] ? __('Secret saved') : '' }}">
+        </x-admin.field>
+        <p><a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer">{{ __('Open Cloudflare Turnstile') }} ↗</a></p>
+    </section>
+
+    <section class="form-card settings-narrow-card">
         <div class="settings-card-heading">
             <div>
                 <h2>{{ __('Website username policy') }}</h2>

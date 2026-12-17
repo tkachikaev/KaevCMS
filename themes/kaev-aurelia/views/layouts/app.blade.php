@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="{{ asset('assets/css/downloads.css') }}?v={{ cms_version() }}&ui=editable-content" data-navigate-track>
     <script src="{{ theme_asset('js/app.js') }}&ui=mobile-portrait" defer data-navigate-track data-navigate-once></script>
     @livewireStyles
+    <script src="{{ asset('assets/js/registration-turnstile.js') }}?v={{ cms_version() }}" defer data-navigate-once></script>
     @stack('head')
 </head>
 <body class="kaev-aurelia">

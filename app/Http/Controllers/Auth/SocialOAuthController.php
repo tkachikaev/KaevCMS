@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\SocialRegistrationEmailVerification;
 use App\Services\AuditLogger;
+use App\Services\Auth\RegistrationTurnstile;
 use App\Services\Auth\Social\DiscordIdentityProvider;
 use App\Services\Auth\Social\FacebookIdentityProvider;
 use App\Services\Auth\Social\GoogleIdentityProvider;
@@ -183,7 +184,7 @@ final class SocialOAuthController extends Controller
         ]);
     }
 
-    public function sendVerification(Request $request, SocialRegistrationSession $registrations, SocialAuthSettings $settings, RegistrationSettings $policy, MailSettings $mail): RedirectResponse
+    public function sendVerification(Request $request, SocialRegistrationSession $registrations, SocialAuthSettings $settings, RegistrationSettings $policy, MailSettings $mail, RegistrationTurnstile $turnstile): RedirectResponse
     {
         abort_unless($settings->isAvailable($this->provider($request)) && $policy->enabled(), 404);
         $pending = $registrations->get($request);
@@ -195,6 +196,7 @@ final class SocialOAuthController extends Controller
         if (! $mail->isReady()) {
             return back()->withErrors(['email' => __('Email delivery is unavailable. Contact the site administrator.')]);
         }
+        $turnstile->ensureVerified($request, RegistrationTurnstile::ACTION_SOCIAL_EMAIL);
         $email = $validated['email'];
         $token = $registrations->requestEmailVerification($request, $email);
         $path = URL::temporarySignedRoute('social.'.$this->provider($request).'.email.verify', now()->addMinutes(15), ['token' => $token], absolute: false);
@@ -230,7 +232,7 @@ final class SocialOAuthController extends Controller
         return redirect()->route('social.'.$this->provider($request).'.register')->with('status', __('Email confirmed. Choose a username.'));
     }
 
-    public function register(Request $request, SocialRegistrationSession $registrations, RegistrationSettings $settings, SocialAuthSettings $socialSettings, AuditLogger $audit, ModuleUserRegistrationRegistry $registrationHooks): RedirectResponse
+    public function register(Request $request, SocialRegistrationSession $registrations, RegistrationSettings $settings, SocialAuthSettings $socialSettings, AuditLogger $audit, ModuleUserRegistrationRegistry $registrationHooks, RegistrationTurnstile $turnstile): RedirectResponse
     {
         abort_unless($settings->enabled() && $socialSettings->isAvailable($this->provider($request)), 403);
         $pending = $registrations->get($request);
@@ -243,6 +245,7 @@ final class SocialOAuthController extends Controller
             'required', 'string', 'min:'.$policy['username_min'], 'max:'.$policy['username_max'],
             'regex:'.$settings->usernameValidationRule(), 'unique:users,name',
         ]]);
+        $turnstile->ensureVerified($request, RegistrationTurnstile::ACTION_SOCIAL_REGISTRATION);
         // Avoid revealing whether an arbitrary address exists before proof of ownership.
         if (User::query()->where('email', $pending['email'])->exists()) {
             return redirect()->to(public_route('login'))->withErrors(['social' => __('An account already uses this email. Sign in normally or reset your password, then connect the provider in Security.')]);

@@ -3169,5 +3169,15 @@
     "No matching accounts in this batch": "В проверенной части нет подходящих аккаунтов",
     "Continue to the next page to search the remaining accounts.": "Перейдите на следующую страницу, чтобы продолжить поиск по оставшимся аккаунтам.",
     "No more matching accounts": "Больше подходящих аккаунтов нет",
-    "Unlink the game account before linking it to another CMS user.": "Отвяжите игровой аккаунт, прежде чем привязывать его к другому пользователю CMS."
+    "Unlink the game account before linking it to another CMS user.": "Отвяжите игровой аккаунт, прежде чем привязывать его к другому пользователю CMS.",
+    "Cloudflare Turnstile": "Cloudflare Turnstile",
+    "Require CAPTCHA during registration": "Требовать CAPTCHA при регистрации",
+    "Protect new website accounts, including social registration.": "Защита новых аккаунтов сайта, включая регистрацию через соцсети.",
+    "Leave blank to keep the saved secret.": "Оставьте поле пустым, чтобы сохранить текущий секрет.",
+    "Open Cloudflare Turnstile": "Открыть Cloudflare Turnstile",
+    "Enter valid Turnstile keys and configure the site URL before enabling protection.": "Перед включением защиты укажите корректные ключи Turnstile и адрес сайта.",
+    "Could not verify the security challenge. Please try again.": "Не удалось пройти проверку безопасности. Попробуйте ещё раз.",
+    "Could not load the security challenge. Please refresh the page.": "Не удалось загрузить проверку безопасности. Обновите страницу.",
+    "Enable JavaScript to complete the security challenge.": "Для прохождения проверки безопасности включите JavaScript.",
+    "Registration security is temporarily unavailable. Contact the site administrator.": "Проверка безопасности регистрации временно недоступна. Обратитесь к администратору сайта."
 }

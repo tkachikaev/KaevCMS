@@ -6,8 +6,10 @@ use App\Services\CmsSettings;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 
 final class RegistrationTurnstile
 {
@@ -134,6 +136,23 @@ final class RegistrationTurnstile
             && ($result['action'] ?? null) === $action
             && is_string($result['cdata'] ?? null)
             && hash_equals($challenge, $result['cdata']);
+    }
+
+    public function ensureVerified(Request $request, string $action): void
+    {
+        if (! $this->enabled()) {
+            return;
+        }
+
+        if (! $this->verify(
+            $request->input('cf-turnstile-response'),
+            $action,
+            $this->challengeData((string) $request->session()->token(), $action),
+        )) {
+            throw ValidationException::withMessages([
+                'turnstile' => __('Could not verify the security challenge. Please try again.'),
+            ]);
+        }
     }
 
     private function validAction(string $action): bool

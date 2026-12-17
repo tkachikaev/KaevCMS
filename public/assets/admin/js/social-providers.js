@@ -65,6 +65,13 @@
             }
             if (result.providers) Object.entries(result.providers).forEach(([key, provider]) => updateProvider({ ...provider, key }));
             if (result.provider) updateProvider({ ...result.provider, key: form.closest('[data-social-provider]').dataset.socialProvider }, result.id_changed);
+            if (result.turnstile) {
+                const secret = form.querySelector('[name="turnstile_secret"]');
+                if (secret instanceof HTMLInputElement) {
+                    secret.value = '';
+                    secret.placeholder = result.turnstile.secret_saved ? message.dataset.secretSaved : '';
+                }
+            }
             message.textContent = result.message;
             message.className = 'notice notice-success';
             dialog?.close();

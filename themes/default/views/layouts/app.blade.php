@@ -28,6 +28,7 @@
     <title>@yield('title', site_name())</title>
     <link rel="stylesheet" href="{{ theme_asset('css/app.css') }}&feedback=inline">
     @livewireStyles
+    <script src="{{ asset('assets/js/registration-turnstile.js') }}?v={{ cms_version() }}" defer data-navigate-once></script>
     @stack('head')
 </head>
 <body>

@@ -3169,5 +3169,15 @@
     "No matching accounts in this batch": "No matching accounts in this batch",
     "Continue to the next page to search the remaining accounts.": "Continue to the next page to search the remaining accounts.",
     "No more matching accounts": "No more matching accounts",
-    "Unlink the game account before linking it to another CMS user.": "Unlink the game account before linking it to another CMS user."
+    "Unlink the game account before linking it to another CMS user.": "Unlink the game account before linking it to another CMS user.",
+    "Cloudflare Turnstile": "Cloudflare Turnstile",
+    "Require CAPTCHA during registration": "Require CAPTCHA during registration",
+    "Protect new website accounts, including social registration.": "Protect new website accounts, including social registration.",
+    "Leave blank to keep the saved secret.": "Leave blank to keep the saved secret.",
+    "Open Cloudflare Turnstile": "Open Cloudflare Turnstile",
+    "Enter valid Turnstile keys and configure the site URL before enabling protection.": "Enter valid Turnstile keys and configure the site URL before enabling protection.",
+    "Could not verify the security challenge. Please try again.": "Could not verify the security challenge. Please try again.",
+    "Could not load the security challenge. Please refresh the page.": "Could not load the security challenge. Please refresh the page.",
+    "Enable JavaScript to complete the security challenge.": "Enable JavaScript to complete the security challenge.",
+    "Registration security is temporarily unavailable. Contact the site administrator.": "Registration security is temporarily unavailable. Contact the site administrator."
 }
