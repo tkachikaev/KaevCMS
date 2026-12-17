@@ -996,6 +996,7 @@
         "resources/views/admin/settings/mail-delivery.blade.php",
         "resources/views/admin/settings/notifications.blade.php",
         "resources/views/admin/settings/system.blade.php",
+        "resources/views/admin/settings/turnstile-test.blade.php",
         "resources/views/admin/settings/updates/index.blade.php",
         "resources/views/admin/settings/updates/show.blade.php",
         "resources/views/admin/settings/wallet-appearance.blade.php",

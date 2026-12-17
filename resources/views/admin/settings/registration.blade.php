@@ -62,6 +62,12 @@
             <input id="turnstile_secret" name="turnstile_secret" type="password" maxlength="256" value="" autocomplete="new-password" placeholder="{{ $turnstile['secret_saved'] ? __('Secret saved') : '' }}">
         </x-admin.field>
         <p><a href="https://dash.cloudflare.com/?to=/:account/turnstile" target="_blank" rel="noopener noreferrer">{{ __('Open Cloudflare Turnstile') }} ↗</a></p>
+        @if (! request()->attributes->get('admin_read_only', false))
+            <div data-turnstile-test-link @if (! $turnstile['configured']) hidden @endif>
+                <a class="button button-secondary" href="{{ route('admin.settings.registration.turnstile.test') }}" target="_blank" rel="noopener noreferrer">{{ __('Test Turnstile') }} ↗</a>
+                <p class="muted">{{ __('Save the keys before testing. The test does not enable registration protection.') }}</p>
+            </div>
+        @endif
     </section>
 
     <section class="form-card settings-narrow-card">

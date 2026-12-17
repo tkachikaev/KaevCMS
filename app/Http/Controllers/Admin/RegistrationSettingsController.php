@@ -14,6 +14,7 @@ use App\Services\RegistrationSettings;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -32,6 +33,28 @@ class RegistrationSettingsController extends Controller
             'socialProviders' => $socialAuthSettings->all(),
             'turnstile' => $turnstile->values(),
         ]);
+    }
+
+    public function turnstileTest(RegistrationTurnstile $turnstile): View
+    {
+        return view('admin.settings.turnstile-test', [
+            'turnstile' => $turnstile->values(),
+        ]);
+    }
+
+    public function verifyTurnstileTest(Request $request, RegistrationTurnstile $turnstile): RedirectResponse
+    {
+        $action = RegistrationTurnstile::ACTION_TEST;
+        $passed = $turnstile->verify(
+            $request->input('cf-turnstile-response'),
+            $action,
+            $turnstile->challengeData((string) $request->session()->token(), $action),
+        );
+        $redirect = redirect()->route('admin.settings.registration.turnstile.test');
+
+        return $passed
+            ? $redirect->with('status', __('Turnstile verification succeeded.'))
+            : $redirect->withErrors(['turnstile' => __('Could not verify the security challenge. Please try again.')]);
     }
 
     public function updateRegistration(
@@ -68,16 +91,20 @@ class RegistrationSettingsController extends Controller
                             'turnstile_enabled' => __('Enter valid Turnstile keys and configure the site URL before enabling protection.'),
                         ]);
                     }
-                    $this->auditLogger->success(
-                        category: 'admin',
-                        action: 'settings.registration_updated',
-                        target: __('Cloudflare Turnstile'),
-                        details: [
-                            'enabled' => $turnstile->enabled(),
-                            'site_key_changed' => $siteKey !== $previous['site_key'],
-                            'secret_changed' => is_string($newSecret) && trim($newSecret) !== '',
-                        ],
-                    );
+                    if ($previous['enabled'] !== $turnstile->enabled()
+                        || $siteKey !== $previous['site_key']
+                        || (is_string($newSecret) && trim($newSecret) !== '')) {
+                        $this->auditLogger->success(
+                            category: 'admin',
+                            action: 'settings.registration_updated',
+                            target: __('Cloudflare Turnstile'),
+                            details: [
+                                'enabled' => $turnstile->enabled(),
+                                'site_key_changed' => $siteKey !== $previous['site_key'],
+                                'secret_changed' => is_string($newSecret) && trim($newSecret) !== '',
+                            ],
+                        );
+                    }
                 }
                 $before = $registrationSettings->values();
                 $registrationSettings->update(

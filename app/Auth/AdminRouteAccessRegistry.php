@@ -156,6 +156,10 @@ final class AdminRouteAccessRegistry
                 AdminPermission::QueueManage,
             ),
             $this->prefix(
+                'admin.settings.registration.turnstile.',
+                AdminPermission::SettingsManage,
+            ),
+            $this->prefix(
                 'admin.settings.',
                 AdminPermission::SettingsView,
                 AdminPermission::SettingsManage,

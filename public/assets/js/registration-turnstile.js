@@ -4,7 +4,8 @@
     // Livewire navigation retains the original document CSP. Registration requires
     // a full document load both when entering and when leaving the challenge page.
     const registrationPath = url => /\/register\/?$/.test(url.pathname);
-    const initialRegistration = registrationPath(new URL(window.location.href));
+    const initialRegistration = registrationPath(new URL(window.location.href))
+        || document.querySelector('[data-turnstile-test-page]') !== null;
     document.addEventListener('livewire:navigate', event => {
         if (!event.detail?.url) return;
         const target = new URL(event.detail.url, window.location.href);
@@ -44,9 +45,11 @@
                         action: widget.dataset.action,
                         cData: widget.dataset.cdata,
                         language: widget.dataset.language,
-                        theme: 'auto',
+                        theme: document.documentElement.dataset.adminColorScheme
+                            || document.documentElement.dataset.siteScheme || widget.dataset.theme || 'auto',
                         size: widget.clientWidth < 300 ? 'compact' : 'flexible',
                         'error-callback': showError,
+                        'refresh-expired': 'auto',
                         callback: () => widget.querySelector('[data-turnstile-error]')?.remove(),
                     });
                 } catch {

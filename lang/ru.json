@@ -3179,5 +3179,8 @@
     "Could not verify the security challenge. Please try again.": "Не удалось пройти проверку безопасности. Попробуйте ещё раз.",
     "Could not load the security challenge. Please refresh the page.": "Не удалось загрузить проверку безопасности. Обновите страницу.",
     "Enable JavaScript to complete the security challenge.": "Для прохождения проверки безопасности включите JavaScript.",
-    "Registration security is temporarily unavailable. Contact the site administrator.": "Проверка безопасности регистрации временно недоступна. Обратитесь к администратору сайта."
+    "Registration security is temporarily unavailable. Contact the site administrator.": "Проверка безопасности регистрации временно недоступна. Обратитесь к администратору сайта.",
+    "Test Turnstile": "Проверить Turnstile",
+    "Turnstile verification succeeded.": "Проверка Turnstile прошла успешно.",
+    "Save the keys before testing. The test does not enable registration protection.": "Сохраните ключи перед проверкой. Проверка не включает защиту регистрации."
 }

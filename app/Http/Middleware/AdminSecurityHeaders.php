@@ -28,6 +28,13 @@ class AdminSecurityHeaders
             $formAction .= ' https://www.sandbox.paypal.com';
         }
 
+        // Only the standalone administrator challenge test may load Turnstile.
+        $turnstilePolicy = $request->isMethod('GET')
+            && $request->routeIs('admin.settings.registration.turnstile.test')
+            && $response->isSuccessful()
+            ? "; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com"
+            : '';
+
         $response->headers->set('Cache-Control', 'no-store, private');
         $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
@@ -35,7 +42,7 @@ class AdminSecurityHeaders
         $response->headers->set('Referrer-Policy', 'same-origin');
         $response->headers->set(
             'Content-Security-Policy',
-            "default-src 'self'; style-src 'self' 'nonce-{$nonce}'; img-src 'self' data: blob:; font-src 'self'; form-action {$formAction}; frame-ancestors 'none'; base-uri 'self'"
+            "default-src 'self'; style-src 'self' 'nonce-{$nonce}'; img-src 'self' data: blob:; font-src 'self'; form-action {$formAction}; frame-ancestors 'none'; base-uri 'self'".$turnstilePolicy
         );
 
         return $response;

@@ -103,6 +103,17 @@ Disabling a source stops new events without deleting entries that are already in
 
 The scheduler runs `kaevcms:notifications-scan` every minute and `kaevcms:notifications-clean` daily. Settings can keep records for 30, 60, 90 or 180 days and can disable automatic physical cleanup. A manual `kaevcms:notifications-clean --days=<number>` run remains available. Notification delivery is fail-safe and never blocks ticket creation, update rollback or monitoring.
 
+## Registration CAPTCHA (Cloudflare Turnstile)
+
+Open **Admin → Settings → Registration → Cloudflare Turnstile**.
+
+1. Create a widget in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/turnstile), allow your site's canonical hostname (matching the configured site URL), and choose Managed mode.
+2. Enter **Site Key** and **Secret Key** and save with protection switched off.
+3. Click **Test Turnstile** and complete the challenge on the test page. This validates the saved keys without creating an account or changing any setting. Use real widget keys for this check: Cloudflare's dummy test keys do not return the hostname, action and challenge data required by KaevCMS.
+4. Enable **Require CAPTCHA during registration** and save. Check normal and social registration on your actual domain.
+
+The switch is off by default. A blank Secret Key field preserves the encrypted saved secret. No DNS migration or new Composer package is needed. The site and browser must reach `challenges.cloudflare.com` over HTTPS. If validation fails or Cloudflare is unavailable, protected registration is rejected; administrators may switch protection off. Existing users' sign-in and linked accounts are unaffected. Social registration also verifies the challenge before sending a confirmation email. Custom public themes must include the current registration partial and script (see [Content and themes](CONTENT_THEMES.md)) before enabling this option.
+
 ## Google sign-in (social-auth rollout)
 
 On **Admin → Settings → Registration**, find the Social authorization section and expand Google. Create a *Web application* in [Google Cloud Console](https://console.cloud.google.com/apis/credentials), register the exact callback URL shown by KaevCMS, save **Client ID** and **Client Secret**, and explicitly enable Google. Production `APP_URL` must be HTTPS; localhost is allowed for development. Saving credentials alone does not enable sign-in.

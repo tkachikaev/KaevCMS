@@ -233,6 +233,10 @@ Route::prefix('{adminPath}')->name('admin.')->middleware(['admin.path', 'admin.h
         Route::put('/settings/news', [AdminNewsSettingsController::class, 'update'])->name('settings.news.update');
         Route::get('/settings/registration', [AdminRegistrationSettingsController::class, 'registration'])->name('settings.registration');
         Route::put('/settings/registration', [AdminRegistrationSettingsController::class, 'updateRegistration'])->name('settings.registration.update');
+        Route::get('/settings/registration/turnstile-test', [AdminRegistrationSettingsController::class, 'turnstileTest'])
+            ->name('settings.registration.turnstile.test');
+        Route::post('/settings/registration/turnstile-test', [AdminRegistrationSettingsController::class, 'verifyTurnstileTest'])
+            ->middleware('throttle:10,1')->name('settings.registration.turnstile.verify');
         Route::put('/settings/registration/social/{provider}', [AdminSocialProviderSettingsController::class, 'update'])
             ->middleware('throttle:20,1')->name('settings.registration.social.update');
         Route::post('/settings/registration/social/{provider}/toggle', [AdminSocialProviderSettingsController::class, 'toggle'])

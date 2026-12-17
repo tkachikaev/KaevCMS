@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Auth\AdminRole;
 use App\Models\Admin;
 use App\Models\CmsSetting;
 use App\Services\Auth\RegistrationTurnstile;
@@ -9,6 +10,7 @@ use App\Services\MailSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -209,6 +211,52 @@ class AdminRegistrationMailSettingsTest extends TestCase
         $this->assertFalse(app(RegistrationTurnstile::class)->enabled());
         $this->assertSame('private-turnstile-secret', Crypt::decryptString((string) CmsSetting::query()
             ->where('key', 'registration.turnstile_secret_encrypted')->value('value')));
+    }
+
+    public function test_turnstile_can_be_tested_while_registration_protection_is_disabled(): void
+    {
+        config(['app.url' => 'https://example.com']);
+        $turnstile = app(RegistrationTurnstile::class);
+        $turnstile->update(false, 'site-key', 'secret-key');
+        $this->actingAs($this->createAdmin(), 'admin')->withSession(['_token' => 'admin-test-session']);
+        $url = '/admin/settings/registration/turnstile-test';
+        $response = $this->get($url)->assertOk()
+            ->assertSee('data-action="captcha_test"', false)
+            ->assertDontSee('secret-key');
+        $this->assertStringContainsString('frame-src https://challenges.cloudflare.com', (string) $response->headers->get('Content-Security-Policy'));
+        $this->assertStringNotContainsString('challenges.cloudflare.com', (string) $this->get('/admin/settings/registration')->headers->get('Content-Security-Policy'));
+
+        Http::fake([RegistrationTurnstile::ENDPOINT => Http::sequence()
+            ->push([
+                'success' => true,
+                'hostname' => 'example.com',
+                'action' => RegistrationTurnstile::ACTION_TEST,
+                'cdata' => $turnstile->challengeData('admin-test-session', RegistrationTurnstile::ACTION_TEST),
+            ])
+            ->push(['success' => false, 'error-codes' => ['timeout-or-duplicate']])]);
+
+        $this->post($url, [])->assertRedirect($url)->assertSessionHasErrors('turnstile');
+        Http::assertNothingSent();
+        $this->post($url, ['cf-turnstile-response' => 'test-token'])
+            ->assertRedirect($url)->assertSessionHas('status');
+        $this->post($url, ['cf-turnstile-response' => 'test-token'])
+            ->assertRedirect($url)->assertSessionHasErrors('turnstile');
+        Http::assertSentCount(2);
+        $this->assertFalse($turnstile->enabled());
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_guest_and_read_only_admin_cannot_test_turnstile(): void
+    {
+        $url = '/admin/settings/registration/turnstile-test';
+        $this->get($url)->assertRedirect(route('admin.login'));
+        $this->post($url, [])->assertRedirect(route('admin.login'));
+
+        $admin = $this->createAdmin();
+        $admin->forceFill(['role' => AdminRole::Auditor])->save();
+        $this->actingAs($admin, 'admin');
+        $this->get($url)->assertForbidden();
+        $this->post($url, [])->assertForbidden();
     }
 
     private function createAdmin(): Admin

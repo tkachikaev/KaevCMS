@@ -71,6 +71,8 @@
                     secret.value = '';
                     secret.placeholder = result.turnstile.secret_saved ? message.dataset.secretSaved : '';
                 }
+                const testLink = form.querySelector('[data-turnstile-test-link]');
+                if (testLink instanceof HTMLElement) testLink.hidden = !result.turnstile.configured;
             }
             message.textContent = result.message;
             message.className = 'notice notice-success';

@@ -81,3 +81,6 @@ A new installation creates two example pages, "About the server" (`about`) and "
 
 The download page content, including card headings, descriptions and buttons, lives in the visual editor. Click button text and choose **Link** to set its address and appearance; **Cards**, **Add card** and **Delete card** manage the layout without HTML, and a button without an address stays inactive.
 
+## Registration CAPTCHA in custom public themes
+
+Before enabling Turnstile, compare your `views/auth/register.blade.php`, `views/auth/social-register.blade.php` and `views/layouts/app.blade.php` with the bundled Default or Aurelia templates. Include `auth.registration-turnstile` **inside each registration form**, before its submit button, with the corresponding `RegistrationTurnstile::ACTION_REGISTRATION`, `ACTION_SOCIAL_EMAIL` or `ACTION_SOCIAL_REGISTRATION` as `turnstileAction`. Include `assets/js/registration-turnstile.js` in the public layout as in the bundled themes; it ensures full document navigation to and from registration because CSP is document-scoped. The core server-side check is independent of the theme. A missing widget will prevent protected registration; it will not bypass the check.

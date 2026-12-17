@@ -3179,5 +3179,8 @@
     "Could not verify the security challenge. Please try again.": "Could not verify the security challenge. Please try again.",
     "Could not load the security challenge. Please refresh the page.": "Could not load the security challenge. Please refresh the page.",
     "Enable JavaScript to complete the security challenge.": "Enable JavaScript to complete the security challenge.",
-    "Registration security is temporarily unavailable. Contact the site administrator.": "Registration security is temporarily unavailable. Contact the site administrator."
+    "Registration security is temporarily unavailable. Contact the site administrator.": "Registration security is temporarily unavailable. Contact the site administrator.",
+    "Test Turnstile": "Test Turnstile",
+    "Turnstile verification succeeded.": "Turnstile verification succeeded.",
+    "Save the keys before testing. The test does not enable registration protection.": "Save the keys before testing. The test does not enable registration protection."
 }
