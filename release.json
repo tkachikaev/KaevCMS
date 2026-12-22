@@ -11,7 +11,7 @@
   "previous_apply_sha256": "c59c8b61c8a990eca1918d32e7590c48dc1d0849a3d1e184063c115e13ed6c6d",
   "composer_lock": {
     "previous_sha256": "280b19f51a66ed239cbb8bfd4fde3b02785a61b946c9675a4e1b0e694d256b33",
-    "current_sha256": "e9ce035655773e19f54d53b0ab1eb9cc74ec4ee4c2fec613ea3288aec6efcce0"
+    "current_sha256": "48df507e2749ccf194b1525f3563014882fb64bcf57f5a86babb260c382c0e60"
   },
   "repair_files": []
 }

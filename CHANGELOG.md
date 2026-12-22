@@ -4,6 +4,7 @@
 
 - Security: update Laravel to 13.46.0, Livewire to 4.4.9, Guzzle to 8.8.1, Guzzle PSR-7 to 3.6.2, Carbon to 3.15.2 and Pint to 1.30.7 to address reported Composer security advisories.
 - Security: update Symfony ErrorHandler, HttpFoundation, HttpKernel, Mailer, Mime and Routing to 7.4.27; update related transitive dependencies.
+- Security: update League CommonMark to 2.11.1 to address a memory exhaustion vulnerability.
 - Registration: optional Cloudflare Turnstile for regular and social registration, encrypted secret storage, administrator credential testing and Default/Aurelia theme support.
 - Release: align the update contract with the owner-approved Composer lock file.
 
